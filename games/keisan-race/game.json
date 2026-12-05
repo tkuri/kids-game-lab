@@ -1,0 +1,17 @@
+{
+  "title": "けいさんレース",
+  "titleKana": "けいさんレース",
+  "description": "ドリフトと ふうせんで かけぬけよう！ 8だいで はしる 3Dカートレース。",
+  "thumbnail": "assets/thumbnail.svg",
+  "tags": [
+    "レース",
+    "3D",
+    "ひとりで"
+  ],
+  "author": "原案: こどもチーム",
+  "status": "prototype",
+  "version": "0.2.0",
+  "themeColor": "#258fa6",
+  "entry": "index.html",
+  "addedAt": "2026-12-05"
+}

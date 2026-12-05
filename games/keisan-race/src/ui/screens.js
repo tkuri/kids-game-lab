@@ -1,0 +1,143 @@
+import { difficulties } from "../data/racers.js";
+import { rankKarts, reward } from "../sim/race.js";
+import { formatTime } from "./hud.js";
+
+export function createScreens(app, actions) {
+  const menus = document.getElementById("menus");
+  const dialogs = document.getElementById("dialogs");
+  const hud = document.getElementById("hud");
+  const money = () => `<span class="wallet">★ おこづかい ${app.progress.money.toLocaleString()} えん</span>`;
+  const on = (id, fn) => document.getElementById(id).addEventListener("click", fn);
+  function show(markup, screen, dialog = false) {
+    if (!dialog) {
+      app.screen = screen;
+      hud.hidden = true;
+      menus.innerHTML = markup;
+      dialogs.replaceChildren();
+      document.getElementById("speed-lines").classList.remove("active");
+    } else dialogs.innerHTML = markup;
+    const root = dialog ? dialogs : menus;
+    root.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+  }
+  function panel(content, extra = "") {
+    return `<div class="screen-shade"><section class="panel ${extra}" role="dialog" aria-modal="true">${content}</section></div>`;
+  }
+  function title() {
+    app.paused = false;
+    actions.demo();
+    show(`<section class="title-screen">
+      <div class="title-copy">
+        <span class="brand-small">KIDS GAME LAB / 02</span>
+        <p class="eyebrow">はしれ！ とべ！ ぶっちぎれ！</p>
+        <h1 class="logo">けいさん<span>レース</span></h1>
+        <p class="tagline">まがって、ためて、ぐーんと かそく。<br>ふうせんカートで まちを かけぬけよう！</p>
+        <div class="button-row"><button id="play" class="primary start-button">あそぶ　▶</button><button id="settings" class="secondary">せってい</button></div>
+        <div class="title-feature"><span>8だいで レース</span><span>ドリフト ＋ ふうせん</span><span>けいさんなしで あそべる</span></div>
+      </div>
+      <footer class="title-footer"><a href="../../index.html">← ゲームセンターへ</a><div class="course-stamp"><small>WELCOME TO RAINBOW TOWN</small><strong>にじいろタウン</strong></div></footer>
+    </section>`, "title");
+    on("play", modes);
+    on("settings", () => settings());
+  }
+  function modes() {
+    show(panel(`<header><div><span class="brand-small">LET'S RACE!</span><h1>どれで あそぶ？</h1></div>${money()}</header>
+      <div class="mode-grid">
+        <button id="normal" class="mode-card featured"><span class="symbol">⚑</span><strong>ノーマルレース</strong><small>7にんの ライバルと しょうぶ！</small></button>
+        <button id="free" class="mode-card"><span class="symbol">☁</span><strong>じゆうドライブ</strong><small>じかんを きにせず れんしゅうしよう</small></button>
+        <button class="mode-card" disabled><span class="symbol">＋</span><strong>けいさんレース</strong><small>じゅんびちゅう</small></button>
+        <button class="mode-card" disabled><span class="symbol">♜</span><strong>グランプリ</strong><small>じゅんびちゅう</small></button>
+      </div><button id="back" class="secondary">← もどる</button>`), "modes");
+    for (const mode of ["normal", "free"]) {
+      on(mode, () => {
+        app.mode = mode;
+        select();
+      });
+    }
+    on("back", title);
+  }
+  function select() {
+    const track = app.track;
+    const polyline = track.samples.filter((_, i) => i % 12 === 0).map((p) => `${(p.x + 75) * 0.7},${(230 - p.z) * 0.46}`).join(" ");
+    show(panel(`<span class="brand-small">${app.mode === "free" ? "FREE DRIVE" : "NORMAL RACE"}</span><h1>レースの じゅんび</h1>
+      <div class="course-select">
+        <div class="course-preview"><svg viewBox="0 0 280 200" role="img" aria-label="にじいろタウンのコース"><polyline points="${polyline}" fill="none" stroke="#fff4d2" stroke-width="17" stroke-linejoin="round"/><polyline points="${polyline}" fill="none" stroke="#658a8b" stroke-width="10" stroke-linejoin="round"/></svg><h2>にじいろタウン</h2><p>まち・こうえん・かわの ジャンプ！</p></div>
+        <div><label class="form-field">レースの むずかしさ<select id="difficulty">${difficulties.map((level, i) => `<option value="${i}" ${i === app.settings.difficulty ? "selected" : ""} ${i === 4 && !app.settings.championUnlocked ? "disabled" : ""}>${level.name}${i === 4 && !app.settings.championUnlocked ? "（げきムズで 1いに なろう）" : ""}</option>`).join("")}</select></label>
+        <label class="form-field">なんしゅう？<select id="laps">${[1, 2, 3].map((value) => `<option value="${value}" ${app.settings.laps === value ? "selected" : ""}>${value} しゅう</option>`).join("")}</select></label>
+        <p class="help-text">Shift / K で ドリフト → はなすと ターボ！<br>Z / L で ふうせん。おしたままで とべるよ。<br>ゲームパッド：X ドリフト・L ふうせん</p></div>
+      </div><div class="button-row"><button id="start" class="primary">${app.mode === "free" ? "ドライブへ！" : "レースへ！"}　▶</button><button id="back" class="secondary">← もどる</button><button id="settings" class="secondary">せってい</button></div>`), "select");
+    on("start", () => {
+      app.settings.difficulty = Number(document.getElementById("difficulty").value);
+      app.settings.laps = Number(document.getElementById("laps").value);
+      actions.save();
+      actions.start();
+    });
+    on("back", modes);
+    on("settings", () => settings(select));
+  }
+  function settings(back = title) {
+    const values = app.settings;
+    const check = (key, label) => `<label class="check-field"><input type="checkbox" id="setting-${key}" ${values[key] ? "checked" : ""}>${label}</label>`;
+    show(panel(`<header><div><span class="brand-small">MAKE YOURSELF COMFORTABLE</span><h1>せってい</h1></div>${money()}</header>
+      <div class="setting-grid"><div>
+        ${check("autoAccel", "オートアクセル")}${check("steerAssist", "ハンドルの おてつだい")}${check("easyDrift", "かんたんドリフト")}${check("muted", "おとを けす")}
+      </div><div><label class="form-field">えの きれいさ<select id="setting-quality">${[["high", "きれい"], ["normal", "ふつう"], ["low", "かるい"]].map(([value, label]) => `<option value="${value}" ${values.quality === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <label class="form-field">おんがく<input id="setting-music" type="range" min="0" max="1" step="0.05" value="${values.music}"></label>
+        <label class="form-field">こうかおん<input id="setting-sound" type="range" min="0" max="1" step="0.05" value="${values.sound}"></label></div></div>
+      <p class="help-text">← → / A D：ハンドル　↑ / W：アクセル　↓ / S：ブレーキ<br>Shift / K：ドリフト　Z / L：ふうせん　Esc / P：ポーズ<br>タッチは ボタンを おしたまま。ふうせんの ゲージは はしると もどるよ。</p>
+      <button id="done" class="primary">これで OK！</button>`), "settings");
+    for (const key of ["autoAccel", "steerAssist", "easyDrift", "muted", "quality", "music", "sound"]) {
+      document.getElementById(`setting-${key}`).addEventListener("input", (event) => {
+        const target = event.target;
+        values[key] = target.type === "checkbox" ? target.checked : target.type === "range" ? Number(target.value) : target.value;
+        actions.updateSettings();
+        actions.save();
+      });
+    }
+    on("done", back);
+  }
+  function pause() {
+    if (app.screen !== "race") return;
+    if (app.paused) {
+      app.paused = false;
+      dialogs.replaceChildren();
+      actions.clearInput();
+      return;
+    }
+    app.paused = true;
+    actions.clearInput();
+    show(panel(`<span class="brand-small">TAKE A BREAK</span><h1>ひとやすみ</h1><p class="help-text">ひといき ついたら、また はしろう。</p><div class="button-row"><button id="resume" class="primary">つづける　▶</button><button id="restart" class="secondary">やりなおす</button><button id="quit" class="secondary">タイトルへ</button></div>`, "pause-panel"), "race", true);
+    on("resume", pause);
+    on("restart", actions.start);
+    on("quit", title);
+  }
+  function result(preview = false) {
+    const race = app.race;
+    const player = race.karts[0];
+    const prize = reward(race);
+    if (!preview && !app.debug && !app.rewarded) {
+      app.progress.money += prize;
+      if (player.position === 1 && race.difficulty === 3) app.settings.championUnlocked = true;
+      actions.save();
+    }
+    app.rewarded = true;
+    show(panel(`<span class="brand-small">FINISH! / にじいろタウン</span>
+      <div class="result-heading"><div class="result-medal">${player.position}<small>い</small></div><div><h1>${player.position <= 3 ? "やったね！ ナイスレース！" : "さいごまで よく はしったね！"}</h1><p>${formatTime(player.finishTime ?? race.time)}　★ ${prize.toLocaleString()} えん ゲット！</p></div></div>
+      <table class="result-table" aria-label="レースのじゅんい"><tbody>${rankKarts(race).map((kart, i) => `<tr class="${kart.id === 0 ? "player-row" : ""}"><td>${i + 1}い</td><td><span style="color:${kart.racer.color}">●</span> ${kart.racer.name}${kart.id === 0 ? " ★" : ""}</td><td>${kart.estimated ? "やく " : ""}${formatTime(kart.finishTime ?? race.time)}</td></tr>`).join("")}</tbody></table>
+      <p class="help-text">ミニターボ ${player.miniturbos}かい　／　コイン ${player.earnedCoins}まい${app.debug ? "　（デバッグ：ほぞんしないよ）" : ""}</p>
+      <div class="button-row"><button id="again" class="primary">もういちど　▶</button><button id="title" class="secondary">タイトルへ</button>${money()}</div>`, "result-panel"), "result");
+    on("again", actions.start);
+    on("title", title);
+  }
+  // Keep keyboard focus inside an open menu or pause dialog.
+  for (const root of [menus, dialogs]) {
+    root.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab") return;
+      const nodes = [...root.querySelectorAll("button:not(:disabled), a, select, input")];
+      const index = nodes.indexOf(document.activeElement);
+      const next = (index + (event.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
+      event.preventDefault();
+      nodes[next]?.focus();
+    });
+  }
+  return { title, modes, select, settings, pause, result };
+}

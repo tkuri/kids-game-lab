@@ -1,0 +1,157 @@
+import { storage } from "../../../shared/storage.js";
+import { createTrack } from "./sim/track.js";
+import { createRace, stepRace, simulate } from "./sim/race.js";
+import { DT } from "./sim/kart.js";
+import { clamp } from "./sim/rng.js";
+import { createRenderer } from "./render/scene.js";
+import { createInput } from "./ui/input.js";
+import { createHud } from "./ui/hud.js";
+import { createScreens } from "./ui/screens.js";
+import { loadProgress } from "./ui/settings.js";
+import { createAudio } from "./audio/audio.js";
+
+const params = new URLSearchParams(location.search);
+const debug = params.get("debug") === "1";
+const store = storage("keisan-race");
+const progress = loadProgress(store);
+const settings = progress.settings;
+const track = createTrack();
+const app = {
+  debug, progress, settings, track,
+  screen: "title", mode: "normal", paused: false,
+  race: null, rewarded: false,
+};
+const audio = createAudio(settings);
+let renderer;
+let screens;
+let accumulator = 0;
+let lastTime = 0;
+const input = createInput({
+  pause: () => screens?.pause(),
+  active: () => app.screen === "race",
+  unlock: () => audio.unlock(),
+});
+const hud = createHud(track, audio);
+
+function save() {
+  if (!debug) store.save(progress);
+}
+
+function demo() {
+  input.clear();
+  app.race = createRace({ seed: 37, track, mode: "free", playerAI: true, settings });
+  for (let i = 0; i < 60 * 8; i++) stepRace(app.race);
+  renderer?.reset(app.race);
+}
+
+function debugNumber(key, fallback, low, high) {
+  const value = Number(params.get(key));
+  return debug && params.has(key) && Number.isFinite(value) ? clamp(value, low, high) : fallback;
+}
+
+function start() {
+  input.clear();
+  app.paused = false;
+  app.rewarded = false;
+  app.screen = "race";
+  const seed = debugNumber("seed", Math.floor(Math.random() * 2147483647), 0, 4294967295);
+  app.race = createRace({
+    track, seed, mode: app.mode, settings,
+    laps: debugNumber("laps", settings.laps, 1, 3),
+    difficulty: settings.difficulty,
+    playerAI: debug && params.get("autoplay") === "1",
+  });
+  const elapsed = debugNumber("elapsed", 0, 0, 210);
+  if (elapsed > 0) {
+    for (let i = 0; i < (elapsed + 3.5) * 60 && app.race.phase !== "result"; i++) stepRace(app.race);
+  }
+  document.getElementById("menus").replaceChildren();
+  document.getElementById("dialogs").replaceChildren();
+  document.getElementById("hud").hidden = false;
+  accumulator = 0;
+  hud.reset(app.race);
+  renderer.reset(app.race);
+  if (navigator.userActivation?.hasBeenActive) audio.unlock();
+  hud.update(app.race);
+}
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - (lastTime || now)) / 1000);
+  lastTime = now;
+  const control = input.read();
+  const live = app.screen === "race";
+  if (!app.paused && app.screen !== "result") {
+    accumulator += dt;
+    while (accumulator >= DT) {
+      stepRace(app.race, live ? control : {});
+      accumulator -= DT;
+    }
+    if (app.race.phase === "result") {
+      if (live) screens.result();
+      else demo();
+    }
+  }
+  const view = debug && live ? params.get("view") : null;
+  let displayRace = app.race;
+  // Pose previews never alter race physics, progress, or the saved result.
+  if (view === "balloon" || view === "drift") {
+    const player = { ...app.race.karts[0] };
+    if (view === "balloon") Object.assign(player, { balloon: true, airborne: true, y: player.y + 4 });
+    if (view === "drift") Object.assign(player, { drift: 1, driftTier: 3 });
+    displayRace = { ...app.race, karts: [player, ...app.race.karts.slice(1)] };
+  }
+  renderer.render(displayRace, app.paused ? 0 : dt, {
+    demo: app.screen !== "race" && app.screen !== "result", view,
+  });
+  if (live) hud.update(app.race);
+  audio.update(app.race.karts[0], live && !app.paused && app.race.phase !== "result");
+  if (debug) {
+    window.__game = {
+      phase: app.race.phase, screen: app.screen, mode: app.mode, course: track.id,
+      time: app.race.time, paused: app.paused, seed: app.race.seed,
+      position: app.race.karts[0].position, speed: app.race.karts[0].speed,
+      player: app.race.karts[0], race: app.race,
+    };
+  }
+  requestAnimationFrame(frame);
+}
+
+try {
+  renderer = createRenderer(document.getElementById("world"), track, settings.quality);
+  screens = createScreens(app, {
+    start, demo, save,
+    clearInput: () => input.clear(),
+    updateSettings: () => renderer.setQuality(settings.quality),
+  });
+  document.getElementById("pause-button").addEventListener("click", screens.pause);
+  document.addEventListener("pointerdown", () => audio.unlock(), { once: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && app.screen === "race" && !app.paused) screens.pause();
+  });
+  window.addEventListener("blur", () => {
+    if (app.screen === "race" && !app.paused) screens.pause();
+  });
+  screens.title();
+  if (debug) {
+    app.mode = params.get("mode") === "free" ? "free" : "normal";
+    if (params.get("start") === "race") start();
+    const screen = params.get("screen");
+    if (screen === "select") screens.select();
+    if (screen === "settings") screens.settings();
+    if (["shop", "collection"].includes(screen)) screens.modes();
+    if (screen === "result") {
+      app.race = simulate({ track, seed: 42, laps: debugNumber("laps", 3, 1, 3) });
+      screens.result(true);
+    }
+  }
+  requestAnimationFrame(frame);
+} catch (error) {
+  const fatal = document.getElementById("fatal");
+  fatal.hidden = false;
+  fatal.textContent = "3Dの じゅんびが できなかったよ。ブラウザの 3Dひょうじを ONにして、もういちど ひらいてね。";
+  const link = document.createElement("a");
+  link.href = "../../index.html";
+  link.textContent = " ゲームセンターへ";
+  fatal.append(link);
+  console.error(error);
+}
