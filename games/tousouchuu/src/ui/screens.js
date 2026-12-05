@@ -559,5 +559,5 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
       ),
     );
   }
-  return { showTitle, showPause, showResult };
+  return { showTitle, showPause, showResult, showShop };
 }

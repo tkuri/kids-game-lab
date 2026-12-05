@@ -1,5 +1,8 @@
 import { player, visibleEnemies, distance } from "./simulation.js";
-import { ITEMS, SKINS } from "./data.js";
+import { ITEMS } from "./data.js";
+import { drawCharacter } from "./render-character.js";
+export { drawCharacter } from "./render-character.js";
+import { Effects, makeDangerFrame } from "./render-effects.js";
 import { activeMissionNodes } from "./sim/missions.js";
 import {
   drawLeaves,
@@ -10,6 +13,7 @@ import {
   makeGateSprite,
   drawGateFlow,
   makeCageSprite,
+  makeCageDoorSprite,
   drawCage,
 } from "./render-art.js";
 const TILE = 56,
@@ -56,215 +60,6 @@ function label(ctx, text, x, y, color = "#fff", size = 13) {
   ctx.fillText(text, x, y);
 }
 
-export function drawCharacter(
-  ctx,
-  a,
-  x,
-  y,
-  time = 0,
-  skin = "default",
-  scale = 1,
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  if (a.buffs?.invincible > time && Math.floor(time * 10) % 2)
-    ctx.globalAlpha = 0.45;
-  if (a.type === "stealth") ctx.globalAlpha *= 0.72;
-  if (skin === "ghost") ctx.globalAlpha *= 0.62;
-  const hunter = a.role === "hunter",
-    def = SKINS[a.role]?.find((s) => s[0] === skin),
-    color =
-      def?.[2] ||
-      (hunter
-        ? "#3b425b"
-        : ["#3b9fe7", "#f5b740", "#dd7b9a", "#76b582"][a.id % 4]);
-  const moving = Math.hypot(a.vx || 0, a.vy || 0) > 0.3,
-    bob = moving
-      ? Math.sin(time * 17 + a.id) * 2
-      : Math.sin(time * 3 + a.id) * 0.5,
-    leg = moving ? Math.sin(time * 17 + a.id) * 5 : 0;
-  ellipse(ctx, 2, 2, 15, 6, "#26473635");
-  if (a.buffs?.dash > time) {
-    ctx.strokeStyle = hunter ? "#ff638c" : "#fff2a1";
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath();
-      ctx.moveTo(-25 - i * 6, -15 + i * 6);
-      ctx.lineTo(-12 - i * 6, -15 + i * 6);
-      ctx.stroke();
-    }
-  }
-  ctx.translate(0, bob);
-  // Rounded, expressive legs and shoes.
-  round(ctx, -10, -12, 8, 13 + leg, 4, hunter ? "#555b71" : "#31496d");
-  round(ctx, 3, -12, 8, 13 - leg, 4, hunter ? "#555b71" : "#31496d");
-  round(ctx, -13, -3 + leg, 12, 6, 3, hunter ? "#242b41" : "#f8fcff");
-  round(ctx, 3, -3 - leg, 12, 6, 3, hunter ? "#242b41" : "#f8fcff");
-  round(ctx, -14, -32, 28, 23, 9, color, "#273447");
-  round(ctx, -20, -29 + leg * 0.6, 8, 17, 4, hunter ? "#858da4" : "#ffce9d");
-  round(ctx, 12, -29 - leg * 0.6, 8, 17, 4, hunter ? "#858da4" : "#ffce9d");
-  if (hunter) {
-    polygon(
-      ctx,
-      [
-        [-13, -33],
-        [0, -42],
-        [13, -33],
-        [12, -18],
-        [0, -12],
-        [-12, -18],
-      ],
-      "#727b94",
-      "#263049",
-    );
-    round(ctx, -7, -28, 14, 7, 2, "#2a334b");
-    round(ctx, -2, -26, 4, 3, 1, "#f6556c");
-    const grd = ctx.createLinearGradient(-17, -62, 16, -35);
-    grd.addColorStop(0, skin === "gold" ? "#ffe49a" : "#b5bed2");
-    grd.addColorStop(0.4, color);
-    grd.addColorStop(1, "#20273f");
-    ellipse(ctx, 0, -44, 19, 18, grd);
-    polygon(
-      ctx,
-      [
-        [-19, -53],
-        [-8, -65],
-        [-9, -51],
-      ],
-      "#747f99",
-    );
-    polygon(
-      ctx,
-      [
-        [19, -53],
-        [8, -65],
-        [9, -51],
-      ],
-      "#747f99",
-    );
-    round(ctx, -17, -48, 34, 13, 6, "#191c30");
-    ctx.shadowColor = "#ff344f";
-    ctx.shadowBlur = 8;
-    polygon(
-      ctx,
-      [
-        [-14, -45],
-        [-3, -42],
-        [-5, -38],
-        [-13, -40],
-      ],
-      "#ff5368",
-    );
-    polygon(
-      ctx,
-      [
-        [14, -45],
-        [3, -42],
-        [5, -38],
-        [13, -40],
-      ],
-      "#ff5368",
-    );
-    ctx.shadowBlur = 0;
-    if (skin === "samurai")
-      polygon(
-        ctx,
-        [
-          [-16, -56],
-          [-23, -68],
-          [-12, -61],
-          [0, -67],
-          [12, -61],
-          [23, -68],
-          [16, -56],
-        ],
-        "#eec967",
-      );
-    if (skin === "dragon")
-      for (const side of [-1, 1])
-        polygon(
-          ctx,
-          [
-            [side * 11, -58],
-            [side * 23, -72],
-            [side * 19, -52],
-          ],
-          "#d9c480",
-        );
-    if (skin === "rainbow") {
-      ctx.strokeStyle = `hsl(${(time * 70) % 360} 90% 70%)`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -44, 20, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } else {
-    ellipse(ctx, 0, -43, 18, 18, skin === "ghost" ? "#d7f7f2" : "#ffdbb2");
-    ellipse(ctx, 0, -53, 19, 11, "#62453d");
-    ellipse(ctx, -16, -45, 5, 8, "#62453d");
-    if (skin === "ninja") {
-      round(ctx, -20, -55, 40, 20, 8, color);
-      round(ctx, -16, -48, 32, 8, 4, "#ffdbb2");
-      polygon(
-        ctx,
-        [
-          [14, -55],
-          [32, -48],
-          [17, -48],
-        ],
-        color,
-      );
-    } else if (skin === "dino") {
-      ellipse(ctx, 0, -57, 21, 14, color);
-      ellipse(ctx, -10, -64, 5, 5, "#fff");
-      ellipse(ctx, 10, -64, 5, 5, "#fff");
-      ellipse(ctx, -10, -65, 2, 2, "#344a36");
-      ellipse(ctx, 10, -65, 2, 2, "#344a36");
-    } else if (skin === "detective" || skin === "pirate") {
-      round(ctx, -24, -60, 48, 7, 3, color);
-      round(ctx, -14, -74, 29, 17, 6, color);
-      if (skin === "pirate") label(ctx, "★", 0, -61, "#fff", 12);
-    } else if (skin === "astro") {
-      ctx.strokeStyle = "#daeef8";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(0, -43, 22, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "#8ed4ee22";
-      ctx.fill();
-    } else {
-      round(ctx, -19, -63, 38, 13, 7, color);
-      round(ctx, -21, -54, 46, 6, 3, color);
-      round(ctx, -5, -62, 10, 8, 3, "#ffffffaa");
-    }
-    ellipse(ctx, -7, -43, 2.4, 3.4, "#3a353d");
-    ellipse(ctx, 7, -43, 2.4, 3.4, "#3a353d");
-    ellipse(ctx, -11, -37, 4, 2, "#ef9d8a66");
-    ellipse(ctx, 11, -37, 4, 2, "#ef9d8a66");
-    ctx.strokeStyle = "#9c5d56";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, -38, 4, 0.2, Math.PI - 0.2);
-    ctx.stroke();
-    ctx.strokeStyle = "#ffffffa0";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -30);
-    ctx.lineTo(0, -15);
-    ctx.stroke();
-    if (skin === "soccer") label(ctx, "10", 0, -17, "#fff", 12);
-  }
-  if (a.buffs?.barrier > time) {
-    ctx.strokeStyle = "#88edff";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(0, -29, 27, 40, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 function house(ctx, o) {
   const p = project(o.x, o.y),
     w = o.w * TILE,
@@ -288,8 +83,16 @@ function house(ctx, o) {
   );
   const walls = ["#ffc987", "#ffde99", "#b6dced", "#f6afaa"],
     roofs = ["#3a85bb", "#db6357", "#7760b8", "#31a693"];
-  const roofFill = ctx.createLinearGradient(0, h * 0.5 - wall - roof, 0, h - wall);
-  roofFill.addColorStop(0, ["#60a6dc", "#f28a67", "#9a7bd4", "#57c2a3"][o.color]);
+  const roofFill = ctx.createLinearGradient(
+    0,
+    h * 0.5 - wall - roof,
+    0,
+    h - wall,
+  );
+  roofFill.addColorStop(
+    0,
+    ["#60a6dc", "#f28a67", "#9a7bd4", "#57c2a3"][o.color],
+  );
   roofFill.addColorStop(1, roofs[o.color]);
   polygon(
     ctx,
@@ -404,12 +207,25 @@ function house(ctx, o) {
       i % 2 ? "#fff5e1" : ["#e9576e", "#349ccc", "#8d64c6", "#f18543"][o.color],
       "#34374f60",
     );
-    round(ctx, ax + i * 10 - 5, h - 36, 10, 7, [0, 0, 5, 5],
-      i % 2 ? "#fff5e1" : ["#e9576e", "#349ccc", "#8d64c6", "#f18543"][o.color]);
+    round(
+      ctx,
+      ax + i * 10 - 5,
+      h - 36,
+      10,
+      7,
+      [0, 0, 5, 5],
+      i % 2 ? "#fff5e1" : ["#e9576e", "#349ccc", "#8d64c6", "#f18543"][o.color],
+    );
   }
   round(ctx, ax - 2, h - 66, 82, 17, 4, "#724d53", "#ffd27d");
-  label(ctx, ["パンや", "おはな", "カフェ", "おみせ"][o.color],
-    ax + 39, h - 53, "#fff0ad", 11);
+  label(
+    ctx,
+    ["パンや", "おはな", "カフェ", "おみせ"][o.color],
+    ax + 39,
+    h - 53,
+    "#fff0ad",
+    11,
+  );
   drawStreetProps(ctx, sk + w - 24, h - 2, (o.x + o.y) % 4);
   drawStreetProps(ctx, sk + 26, h - 2, 3);
   drawLamp(ctx, sk + w - 7, h - 8);
@@ -485,12 +301,14 @@ export class Renderer {
     this.ctx = canvas.getContext("2d");
     this.minimap = minimap;
     this.camera = { x: 900, y: 600 };
-    this.particles = [];
-    this.lastEvent = 0;
+    this.effects = new Effects();
     this.itemBadges = new Map(ITEMS.map((def) => [def.id, makeItemBadge(def)]));
     this.missionSprites = new Map();
     this.gateSprites = [makeGateSprite(false), makeGateSprite(true)];
     this.cageSprite = makeCageSprite();
+    this.cageBack = makeCageSprite(true);
+    this.cageFrame = makeCageSprite(false, true);
+    this.cageDoor = makeCageDoorSprite();
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.resize();
   }
@@ -504,9 +322,14 @@ export class Renderer {
     this.dpr = dpr;
     this.zoom = r.height < 450 ? 0.77 : r.width < 500 ? 0.83 : 1;
     this.snapCamera = true;
+    this.dangerFrame = makeDangerFrame(this.width, this.height);
   }
   prepare(stage) {
     this.stage = stage;
+    this.effects.reset();
+    this.resultStarted = null;
+    this.finishEvent = 0;
+    this.previewRescueAt = null;
     const c = document.createElement("canvas");
     c.width = (stage.width + stage.height * SKEW) * TILE + 20;
     c.height = stage.height * TILE * Y + 30;
@@ -645,7 +468,50 @@ export class Renderer {
       y: (p.y - this.camera.y) * this.zoom + this.height * 0.55,
     };
   }
-  render(s, { demo = false, skin = "default", spectator, focusPoint, previewGate } = {}) {
+  drawCelebration(time, active) {
+    // Keep goal confetti visible above the blurred result backdrop.
+    // A single low-resolution overlay is allocated lazily and reused.
+    if (!active) {
+      if (this.celebration) this.celebration.hidden = true;
+      return;
+    }
+    if (!this.celebration) {
+      this.celebration = document.createElement("canvas");
+      this.celebration.setAttribute("aria-hidden", "true");
+      Object.assign(this.celebration.style, {
+        position: "fixed",
+        inset: "0",
+        width: "100%",
+        height: "100%",
+        pointerEvents: "none",
+        zIndex: "11",
+      });
+      document.body.append(this.celebration);
+    }
+    const c = this.celebration;
+    if (
+      c.width !== Math.round(this.width) ||
+      c.height !== Math.round(this.height)
+    ) {
+      c.width = Math.round(this.width);
+      c.height = Math.round(this.height);
+    }
+    c.hidden = false;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    this.effects.draw(ctx, time, this.reduced, true);
+  }
+  render(
+    s,
+    {
+      demo = false,
+      skin = "default",
+      spectator,
+      focusPoint,
+      previewGate,
+      previewRescue = false,
+    } = {},
+  ) {
     if (this.stage !== s.stage) this.prepare(s.stage);
     const ctx = this.ctx,
       p = player(s),
@@ -678,6 +544,44 @@ export class Renderer {
       known.has(a.id) ||
       radar ||
       a.buffs.reveal > s.time;
+    if (s.phase === "result") this.resultStarted ??= performance.now();
+    const effectTime =
+      s.time +
+      (this.resultStarted === null
+        ? 0
+        : (performance.now() - this.resultStarted) / 1000);
+    // This debug-only preview feeds presentation events without editing the game.
+    const visualState = previewRescue
+      ? {
+          ...s,
+          events: [
+            ...s.events,
+            {
+              id: s.eventSeq + 1,
+              type: "rescue",
+              x: focus.x,
+              y: focus.y,
+              time: (this.previewRescueAt ??= s.time),
+            },
+          ],
+        }
+      : s;
+    this.effects.update(visualState, project, this.reduced, effectTime);
+    const finish = s.events.findLast((e) => e.type === "finish");
+    if (finish && finish.id !== this.finishEvent && s.reason === "escape") {
+      this.finishEvent = finish.id;
+      this.effects.emit(
+        "finish",
+        this.width / 2,
+        this.height * 0.3,
+        finish.time,
+        finish.id,
+        48,
+        this.reduced,
+        effectTime,
+        true,
+      );
+    }
     const drawables = [...this.scenery];
     const activeNodes = activeMissionNodes(s.mission);
     const time = this.reduced ? 0 : s.time;
@@ -689,7 +593,15 @@ export class Renderer {
           ctx.save();
           // Leave the interaction spot visible beside the device when an actor operates it.
           ctx.translate(at.x + 35, at.y);
-          drawMission(ctx, s.mission.type, n, s.mission.required, activeNodes.includes(n), time, this.missionSprites);
+          drawMission(
+            ctx,
+            s.mission.type,
+            n,
+            s.mission.required,
+            activeNodes.includes(n),
+            time,
+            this.missionSprites,
+          );
           ctx.restore();
         },
       });
@@ -702,7 +614,11 @@ export class Renderer {
           const at = project(item.x, item.y);
           ellipse(ctx, at.x, at.y + 2, 24, 9, "#49344729");
           const bob = Math.sin(time * 3 + item.id) * (this.reduced ? 0 : 3);
-          ctx.drawImage(this.itemBadges.get(item.type), at.x - 72, at.y - 77 + bob);
+          ctx.drawImage(
+            this.itemBadges.get(item.type),
+            at.x - 72,
+            at.y - 77 + bob,
+          );
         },
       });
     }
@@ -736,67 +652,158 @@ export class Renderer {
           const at = project(special.x, special.y);
           ctx.save();
           ctx.translate(at.x, at.y);
-          drawMission(ctx, special.type === "release" ? 2 : 1,
-            { ...special, id: 0 }, 4, true, time, this.missionSprites);
-          label(ctx, special.type === "release" ? "ほうしゅつを とめよう" : "ひみつの たから", 0, -80, "#ffe49b", 11);
+          drawMission(
+            ctx,
+            special.type === "release" ? 2 : 1,
+            { ...special, id: 0 },
+            4,
+            true,
+            time,
+            this.missionSprites,
+          );
+          label(
+            ctx,
+            special.type === "release"
+              ? "ほうしゅつを とめよう"
+              : "ひみつの たから",
+            0,
+            -80,
+            "#ffe49b",
+            11,
+          );
           ctx.restore();
         },
       });
     }
-    for (const a of s.actors)
-      if (visible(a))
-        drawables.push({
-          depth: a.y,
-          draw: () => {
-            const at = project(a.x, a.y);
-            drawCharacter(
+    for (const a of s.actors) {
+      if (!visible(a) || a.status === "escaped") continue;
+      this.effects.trail(a, s.time, project, this.reduced);
+      drawables.push({
+        // The cage is one closed volume. Nearby active actors pass in front of it.
+        depth: a.y - (a.status === "captured" ? 0.6 : 0),
+        draw: () => {
+          const at = project(a.x, a.y);
+          const captured = a.status === "captured";
+          const capture = captured
+            ? s.events.findLast((e) => e.type === "capture" && e.actor === a.id)
+            : null;
+          const captureAge = capture ? s.time - capture.time : 10;
+          const drop = this.reduced
+            ? 0
+            : captureAge < 0.22
+              ? -100 * (1 - captureAge / 0.22) ** 2
+              : captureAge < 0.5
+                ? -Math.sin(((captureAge - 0.22) / 0.28) * Math.PI) * 7
+                : 0;
+          const releaseAge = s.time - (a.releaseAt ?? s.prep);
+          const leap =
+            !this.reduced &&
+            a.role === "hunter" &&
+            releaseAge >= 0 &&
+            releaseAge < 0.8
+              ? Math.sin((releaseAge / 0.8) * Math.PI) * 40
+              : 0;
+          if (a.id === s.playerId && !demo) {
+            ctx.save();
+            ctx.translate(at.x, at.y + 4);
+            ctx.strokeStyle = a.role === "hunter" ? "#ff4765" : "#36beff";
+            ctx.lineWidth = 8;
+            ctx.globalAlpha = 0.25;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 32, 12, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.strokeStyle = "#fff5e3";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.restore();
+          }
+          if (captured) {
+            ctx.save();
+            ctx.translate(at.x, at.y);
+            ctx.scale(1.4, 1.4);
+            ctx.translate(0, drop);
+            ctx.drawImage(this.cageBack, -60, -130);
+            ctx.restore();
+          }
+          drawCharacter(
+            ctx,
+            a,
+            at.x,
+            at.y - leap,
+            s.time,
+            a.id === s.playerId ? skin : "default",
+            1,
+            this.reduced,
+          );
+          if (captured) {
+            ctx.save();
+            ctx.translate(at.x, at.y);
+            ctx.scale(1.4, 1.4);
+            ctx.translate(0, drop);
+            drawCage(ctx, a.rescue, time, this.cageSprite);
+            ctx.restore();
+            if (captureAge < 0.9)
+              label(ctx, "ポンッ！", at.x, at.y - 140, "#fff0a2", 22);
+          }
+          if (a.id === s.playerId && !demo) {
+            label(
               ctx,
-              a,
+              "▼",
               at.x,
-              at.y,
-              s.time,
-              a.id === s.playerId ? skin : null,
+              at.y - 119 - leap,
+              a.role === "hunter" ? "#ff6982" : "#75ddff",
+              25,
             );
-            if (a.status === "captured") {
-              ctx.save();
-              ctx.translate(at.x, at.y);
-              drawCage(ctx, a.rescue, time, this.cageSprite);
-              ctx.restore();
-            }
-            if (a.id === s.playerId && !demo) {
-              label(ctx, "▼", at.x, at.y - 88, "#fff3a3", 21);
-              label(
-                ctx,
-                a.status === "captured" ? "たすけて！" : "きみ",
-                at.x,
-                at.y + 22,
-                "#fff",
-                11,
-              );
-            }
-            if (a.role === "hunter" && a.state === "chase") {
-              label(ctx, "！", at.x + 18, at.y - 69, "#ffed9a", 25);
-            }
-            if (a.buffs.freeze > s.time)
-              label(ctx, "❄", at.x, at.y - 79, "#b9f7ff", 24);
-            if (
-              !this.reduced &&
-              Math.hypot(a.vx, a.vy) > 1 &&
-              a.status === "active"
-            )
-              for (let i = 0; i < 2; i++) {
-                const phase = (s.time * 6 + i * 0.5) % 1;
-                ellipse(
-                  ctx,
-                  at.x - a.vx * phase * 10,
-                  at.y - a.vy * phase * 5,
-                  5 * (1 - phase),
-                  3 * (1 - phase),
-                  "#fff5de55",
-                );
-              }
-          },
-        });
+            label(
+              ctx,
+              captured ? "たすけて！" : "きみ",
+              at.x,
+              at.y + 28,
+              "#fff",
+              11,
+            );
+          }
+          if (a.role === "hunter" && a.state === "chase") {
+            const pop = this.reduced ? 0 : Math.abs(Math.sin(time * 5)) * 5;
+            label(ctx, "！", at.x + 28, at.y - 106 - pop - leap, "#fff0a0", 38);
+          }
+          if (a.buffs.freeze > s.time)
+            label(ctx, "❄", at.x, at.y - 124, "#b9f7ff", 26);
+        },
+      });
+    }
+    // An opening cage stays at the rescue location while the freed child runs away.
+    for (const e of visualState.events) {
+      const age = s.time - e.time;
+      if (e.type !== "rescue" || age < 0 || age > 1) continue;
+      const at = project(e.x, e.y);
+      drawables.push({
+        depth: e.y - 0.01,
+        draw: () => {
+          ctx.save();
+          ctx.globalAlpha = 1 - age;
+          ctx.translate(at.x, at.y);
+          ctx.scale(1.4, 1.4);
+          ctx.drawImage(this.cageFrame, -60, -130);
+          ctx.translate(-28, 0);
+          const opening = this.reduced ? 1 : Math.min(1, age * 2);
+          ctx.transform(Math.cos(opening * 1.8), 0.25 * opening, 0, 1, 0, 0);
+          ctx.drawImage(this.cageDoor, -6, -65);
+          ctx.restore();
+          label(
+            ctx,
+            "きゅうしゅつ！",
+            at.x,
+            at.y - 135 - age * 15,
+            "#b7ffe4",
+            20,
+          );
+        },
+      });
+    }
     drawables.sort((a, b) => a.depth - b.depth);
     for (const d of drawables) d.draw(ctx, s.time);
     for (const smoke of s.smoke) {
@@ -830,72 +837,90 @@ export class Renderer {
       ellipse(ctx, at.x, at.y, 15, 6, "#e4a2b977");
       label(ctx, "⌖", at.x, at.y + 3, "#e87d96", 20);
     }
-    // Event effects are deterministic visual functions of event age and id.
+    this.effects.draw(ctx, effectTime, this.reduced);
     for (const e of s.events) {
-      const age = s.time - e.time;
-      if (age < 0 || age > 2) continue;
-      const at = project(e.x, e.y);
+      const age = effectTime - e.time;
       if (
-        [
-          "rescue",
-          "gate",
-          "finish",
-          "special-success",
-          "capture",
-          "pickup",
-        ].includes(e.type)
+        age < 0 ||
+        age > 1.2 ||
+        !["release", "gate", "finish"].includes(e.type)
       )
-        for (let i = 0; i < (this.reduced ? 3 : 16); i++) {
-          const angle = i * 2.4 + e.id,
-            r = age * 45;
-          ctx.globalAlpha = Math.max(0, 1 - age / 2);
-          const xx = at.x + Math.cos(angle) * r,
-            yy = at.y - 30 + Math.sin(angle) * r * 0.5 - age * 20;
-          if (e.type === "capture") label(ctx, "★", xx, yy, "#fff2b0", 12);
-          else {
-            ctx.fillStyle = ["#fff8b0", "#93ecd9", "#ffb3cf"][i % 3];
-            ctx.fillRect(xx, yy, 5, 7);
-          }
-        }
-      ctx.globalAlpha = 1;
+        continue;
+      const at = project(
+        e.type === "finish" && s.reason === "escape" ? s.goal.x : e.x,
+        e.type === "finish" && s.reason === "escape" ? s.goal.y : e.y,
+      );
+      const r = this.reduced ? 55 : 25 + age * 90;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - age / 1.2);
+      ctx.strokeStyle = e.type === "release" ? "#ff6886" : "#fff3ab";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(at.x, at.y, r, r * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      label(
+        ctx,
+        e.type === "release"
+          ? "ほうしゅつ！"
+          : e.type === "gate"
+            ? "ゴール オープン！"
+            : s.reason === "escape"
+              ? "ゴール！"
+              : "フィニッシュ！",
+        at.x,
+        at.y - 155 - age * 20,
+        "#fff2ac",
+        e.type === "finish" ? 38 : 26,
+      );
+      ctx.restore();
     }
     ctx.restore();
     if (!demo) {
-      const threat = seen
-        .filter((a) => a.role === "hunter")
-        .sort((a, b) => distance(a, p) - distance(b, p))[0];
-      if (threat && distance(threat, p) < 5) {
-        const grad = ctx.createRadialGradient(
-          this.width / 2,
-          this.height / 2,
-          this.height * 0.25,
-          this.width / 2,
-          this.height / 2,
-          this.width * 0.65,
+      const threat =
+        p.role === "runner" && p.status === "active"
+          ? seen
+              .filter(
+                (a) => a.role === "hunter" && s.time >= (a.releaseAt ?? s.prep),
+              )
+              .sort((a, b) => distance(a, p) - distance(b, p))[0]
+          : null;
+      if (threat && (distance(threat, p) < 5 || threat.state === "chase")) {
+        ctx.save();
+        ctx.globalAlpha = this.reduced
+          ? 0.65
+          : 0.62 + Math.sin(s.time * 7) * 0.25;
+        ctx.drawImage(this.dangerFrame, 0, 0);
+        ctx.restore();
+        const from = this.screen(p);
+        const at = this.screen(threat);
+        const dx = at.x - from.x;
+        const dy = at.y - from.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const nx = dx / length;
+        const ny = dy / length;
+        const radius = Math.min(
+          (this.width / 2 - 28) / Math.max(0.001, Math.abs(nx)),
+          (this.height / 2 - 28) / Math.max(0.001, Math.abs(ny)),
         );
-        grad.addColorStop(0, "#ec536000");
-        grad.addColorStop(
-          1,
-          `rgba(239,67,91,${this.reduced ? 0.23 : 0.18 + Math.sin(s.time * 7) * 0.08})`,
+        ctx.save();
+        ctx.translate(
+          this.width / 2 + nx * radius,
+          this.height / 2 + ny * radius,
         );
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, this.width, this.height);
-        const at = this.screen(threat),
-          dx = at.x - this.width / 2,
-          dy = at.y - this.height / 2,
-          ratio = Math.min(
-            (this.width / 2 - 30) / Math.abs(dx || 1),
-            (this.height / 2 - 100) / Math.abs(dy || 1),
-            1,
-          );
-        label(
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.lineWidth = 3;
+        polygon(
           ctx,
-          "！",
-          this.width / 2 + dx * ratio,
-          this.height / 2 + dy * ratio,
-          "#ffe6a3",
-          28,
+          [
+            [18, 0],
+            [-12, -16],
+            [-6, 0],
+            [-12, 16],
+          ],
+          "#ff3b5e",
+          "#fff5df",
         );
+        ctx.restore();
       }
       const target =
         p.role === "runner"
@@ -933,6 +958,13 @@ export class Renderer {
         ctx.restore();
       }
     }
+    this.drawCelebration(
+      effectTime,
+      !demo &&
+        s.phase === "result" &&
+        s.reason === "escape" &&
+        effectTime - s.time < 3.5,
+    );
     this.drawMinimap(s, known, radar, demo);
   }
   drawMinimap(s, known, radar, demo) {

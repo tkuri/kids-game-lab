@@ -67,6 +67,7 @@ try {
       deviceScaleFactor: 1,
       isMobile: shot.width < 900,
       hasTouch: shot.width < 900,
+      reducedMotion: process.env.SNAP_REDUCED_MOTION === "1" ? "reduce" : "no-preference",
     });
     try {
       const page = await context.newPage();

@@ -13,7 +13,7 @@ import { createScreens } from "./ui/screens.js";
 import { updateHud, events } from "./ui/hud.js";
 import { clearInput, readInput, setupInput } from "./ui/input.js";
 
-const { showTitle, showPause, showResult } = createScreens({
+const { showTitle, showPause, showResult, showShop } = createScreens({
   startGame,
   resetDemo,
   clearInput,
@@ -93,16 +93,20 @@ function frame(now) {
     skin: progress.equipped[app.game.mode],
     spectator: app.spectator ?? undefined,
     // Screenshot camera and gate previews change presentation only.
-    focusPoint: view === "goal"
-      ? app.game.goal
-      : view === "mission"
-        ? app.game.mission.nodes.find((node) => !node.done)
-        : view === "cage"
-          ? app.game.actors.find((actor) => actor.status === "captured")
-          : undefined,
-    previewGate: view === "goal" && params.has("gate")
-      ? params.get("gate") === "open"
-      : undefined,
+    focusPoint:
+      view === "goal"
+        ? app.game.goal
+        : view === "mission"
+          ? app.game.mission.nodes.find((node) => !node.done)
+          : view === "cage"
+            ? app.game.actors.find((actor) => actor.status === "captured")
+            : undefined,
+    previewGate:
+      view === "goal" && params.has("gate")
+        ? params.get("gate") === "open"
+        : undefined,
+    previewRescue:
+      debug && app.screen === "game" && params.get("effect") === "rescue",
   });
   if (app.screen === "game" && !app.paused) {
     events();
@@ -124,18 +128,37 @@ function frame(now) {
         time = renderer.reduced ? 0 : now / 1000;
       ctx.clearRect(0, 0, 180, 180);
       ctx.save();
-      ctx.translate(90, 145);
-      ctx.scale(1.55 * Math.cos(time * 0.6), 1.55);
+      ctx.translate(90, 148);
+      ctx.scale(1.12, 1.12);
+      const actor = (c.previewActor ??= {
+        id: 0,
+        role: c.dataset.role,
+        vx: 0,
+        vy: 0,
+        buffs: {},
+      });
+      actor.vx = renderer.reduced ? 0 : Math.sin(time * 0.6);
+      actor.vy = renderer.reduced ? 0 : Math.cos(time * 0.6);
       drawCharacter(
         ctx,
-        { id: 0, role: c.dataset.role, vx: 0, vy: 0, buffs: {} },
+        actor,
         0,
         0,
         time,
         c.dataset.skin,
+        1,
+        renderer.reduced,
       );
       ctx.restore();
     }
+  const countdown = $("#countdown b");
+  if (countdown && !app.paused) {
+    const fraction = app.game.time % 1;
+    const pop = renderer.reduced
+      ? 1
+      : 1 + Math.sin(Math.min(1, fraction / 0.35) * Math.PI) * 0.28;
+    countdown.style.transform = `scale(${pop})`;
+  }
   if (app.coinAnimation) {
     const t = Math.min(1, (now - app.coinAnimation.start) / 1100);
     app.coinAnimation.element.textContent = Math.round(
@@ -153,7 +176,10 @@ if (debug && ["runner", "hunter"].includes(params.get("start"))) {
   app.mode = params.get("start");
   startGame();
   // Advance the real simulation for reproducible screenshots, without waiting in real time.
-  const elapsed = Math.max(0, Math.min(180, Number(params.get("elapsed")) || 0));
+  const elapsed = Math.max(
+    0,
+    Math.min(180, Number(params.get("elapsed")) || 0),
+  );
   for (let i = 0; i < elapsed * 30 && app.game.phase !== "result"; i++)
     step(app.game, 1 / 30);
   app.seenEvent = app.game.eventSeq;
@@ -170,5 +196,8 @@ if (debug && params.has("result")) {
   if (app.mode === "runner") player(app.game).status = "escaped";
   else app.game.firstCaptures = [0, 1, 2, 3];
   showResult();
+}
+if (debug && ["runner", "hunter"].includes(params.get("shop"))) {
+  showShop(params.get("shop"));
 }
 requestAnimationFrame(frame);
