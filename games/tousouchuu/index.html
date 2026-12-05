@@ -1,0 +1,17 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#244c69"><title>とうそうちゅう｜Kids Game Lab</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head><body>
+<canvas id="world" aria-label="じゅうたくがいの おいかけっこ"></canvas><div class="scene-shade" id="shade"></div>
+<header class="topbar"><a href="../../index.html" class="back-link">‹ <span>ゲームセンター</span></a><span class="top-brand">KIDS GAME LAB <i> / </i> 01</span><div class="top-tools"><span class="wallet"><b>G</b> <span id="coins">0</span></span><button id="sound-toggle" class="icon-button" aria-label="おとを きりかえ">♫</button><button id="pause-button" class="icon-button" aria-label="ポーズ" hidden>Ⅱ</button></div></header>
+<main id="menus"></main>
+<section id="hud" hidden aria-label="ゲームの じょうたい">
+  <div class="timer glass"><span>◷ のこり じかん</span><b id="timer">03:30</b></div>
+  <div class="mission glass"><small id="mission-label">いま やること</small><strong id="mission-text"></strong><div id="mission-progress" class="mission-dots"></div><span id="special-text"></span></div>
+  <div class="map-panel glass"><span>じゅうたくがい</span><canvas id="minimap" width="170" height="140" aria-label="まちの ちず"></canvas><small>●きみ　<span class="blue-text">●なかま</span>　<span class="red-text">●てき</span></small></div>
+  <div class="team-panel glass"><small id="team-label">なかまの ようす</small><div id="team"></div></div>
+  <div id="banner" class="banner" role="status"></div><div id="countdown" class="countdown" aria-live="polite"></div>
+  <div class="keyboard-help"><span>W A S D / ↑ ↓ ← →</span> いどう <span>Z X</span> アイテム <span>C</span> よぶ</div>
+  <div class="touch-help">このへんを なぞって いどう</div>
+  <div class="controls"><button class="call-button" id="call-button">⚑<small>C よぶ</small></button><button class="slot" id="slot0"><span>👟</span><small>Z</small></button><button class="slot" id="slot1"><span>☁</span><small>X</small></button><button class="action-button" id="action-button">✋<small>たすける<br>スペース</small></button></div>
+  <button id="spectate" class="spectate glass" hidden>◀ なかまを みる ▶</button>
+  <div id="joystick" hidden><div></div></div><p class="portrait-hint">↻ よこにすると もっと みやすいよ</p>
+</section>
+<div id="dialog-root"></div><div id="toast" role="status"></div><script type="module" src="src/main.js"></script></body></html>

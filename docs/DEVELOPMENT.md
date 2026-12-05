@@ -1,0 +1,26 @@
+# 開発・検証・配信
+
+思想と規約は [AGENTS.md](../AGENTS.md) が正本です。
+
+## 起動
+Node.js 22以上。`npm run dev` で http://127.0.0.1:5173 。ポート変更は `npm run dev -- --port 5180` またはPORT環境変数。Ctrl+Cで終了。ランタイムの依存・ビルドはありません。
+
+## 検証
+`npm install` で唯一のdevDependency @playwright/testを導入。
+
+| コマンド | 内容 |
+|---|---|
+| `npm run registry` | game.jsonから一覧生成 |
+| `npm test` | 純粋ルール・短いシード付きAI対戦・一覧検証 |
+| `npm run check` | registry差分チェック + node --test |
+| `npm run balance -- --seeds 30` | 別枠の大量AI対戦。勝率・移動停滞を出力 |
+| `npm run test:e2e` | Chromium、1 worker。サーバーは自動起動・終了 |
+
+Chromiumがなければ `npx playwright install chromium`。Windowsでは既存の%LOCALAPPDATA%/ms-playwright内のChromiumも利用できます。明示指定はPLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH環境変数。E2E時は別のサーバー・テストを停止。`npm run test:e2e`のラッパーが同一プロセス内にHTTPサーバーを持ち、試験後にcloseします（Windowsのプロセスツリー終了待ちを回避）。スクショはtest-results/screenshotsに保存。必ず実際に開き、はみ出し・HUD重なり・黒画面を確認。
+
+ゲームの `?debug=1&seed=42` は再現用。`&duration=20` で試合短縮、`&result=runner` / `hunter` で保存しない結果プレビュー。`&autoplay=1` はプレイヤーもAI。通常URLではデバッグ無効。
+
+## GitHub Pages
+Settings → Pages → SourceでGitHub Actionsを選択。mainへのpush時に.github/workflows/pages.ymlがregistry整合性・Nodeテストの成功後、静的ファイルを配信。npm installもビルドも不要。サブディレクトリURLでも動作。
+
+保存は端末・ブラウザごと。保存禁止・破損でもプレイ可能。ブラウザデータ削除で進行が消えます。

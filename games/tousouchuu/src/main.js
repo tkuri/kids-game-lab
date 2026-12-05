@@ -1,0 +1,151 @@
+import {
+  createGame,
+  step,
+  player,
+  visibleEnemies,
+  distance,
+} from "./simulation.js";
+import { drawCharacter } from "./renderer.js";
+import { app, debug, params } from "./ui/state.js";
+import { progress, audio, renderer } from "./ui/runtime.js";
+import { $, menus, hud, dialogRoot, applyTheme, wallet } from "./ui/dom.js";
+import { createScreens } from "./ui/screens.js";
+import { updateHud, events } from "./ui/hud.js";
+import { clearInput, readInput, setupInput } from "./ui/input.js";
+
+const { showTitle, showPause, showResult } = createScreens({
+  startGame,
+  resetDemo,
+  clearInput,
+});
+setupInput({ showPause });
+
+function resetDemo() {
+  app.game = createGame({
+    mode: "runner",
+    difficulty: 1,
+    seed: 43,
+    playerAI: true,
+  });
+  for (let i = 0; i < 130; i++) step(app.game, 0.1);
+  renderer.prepare(app.game.stage);
+  renderer.focus(player(app.game), true);
+  app.seenEvent = app.game.eventSeq;
+}
+function startGame() {
+  clearInput();
+  app.screen = "game";
+  app.paused = false;
+  app.spectator = null;
+  app.resultData = null;
+  app.coinAnimation = null;
+  app.lastDanger = false;
+  applyTheme();
+  const seed =
+    debug && params.has("seed")
+      ? Number(params.get("seed"))
+      : Math.floor(Math.random() * 2147483647);
+  const duration =
+    debug && params.has("duration")
+      ? Math.max(5, Math.min(240, Number(params.get("duration")) || 20))
+      : undefined;
+  app.game = createGame({
+    mode: app.mode,
+    difficulty: app.difficulty,
+    seed,
+    duration,
+    abilities: [...app.abilities],
+    hunterType: app.hunterType,
+    playerAI: debug && params.get("autoplay") === "1",
+  });
+  renderer.prepare(app.game.stage);
+  renderer.focus(player(app.game), true);
+  app.seenEvent = app.game.eventSeq;
+  menus.replaceChildren();
+  dialogRoot.replaceChildren();
+  hud.hidden = false;
+  $("#pause-button").hidden = false;
+  $("#shade").classList.add("playing");
+  $("#banner").classList.remove("visible");
+  audio.unlock();
+  updateHud();
+  if (debug) window.__game = app.game;
+}
+// Fixed simulation steps keep gameplay independent of display refresh rate.
+function frame(now) {
+  const delta = Math.min(0.1, (now - (app.last || now)) / 1000);
+  app.last = now;
+  if (!app.paused && app.screen !== "result") {
+    app.accumulator += delta;
+    const input = readInput();
+    while (app.accumulator >= 1 / 30) {
+      step(app.game, 1 / 30, app.screen === "game" ? input : {});
+      app.accumulator -= 1 / 30;
+    }
+    if (app.game.phase === "result") {
+      if (app.screen === "game") showResult();
+      else resetDemo();
+    }
+  }
+  renderer.render(app.game, {
+    demo: app.screen !== "game" && app.screen !== "result",
+    skin: progress.equipped[app.game.mode],
+    spectator: app.spectator ?? undefined,
+  });
+  if (app.screen === "game" && !app.paused) {
+    events();
+    if (now - app.lastHud > 100) {
+      app.lastHud = now;
+      updateHud();
+    }
+    const p = player(app.game),
+      danger = visibleEnemies(app.game, p).some(
+        (a) => a.role === "hunter" && distance(a, p) < 5,
+      );
+    if (danger && !app.lastDanger) audio.effect("alarm");
+    app.lastDanger = danger;
+    audio.update(app.game.time, danger, true);
+  }
+  if (app.screen === "shop")
+    for (const c of document.querySelectorAll(".skin-card canvas")) {
+      const ctx = c.getContext("2d"),
+        time = renderer.reduced ? 0 : now / 1000;
+      ctx.clearRect(0, 0, 180, 180);
+      ctx.save();
+      ctx.translate(90, 145);
+      ctx.scale(1.55 * Math.cos(time * 0.6), 1.55);
+      drawCharacter(
+        ctx,
+        { id: 0, role: c.dataset.role, vx: 0, vy: 0, buffs: {} },
+        0,
+        0,
+        time,
+        c.dataset.skin,
+      );
+      ctx.restore();
+    }
+  if (app.coinAnimation) {
+    const t = Math.min(1, (now - app.coinAnimation.start) / 1100);
+    app.coinAnimation.element.textContent = Math.round(
+      app.coinAnimation.target * (1 - (1 - t) ** 3),
+    ).toLocaleString("ja-JP");
+    if (t === 1) app.coinAnimation = null;
+  }
+  if (now > app.toastUntil) $("#toast").classList.remove("visible");
+  requestAnimationFrame(frame);
+}
+
+showTitle();
+wallet();
+if (debug && params.has("result")) {
+  app.mode = params.get("result") === "hunter" ? "hunter" : "runner";
+  startGame();
+  app.game.phase = "result";
+  app.game.winner = app.mode;
+  app.game.reason = app.mode === "hunter" ? "complete" : "escape";
+  app.game.time = 58 + app.game.prep;
+  if (app.mode === "runner") player(app.game).status = "escaped";
+  else app.game.firstCaptures = [0, 1, 2, 3];
+  showResult();
+}
+requestAnimationFrame(frame);
