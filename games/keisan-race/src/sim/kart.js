@@ -254,7 +254,7 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
     const previousY = kart.y;
     kart.y += kart.vy * dt;
     // Rising ground (hops and glides on uphills) catches the kart instead of swallowing it.
-    const caught = kart.y <= nextRoad.height && (kart.vy <= 0 || previousY < nextRoad.height);
+    const caught = kart.y <= nextRoad.height && kart.y > nextRoad.height - 3 && (kart.vy <= 0 || previousY < nextRoad.height);
     if (!nextRoad.gap && caught && kart.hop <= 0) {
       kart.y = nextRoad.height;
       kart.vy = 0;
