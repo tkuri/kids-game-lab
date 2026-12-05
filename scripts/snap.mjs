@@ -1,8 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { once } from "node:events";
-import { chromium } from "@playwright/test";
-import { chromiumExecutablePath } from "./chromium.mjs";
 import { startServer } from "./serve.mjs";
 
 const game = "/games/tousouchuu/";
@@ -51,6 +49,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 try {
   const shots = (args.length ? args : defaults).map(parseShot);
   if (shots.length > 4) throw new Error("At most 4 shots per run.");
+  // Loaded only when shooting, so argument checks work without Playwright (CI).
+  const { chromium } = await import("@playwright/test");
+  const { chromiumExecutablePath } = await import("./chromium.mjs");
   await mkdir(outDir, { recursive: true });
   server = startServer(0);
   await once(server, "listening");
