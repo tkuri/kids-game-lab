@@ -1,4 +1,5 @@
 import http from "node:http";
+import os from "node:os";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,7 @@ const types = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
 };
-export function startServer(port = 5173) {
+export function startServer(port = 5173, host = "127.0.0.1") {
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = decodeURIComponent(
@@ -43,21 +44,31 @@ export function startServer(port = 5173) {
       res.end("みつからないよ");
     }
   });
-  server.listen(port, "127.0.0.1", () =>
-    console.log(`Kids Game Lab: http://127.0.0.1:${port}`),
-  );
+  server.listen(port, host, () => {
+    console.log(`Kids Game Lab: http://127.0.0.1:${server.address().port}`);
+    if (host === "0.0.0.0") {
+      // LAN mode: show addresses phones/tablets on the same Wi-Fi can open.
+      for (const list of Object.values(os.networkInterfaces()))
+        for (const net of list ?? [])
+          if (net.family === "IPv4" && !net.internal)
+            console.log(`  スマホから: http://${net.address}:${server.address().port}`);
+    }
+  });
   return server;
 }
 if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const args = process.argv.slice(2),
-    pi = args.indexOf("--port");
-  const port = Number(
-    pi >= 0 ? args[pi + 1] : args[0] || process.env.PORT || 5173,
-  );
-  const server = startServer(port);
+  const args = process.argv.slice(2);
+  const option = (name) => {
+    const index = args.indexOf(name);
+    return index >= 0 ? args[index + 1] : undefined;
+  };
+  const positional = args.find((arg, i) => !arg.startsWith("--") && !args[i - 1]?.startsWith("--"));
+  const port = Number(option("--port") ?? positional ?? process.env.PORT ?? 5173);
+  const host = args.includes("--lan") ? "0.0.0.0" : option("--host") ?? process.env.HOST ?? "127.0.0.1";
+  const server = startServer(port, host);
   for (const signal of ["SIGINT", "SIGTERM"])
     process.on(signal, () => server.close(() => process.exit(0)));
 }

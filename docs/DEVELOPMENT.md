@@ -3,7 +3,7 @@
 思想と規約は [AGENTS.md](../AGENTS.md) が正本です。
 
 ## 起動
-Node.js 22以上。`npm run dev` で http://127.0.0.1:5173 。ポート変更は `npm run dev -- --port 5180` またはPORT環境変数。Ctrl+Cで終了。ランタイムの依存・ビルドはありません。
+Node.js 22以上。`npm run dev` で http://127.0.0.1:5173 。ポート変更は `npm run dev -- --port 5180` またはPORT環境変数。Ctrl+Cで終了。同じWi-Fiのスマホ・タブレットで試すときは `npm run dev:lan`（0.0.0.0で待ち受け、スマホ用URLを表示）。ランタイムの依存・ビルドはありません。
 
 ## 検証
 `npm install` で唯一のdevDependency @playwright/testを導入。
