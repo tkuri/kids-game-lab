@@ -253,7 +253,9 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
     kart.airborne = true;
     const previousY = kart.y;
     kart.y += kart.vy * dt;
-    if (!nextRoad.gap && previousY >= nextRoad.height - 0.4 && kart.y <= nextRoad.height && kart.vy <= 0) {
+    // Rising ground (hops and glides on uphills) catches the kart instead of swallowing it.
+    const caught = kart.y <= nextRoad.height && (kart.vy <= 0 || previousY < nextRoad.height);
+    if (!nextRoad.gap && caught && kart.hop <= 0) {
       kart.y = nextRoad.height;
       kart.vy = 0;
       kart.airborne = false;

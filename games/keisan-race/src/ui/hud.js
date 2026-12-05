@@ -14,14 +14,23 @@ export function createHud(track, audio) {
   ].map((id) => [id, $(id)]));
   const canvas = $("minimap");
   const ctx = canvas.getContext("2d");
-  const xs = track.samples.map((p) => p.x);
-  const zs = track.samples.map((p) => p.z);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minZ = Math.min(...zs);
-  const maxZ = Math.max(...zs);
-  const scale = Math.min(220 / (maxX - minX), 180 / (maxZ - minZ));
-  const point = (p) => [130 + (p.x - (minX + maxX) / 2) * scale, 110 - (p.z - (minZ + maxZ) / 2) * scale];
+  let point;
+  // Fits the course into the minimap. World +x is the driver's left when facing +z,
+  // so x is mirrored to keep the map turning the same way as the road.
+  function setTrack(next) {
+    track = next;
+    const xs = track.samples.map((p) => p.x);
+    const zs = track.samples.map((p) => p.z);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const scale = Math.min(220 / (maxX - minX), 180 / (maxZ - minZ));
+    point = (p) => [130 - (p.x - (minX + maxX) / 2) * scale, 110 - (p.z - (minZ + maxZ) / 2) * scale];
+    const label = $("minimap-name");
+    if (label) label.textContent = track.name;
+  }
+  setTrack(track);
   let seen = 0;
   let bannerUntil = 0;
   let lastPositionBanner = -10;
@@ -32,6 +41,7 @@ export function createHud(track, audio) {
     bannerUntil = time + seconds;
   }
   return {
+    setTrack,
     reset(race) {
       seen = race.eventSeq;
       bannerUntil = 0;

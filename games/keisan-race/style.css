@@ -287,3 +287,13 @@ input[type="range"] { accent-color: var(--teal); width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   #smoke-clouds.lightning { opacity: .12; }
 }
+
+/* Course picker */
+.course-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.course-card { position: relative; border: 3px solid #fff9e9; border-radius: 12px; padding: 9px 4px; min-height: 48px; color: #fff; font: inherit; font-size: 12px; font-weight: 800; text-shadow: 0 1px 2px #0006; background: linear-gradient(160deg, var(--course), var(--course2)); cursor: pointer; }
+.course-card.selected { outline: 4px solid #ffcf4a; transform: translateY(-2px); box-shadow: 0 5px 0 #0002; }
+.course-card .won { position: absolute; top: -9px; right: -4px; background: #ffcf4a; color: #6b3d00; border-radius: 9px; padding: 1px 5px; font-size: 10px; text-shadow: none; }
+.course-tip { color: #2f5560; font-weight: 700; }
+@media (max-height: 500px) {
+  .course-card { min-height: 34px; padding: 5px 2px; font-size: 10px; }
+}

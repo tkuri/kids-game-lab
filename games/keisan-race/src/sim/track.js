@@ -67,6 +67,7 @@ export function createTrack(data = town) {
     samples,
     sectors: 12,
     sections: data.sections.map(intervals),
+    edge: data.edge || "grass",
     // A 64m chord takes 1.6 seconds at the bridge's 40m/s speed.
     forks: data.forks.map((fork, id) => ({ ...intervals(fork), id, to: fork.from * distance + 64 })),
     ramps: data.ramps.map(meters),
@@ -79,7 +80,14 @@ export function createTrack(data = town) {
       d: row % 2 ? -3 : 3,
     }))),
   };
-  track.itemBoxes = [0.15, 0.44, 0.65, 0.88].flatMap((fraction, row) => [-6, 0, 6].map((d, col) => ({ id: `row-${row}-${col}`, s: fraction * distance, d })));
+  const innerSign = (s) => Math.sign(sampleTrack(track, s).curvature) || 1;
+  for (const section of track.sections) {
+    if (section.side === "inner") section.side = innerSign((section.from + section.to) / 2);
+  }
+  for (const ring of track.rings) {
+    if (Number.isFinite(ring.inner)) ring.d = innerSign(ring.s) * ring.inner;
+  }
+  track.itemBoxes = (data.itemRows || [0.15, 0.44, 0.65, 0.88]).flatMap((fraction, row) => [-6, 0, 6].map((d, col) => ({ id: `row-${row}-${col}`, s: fraction * distance, d })));
   for (const fork of track.forks) {
     const s = fork.from + 36;
     for (const lane of lanesAt(track, s)) {
@@ -119,8 +127,27 @@ export function forkOffset(t) {
   return 5 * (1 - t) + (36 + 6 * Math.sin(4 * Math.PI * t)) * Math.sin(Math.PI * t) ** 2;
 }
 
+export function sectionAt(track, s) {
+  const result = {};
+  for (const section of track.sections) {
+    if (s < section.from || s >= section.to) continue;
+    for (const key of ["width", "surface", "edge", "side"]) {
+      if (result[key] === undefined && section[key] !== undefined) result[key] = section[key];
+    }
+  }
+  return result;
+}
+
+// Edge type on one side of the road (sign of d). One-sided void keeps a rail outside.
+export function edgeAt(track, s, sign) {
+  const section = sectionAt(track, s);
+  const edge = section.edge || track.edge || "grass";
+  if (edge === "void" && section.side && Math.sign(sign) !== section.side) return "wall";
+  return edge;
+}
+
 export function lanesAt(track, s) {
-  const section = track.sections.find((value) => s >= value.from && s < value.to);
+  const section = sectionAt(track, s);
   const width = section?.width || track.width;
   const fork = track.forks.find((f) => s >= f.from && s <= f.to);
   if (!fork) {
@@ -186,11 +213,16 @@ export function project(track, x, z, previousS) {
 }
 
 // The grass shoulder includes the alley; buildings stay beyond this fence.
+// Open-sky edges have no fence at all, so a flying kart can cross them.
 export function drivingBounds(track, s) {
   const lanes = lanesAt(track, s);
+  const min = Math.min(...lanes.map((lane) => lane.d - lane.width / 2)) - 14;
+  const max = Math.max(...lanes.map((lane) => lane.d + lane.width / 2)) + 14;
   return {
-    min: Math.min(...lanes.map((lane) => lane.d - lane.width / 2)) - 14,
-    max: Math.max(...lanes.map((lane) => lane.d + lane.width / 2)) + 14,
+    min: edgeAt(track, s, -1) === "void" ? -Infinity : min,
+    max: edgeAt(track, s, 1) === "void" ? Infinity : max,
+    fenceMin: min,
+    fenceMax: max,
   };
 }
 
@@ -212,7 +244,7 @@ function extraSurface(track, x, z) {
 
 export function roadAt(track, s, d, x, z) {
   const p = sampleTrack(track, s);
-  const section = track.sections.find((v) => s >= v.from && s < v.to);
+  const section = sectionAt(track, s);
   const lanes = lanesAt(track, s);
   const nearest = lanes.reduce((a, b) => Math.abs(a.d - d) < Math.abs(b.d - d) ? a : b);
   const onRoad = Math.abs(d - nearest.d) <= nearest.width / 2;
@@ -222,8 +254,8 @@ export function roadAt(track, s, d, x, z) {
   const extra = !onRoad && x !== undefined ? extraSurface(track, x, z) : null;
   return {
     height,
-    surface: onRoad ? section?.surface || "asphalt" : "grass",
-    edge: section?.edge || "grass",
+    surface: onRoad ? section.surface || "asphalt" : "grass",
+    edge: edgeAt(track, s, d - nearest.d),
     onRoad,
     gap: gap && !extra,
     lane: nearest,

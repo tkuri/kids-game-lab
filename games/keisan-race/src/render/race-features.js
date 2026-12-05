@@ -98,16 +98,27 @@ export function createRaceFeatures(scene, track, reduced) {
     return { group, value };
   });
   const gates = track.forks.map((fork) => {
+    // Overhead gantry: answer boards hang above each lane so they never block the road.
+    const center = toWorld(track, fork.from - 4);
+    const gantry = new THREE.Group();
+    gantry.position.set(center.x, center.y, center.z);
+    gantry.rotation.y = center.yaw + Math.PI;
+    scene.add(gantry);
+    for (const side of [-1, 1]) {
+      box(gantry, 0.7, 10, 0.7, "#fff2cf", side * 14.5, 5);
+      box(gantry, 1.4, 0.6, 1.4, "#ff6f7d", side * 14.5, 0.3);
+    }
+    box(gantry, 30, 0.8, 0.8, "#ff6f7d", 0, 9.6);
+    for (let i = 0; i < 7; i++) {
+      sphere(gantry, 0.32, rainbow[i % rainbow.length], (i - 3) * 4.2, 10.2);
+    }
     const signs = [-1, 1].map((side) => {
-      const p = toWorld(track, fork.from - 6, -side * 6.5);
-      const group = new THREE.Group();
-      group.position.set(p.x, p.y, p.z);
-      group.rotation.y = p.yaw + Math.PI;
-      box(group, 0.25, 4.5, 0.25, "#f4dfb4", 0, 2.25);
-      box(group, 6, 3.0, 0.32, "#fff0bf", 0, 4.8);
-      const face = mesh(group, new THREE.PlaneGeometry(5.6, 2.6), new THREE.MeshBasicMaterial({ map: labelTexture("みち", "#fff0bf", "#244b65"), toneMapped: false }), 0, 4.8, 0.18);
-      scene.add(group);
-      return face;
+      // The gantry is turned to face drivers, so local -x is the driver's left (choice 0).
+      const x = side * 6.5;
+      box(gantry, 0.18, 1.2, 0.18, "#f4dfb4", x - 2, 8.6);
+      box(gantry, 0.18, 1.2, 0.18, "#f4dfb4", x + 2, 8.6);
+      box(gantry, 5.8, 2.8, 0.3, "#fff0bf", x, 6.9);
+      return mesh(gantry, new THREE.PlaneGeometry(5.4, 2.4), new THREE.MeshBasicMaterial({ map: labelTexture("？", "#fff0bf", "#244b65"), toneMapped: false }), x, 6.9, 0.17);
     });
     const p = toWorld(track, fork.from - 12);
     const divider = box(scene, 0.6, 0.55, 22, "#ffe3ac", p.x, p.y + 0.3, p.z);
@@ -141,7 +152,7 @@ export function createRaceFeatures(scene, track, reduced) {
       });
       for (const gate of gates) {
         const problem = player.math.active;
-        const text = problem?.fork.id === gate.fork.id ? problem.choices : ["みち", "みち"];
+        const text = problem?.fork.id === gate.fork.id ? problem.choices : ["？", "？"];
         const key = text.join(":");
         if (key !== gate.key) {
           gate.signs.forEach((face, i) => {
@@ -151,7 +162,8 @@ export function createRaceFeatures(scene, track, reduced) {
           });
           gate.key = key;
         }
-        gate.bridge.visible = player.bridge?.fork.id === gate.fork.id;
+        // Every racer who answered correctly is shown crossing on the rainbow.
+        gate.bridge.visible = race.karts.some((kart) => kart.bridge?.fork.id === gate.fork.id);
       }
       held.forEach((value, id) => {
         const kart = race.karts[id];

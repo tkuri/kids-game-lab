@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { drivingBounds, lanesAt, roadAt, sampleTrack, toWorld } from "../sim/track.js";
+import { drivingBounds, edgeAt, lanesAt, roadAt, sampleTrack, toWorld } from "../sim/track.js";
 import { roadTexture, labelTexture } from "./textures.js";
 import { box, instances, material, mesh } from "./primitives.js";
 
@@ -25,8 +25,20 @@ function ribbonGeometry(rows) {
   return geometry;
 }
 
+// Curb and fence colours per road theme.
+const TRIM = {
+  asphalt: { curb: ["#f36c67", "#fff5df"], fence: "#f7e5c5", post: "#ecf4de" },
+  choco: { curb: ["#ff7fbf", "#fff3fa"], fence: "#ffd1e8", post: "#ff9ccd" },
+  snow: { curb: ["#e8404f", "#ffffff"], fence: "#d7ecff", post: "#a7c8ef" },
+  cloud: { curb: ["#ffd84f", "#ffffff"], fence: "#fff4c2", post: "#ffd1f0" },
+};
+
 export function createTrackMesh(scene, track) {
-  const asphalt = new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.97, side: THREE.DoubleSide });
+  const style = track.theme?.road || "asphalt";
+  const trim = TRIM[style] || TRIM.asphalt;
+  const asphalt = new THREE.MeshStandardMaterial({ map: roadTexture(style), roughness: 0.97, side: THREE.DoubleSide });
+  const ice = new THREE.MeshStandardMaterial({ color: "#bfeaff", roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.75 });
+  const chocoPuddle = new THREE.MeshStandardMaterial({ color: "#5a2d16", roughness: 0.35 });
   const main = [];
   const left = [];
   const right = [];
@@ -51,7 +63,9 @@ export function createTrackMesh(scene, track) {
     }
     if (road.gap) continue;
     const bounds = drivingBounds(track, p.s);
-    for (const d of [bounds.min, bounds.max]) {
+    for (const [sign, d] of [[-1, bounds.fenceMin], [1, bounds.fenceMax]]) {
+      // Open sky has no outer fence: flying across it is a shortcut.
+      if (edgeAt(track, p.s, sign) === "void") continue;
       const position = toWorld(track, distance, d);
       fences.push({ ...position, y: row.y + 0.82, ry: p.yaw, sz: 2.1 });
       if (Math.floor(s) % 6 === 0) fencePosts.push({ ...position, y: row.y + 0.55 });
@@ -62,7 +76,8 @@ export function createTrackMesh(scene, track) {
         const position = toWorld(track, distance, d);
         const curb = { ...position, y: row.y + 0.06, ry: p.yaw, sz: 2.08 };
         (Math.floor(s / 4) % 2 ? curbRed : curbWhite).push(curb);
-        if (road.edge === "wall" || road.edge === "void") {
+        const laneEdge = edgeAt(track, p.s, d - lane.d);
+        if (lanes.length === 1 && laneEdge === "wall") {
           fences.push({ ...position, y: row.y + 0.82, ry: p.yaw, sz: 2.1 });
           if (Math.floor(s) % 6 === 0) fencePosts.push({ ...position, y: row.y + 0.55 });
         }
@@ -70,10 +85,11 @@ export function createTrackMesh(scene, track) {
     }
   }
   for (const rows of [main, left, right]) mesh(scene, ribbonGeometry(rows), asphalt);
-  instances(scene, new THREE.BoxGeometry(0.8, 0.17, 1), "#f36c67", curbRed);
-  instances(scene, new THREE.BoxGeometry(0.8, 0.17, 1), "#fff5df", curbWhite);
-  instances(scene, new THREE.BoxGeometry(0.25, 0.15, 1), "#f7e5c5", fences);
-  instances(scene, new THREE.BoxGeometry(0.32, 1.2, 0.32), "#ecf4de", fencePosts);
+  instances(scene, new THREE.BoxGeometry(0.8, 0.17, 1), trim.curb[0], curbRed);
+  instances(scene, new THREE.BoxGeometry(0.8, 0.17, 1), trim.curb[1], curbWhite);
+  instances(scene, new THREE.BoxGeometry(0.25, 0.15, 1), trim.fence, fences);
+  instances(scene, new THREE.BoxGeometry(0.32, 1.2, 0.32), trim.post, fencePosts);
+  createSurfacePatches(scene, track, ice, chocoPuddle);
 
   for (const extra of track.extras) {
     const rows = extra.line.map((point, i, all) => {
@@ -82,7 +98,7 @@ export function createTrackMesh(scene, track) {
       const length = Math.hypot(next.x - previous.x, next.z - previous.z);
       return { ...point, y: point.y + 0.05, nx: (next.z - previous.z) / length, nz: -(next.x - previous.x) / length, width: extra.width };
     });
-    mesh(scene, ribbonGeometry(rows), asphalt);
+    mesh(scene, ribbonGeometry(rows), extra.surface === "ice" ? ice : asphalt);
   }
   const panels = [];
   for (const panel of track.panels) {
@@ -136,7 +152,7 @@ function createStartGate(scene, track) {
     box(group, 1.3, 0.5, 1.3, "#e85b65", side * 11, 7.7);
   }
   box(group, 23, 1.7, 0.6, "#ec6465", 0, 7.5);
-  const sign = mesh(group, new THREE.PlaneGeometry(16, 1.5), new THREE.MeshBasicMaterial({ map: labelTexture("にじいろタウン", "#ed6561") }), 0, 7.52, 0.32);
+  const sign = mesh(group, new THREE.PlaneGeometry(16, 1.5), new THREE.MeshBasicMaterial({ map: labelTexture(track.name, "#ed6561") }), 0, 7.52, 0.32);
   const back = sign.clone();
   back.rotation.y = Math.PI;
   back.position.z = -0.32;
@@ -144,6 +160,32 @@ function createStartGate(scene, track) {
   for (let x = -9; x < 9; x += 1) {
     for (let z = 0; z < 2; z++) {
       box(group, 1, 0.018, 1, (x + z) % 2 ? "#fff7e2" : "#30425d", x + 0.5, 0.055, z - 0.5);
+    }
+  }
+}
+
+// Ice sheets and chocolate puddles drawn just above the road where those surfaces apply.
+function createSurfacePatches(scene, track, ice, chocoPuddle) {
+  for (const section of track.sections) {
+    if (section.surface !== "ice" && section.surface !== "choco") continue;
+    const rows = [];
+    for (let s = section.from; s <= section.to; s += 2) {
+      const p = sampleTrack(track, s);
+      const lane = lanesAt(track, s)[0];
+      rows.push({ x: p.x + p.tz * lane.d, y: roadAt(track, s, 0).height + 0.07, z: p.z - p.tx * lane.d, nx: p.tz, nz: -p.tx, s, width: lane.width - 0.6 });
+    }
+    const patch = mesh(scene, ribbonGeometry(rows), section.surface === "ice" ? ice : chocoPuddle);
+    patch.receiveShadow = true;
+    if (section.surface === "choco") {
+      // Glossy bubbles make the sticky puddle readable from far away.
+      const bubbles = [];
+      for (let s = section.from + 2; s < section.to; s += 3) {
+        for (let k = -2; k <= 2; k++) {
+          const p = toWorld(track, s, k * 3 + ((s * 7) % 2));
+          bubbles.push({ ...p, y: roadAt(track, s, 0).height + 0.12, sx: 0.6, sy: 0.25, sz: 0.6 });
+        }
+      }
+      instances(scene, new THREE.SphereGeometry(1, 10, 6), "#7a4024", bubbles);
     }
   }
 }

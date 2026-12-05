@@ -1,6 +1,20 @@
 import { difficulties } from "../data/racers.js";
 import { rankKarts, reward } from "../sim/race.js";
 import { formatTime } from "./hud.js";
+import { courses, courseOrder } from "../data/courses.js";
+
+// Small SVG outline of a course (x mirrored to match the driver's view).
+export function courseOutline(course, track) {
+  const xs = track.samples.map((p) => p.x);
+  const zs = track.samples.map((p) => p.z);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const scale = Math.min(230 / (Math.max(...xs) - Math.min(...xs)), 150 / (Math.max(...zs) - Math.min(...zs)));
+  const points = track.samples.filter((_, i) => i % 10 === 0)
+    .map((p) => `${(140 - (p.x - cx) * scale).toFixed(1)},${(100 - (p.z - cz) * scale).toFixed(1)}`).join(" ");
+  const start = track.samples[0];
+  return `<svg viewBox="0 0 280 200" role="img" aria-label="${course.name}の コース"><polyline points="${points}" fill="none" stroke="#fff4d2" stroke-width="17" stroke-linejoin="round"/><polyline points="${points}" fill="none" stroke="${course.theme.sky[0]}" stroke-width="9" stroke-linejoin="round"/><circle cx="${(140 - (start.x - cx) * scale).toFixed(1)}" cy="${(100 - (start.z - cz) * scale).toFixed(1)}" r="8" fill="#ff5f6d" stroke="#fff" stroke-width="3"/></svg>`;
+}
 
 export function createScreens(app, actions) {
   const menus = document.getElementById("menus");
@@ -17,7 +31,7 @@ export function createScreens(app, actions) {
       document.getElementById("speed-lines").classList.remove("active");
     } else dialogs.innerHTML = markup;
     const root = dialog ? dialogs : menus;
-    root.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+    (root.querySelector(".selected") || root.querySelector("button:not(:disabled)"))?.focus({ preventScroll: true });
   }
   function panel(content, extra = "") {
     return `<div class="screen-shade"><section class="panel ${extra}" role="dialog" aria-modal="true">${content}</section></div>`;
@@ -56,11 +70,16 @@ export function createScreens(app, actions) {
     on("back", title);
   }
   function select() {
-    const track = app.track;
-    const polyline = track.samples.filter((_, i) => i % 12 === 0).map((p) => `${(p.x + 75) * 0.7},${(230 - p.z) * 0.46}`).join(" ");
+    const current = courses[app.settings.course] || courses.town;
+    const best = app.progress.bestTimes?.[current.id];
+    const courseCards = courseOrder.map((id) => {
+      const course = courses[id];
+      const won = app.progress.courseWins?.includes(id);
+      return `<button class="course-card ${id === current.id ? "selected" : ""}" data-course="${id}" aria-pressed="${id === current.id}" style="--course:${course.theme.sky[0]};--course2:${course.theme.sky[2]}"><strong>${course.name}</strong>${won ? '<span class="won">★1い</span>' : ""}</button>`;
+    }).join("");
     show(panel(`<span class="brand-small">${app.mode === "keisan" ? "MATH RACE" : app.mode === "free" ? "FREE DRIVE" : "NORMAL RACE"}</span><h1>レースの じゅんび</h1>
       <div class="course-select">
-        <div class="course-preview"><svg viewBox="0 0 280 200" role="img" aria-label="にじいろタウンのコース"><polyline points="${polyline}" fill="none" stroke="#fff4d2" stroke-width="17" stroke-linejoin="round"/><polyline points="${polyline}" fill="none" stroke="#658a8b" stroke-width="10" stroke-linejoin="round"/></svg><h2>にじいろタウン</h2><p>まち・こうえん・かわの ジャンプ！</p></div>
+        <div class="course-preview"><div class="course-cards" role="group" aria-label="コースを えらぶ">${courseCards}</div>${courseOutline(current, app.track)}<h2>${current.name}</h2><p>${current.blurb}</p><p class="course-tip">ヒント：${current.tip}${best ? `　ベスト ${formatTime(best)}` : ""}</p></div>
         <div><label class="form-field">レースの むずかしさ<select id="difficulty">${difficulties.map((level, i) => `<option value="${i}" ${i === app.settings.difficulty ? "selected" : ""} ${i === 4 && !app.settings.championUnlocked ? "disabled" : ""}>${level.name}${i === 4 && !app.settings.championUnlocked ? "（げきムズで 1いに なろう）" : ""}</option>`).join("")}</select></label>
         <label class="form-field">なんしゅう？<select id="laps">${[1, 2, 3].map((value) => `<option value="${value}" ${app.settings.laps === value ? "selected" : ""}>${value} しゅう</option>`).join("")}</select></label>
         ${app.mode === "keisan" ? mathSettings(app.settings) : ""}
@@ -79,6 +98,18 @@ export function createScreens(app, actions) {
       actions.save();
       actions.start();
     });
+    for (const button of document.querySelectorAll("[data-course]")) {
+      button.addEventListener("click", () => {
+        app.settings.difficulty = Number(document.getElementById("difficulty").value);
+        app.settings.laps = Number(document.getElementById("laps").value);
+        app.settings.course = button.dataset.course;
+        actions.useCourse(app.settings.course);
+        actions.demo();
+        actions.save();
+        select();
+        document.querySelector(`[data-course="${app.settings.course}"]`)?.focus({ preventScroll: true });
+      });
+    }
     on("back", modes);
     on("settings", () => settings(select));
     if (app.mode === "keisan") {

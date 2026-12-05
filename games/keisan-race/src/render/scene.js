@@ -6,6 +6,7 @@ import { createKartModel, updateKartModel } from "./kart-model.js";
 import { createCamera } from "./camera.js";
 import { createEffects } from "./effects.js";
 import { canvasTexture } from "./textures.js";
+import { disposeTree } from "./primitives.js";
 import { createRaceFeatures } from "./race-features.js";
 
 export function createRenderer(canvas, track, quality = "normal") {
@@ -17,16 +18,24 @@ export function createRenderer(canvas, track, quality = "normal") {
   renderer.setClearColor("#9bd9ed", 0);
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#b9eaff", 230, 1000);
-  const skyTexture = canvasTexture(8, 256, (ctx) => {
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, "#0879f5");
-    gradient.addColorStop(0.6, "#37b5ff");
-    gradient.addColorStop(1, "#bcf0ff");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 8, 256);
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 16), new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }));
+  const skyMaterial = new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 16), skyMaterial);
   scene.add(sky);
+  // Sky gradient and fog follow the course theme.
+  function applyTheme(theme = {}) {
+    const [top, middle, bottom] = theme.sky || ["#0879f5", "#37b5ff", "#bcf0ff"];
+    skyMaterial.map?.dispose();
+    skyMaterial.map = canvasTexture(8, 256, (ctx) => {
+      const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+      gradient.addColorStop(0, top);
+      gradient.addColorStop(0.6, middle);
+      gradient.addColorStop(1, bottom);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 8, 256);
+    });
+    skyMaterial.needsUpdate = true;
+    scene.fog.color.set(theme.fog || "#b9eaff");
+  }
   scene.add(new THREE.HemisphereLight("#ffffff", "#c2deef", 2.1));
   const sun = new THREE.DirectionalLight("#fff7e6", 2.4);
   sun.position.set(-100, 180, 80);
@@ -35,15 +44,30 @@ export function createRenderer(canvas, track, quality = "normal") {
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 250 });
   sun.shadow.bias = -0.001;
-  const course = createTrackMesh(scene, track);
-  createDecor(scene, track);
+  // Everything that belongs to one course lives in `world` and is rebuilt on course change.
+  let world = null;
+  let course = null;
+  let features = null;
+  function buildWorld(next) {
+    if (world) {
+      scene.remove(world);
+      disposeTree(world);
+    }
+    track = next;
+    world = new THREE.Group();
+    scene.add(world);
+    applyTheme(next.theme);
+    course = createTrackMesh(world, next);
+    createDecor(world, next);
+    features = createRaceFeatures(world, next, reduced);
+  }
+  buildWorld(track);
   const models = racers.map((racer, id) => {
     const model = createKartModel(racer, id);
     scene.add(model.root);
     return model;
   });
   const effects = createEffects(scene, reduced);
-  const features = createRaceFeatures(scene, track, reduced);
   const follow = createCamera();
   let width = 0;
   let height = 0;
@@ -59,6 +83,9 @@ export function createRenderer(canvas, track, quality = "normal") {
   return {
     reduced,
     setQuality,
+    setTrack(next) {
+      if (next !== track) buildWorld(next);
+    },
     reset(race) {
       follow.reset();
       effects.reset(race?.eventSeq || 0);

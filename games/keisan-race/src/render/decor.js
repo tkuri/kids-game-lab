@@ -3,8 +3,15 @@ import { seededRandom } from "../sim/rng.js";
 import { drivingBounds, project, sampleTrack, toWorld } from "../sim/track.js";
 import { canvasTexture, labelTexture, stripeTexture } from "./textures.js";
 import { box, instances, mesh, sphere } from "./primitives.js";
+import { createCandyDecor, createSkyDecor, createSnowDecor } from "./decor-themes.js";
 
+// Picks the scenery builder for the course theme.
 export function createDecor(scene, track) {
+  const builders = { town: createTownDecor, candy: createCandyDecor, snow: createSnowDecor, sky: createSkyDecor };
+  (builders[track.theme?.decor] || createTownDecor)(scene, track);
+}
+
+function createTownDecor(scene, track) {
   const random = seededRandom(281);
   mesh(scene, new THREE.PlaneGeometry(2400, 2400), "#78d849", 100, -0.15, 0).rotation.x = -Math.PI / 2;
   const trunks = [];
@@ -23,12 +30,12 @@ export function createDecor(scene, track) {
     const nearRiver = Math.abs(s - track.rings[0].s) < 55;
     for (const side of [-1, 1]) {
       const bounds = drivingBounds(track, s);
-      const d = (side < 0 ? bounds.min : bounds.max) + side * (20 + random() * 12);
+      const d = (side < 0 ? bounds.fenceMin : bounds.fenceMax) + side * (20 + random() * 12);
       const position = toWorld(track, s, d);
       // Check the whole footprint against every stretch of road, including hairpins.
       const nearest = project(track, position.x, position.z);
       const nearbyBounds = drivingBounds(track, nearest.s);
-      if (nearest.d > nearbyBounds.min - 20 && nearest.d < nearbyBounds.max + 20) continue;
+      if (nearest.d > nearbyBounds.fenceMin - 20 && nearest.d < nearbyBounds.fenceMax + 20) continue;
       const scale = 0.85 + random() * 0.6;
       const localS = s / track.length;
       if (!nearRiver && random() > 0.3 && !(localS > 0.48 && localS < 0.59 && side > 0)) {
@@ -56,12 +63,12 @@ export function createDecor(scene, track) {
         }
       }
       if (Math.floor(s) % 3 === 1 && !nearRiver) {
-        const lamp = toWorld(track, s, (side < 0 ? bounds.min : bounds.max) + side * 2.5);
+        const lamp = toWorld(track, s, (side < 0 ? bounds.fenceMin : bounds.fenceMax) + side * 2.5);
         lamps.push({ ...lamp, y: lamp.y + 2.5 });
         lampHeads.push({ ...lamp, y: lamp.y + 5.2 });
       }
       const bedBounds = drivingBounds(track, s + 3);
-      const bed = toWorld(track, s + 3, (side < 0 ? bedBounds.min : bedBounds.max) + side * 2.5);
+      const bed = toWorld(track, s + 3, (side < 0 ? bedBounds.fenceMin : bedBounds.fenceMax) + side * 2.5);
       flowerBeds.push({ ...bed, y: bed.y + 0.1, sx: 1.8, sy: 0.2, sz: 1.1 });
     }
   }
@@ -71,7 +78,7 @@ export function createDecor(scene, track) {
     const z = -250 + random() * 540;
     const nearest = project(track, x, z);
     const bounds = drivingBounds(track, nearest.s);
-    if ((nearest.d > bounds.min - 8 && nearest.d < bounds.max + 8) || Math.abs(nearest.s - track.rings[0].s) < 45) continue;
+    if ((nearest.d > bounds.fenceMin - 8 && nearest.d < bounds.fenceMax + 8) || Math.abs(nearest.s - track.rings[0].s) < 45) continue;
     const y = sampleTrack(track, nearest.s).y;
     const scale = 0.8 + random() * 0.7;
     trunks.push({ x, y: y + 2 * scale, z, sy: scale });
@@ -156,7 +163,7 @@ function createSigns(scene, track) {
     const p = sampleTrack(track, s);
     const side = p.curvature > 0 ? -1 : 1;
     const bounds = drivingBounds(track, s);
-    const position = toWorld(track, s, (side < 0 ? bounds.min : bounds.max) + side * 3.5);
+    const position = toWorld(track, s, (side < 0 ? bounds.fenceMin : bounds.fenceMax) + side * 3.5);
     const group = new THREE.Group();
     group.position.set(position.x, position.y, position.z);
     group.rotation.y = p.yaw + Math.PI;
@@ -167,7 +174,7 @@ function createSigns(scene, track) {
   }
   for (const extra of track.extras) {
     const s = extra.from + 2;
-    const p = toWorld(track, s, drivingBounds(track, s).max + 3.5);
+    const p = toWorld(track, s, drivingBounds(track, s).fenceMax + 3.5);
     const sign = mesh(scene, new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: labelTexture("ひみつみち ↗", "#d88a50") }), p.x, p.y + 2.5, p.z);
     sign.rotation.y = p.yaw + Math.PI;
   }

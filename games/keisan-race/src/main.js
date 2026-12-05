@@ -1,5 +1,6 @@
 import { storage } from "../../../shared/storage.js";
 import { createTrack, toWorld } from "./sim/track.js";
+import { courses, courseOrder } from "./data/courses.js";
 import { createRace, stepRace, simulate } from "./sim/race.js";
 import { DT } from "./sim/kart.js";
 import { clamp } from "./sim/rng.js";
@@ -15,7 +16,14 @@ const debug = params.get("debug") === "1";
 const store = storage("keisan-race");
 const progress = loadProgress(store);
 const settings = progress.settings;
-const track = createTrack();
+// Tracks are built once per course and reused between races.
+const tracks = new Map();
+function trackFor(id) {
+  if (!tracks.has(id)) tracks.set(id, createTrack(courses[id] || courses.town));
+  return tracks.get(id);
+}
+if (debug && courseOrder.includes(params.get("course"))) settings.course = params.get("course");
+let track = trackFor(settings.course);
 const app = {
   debug, progress, settings, track,
   screen: "title", mode: "normal", paused: false,
@@ -32,6 +40,14 @@ const input = createInput({
   unlock: () => audio.unlock(),
 });
 const hud = createHud(track, audio);
+
+// Switches the world, minimap and race track to another course.
+function useCourse(id) {
+  track = trackFor(id);
+  app.track = track;
+  renderer?.setTrack(track);
+  hud.setTrack(track);
+}
 
 function save() {
   if (!debug) store.save(progress);
@@ -54,6 +70,7 @@ function start() {
   app.paused = false;
   app.rewarded = false;
   app.screen = "race";
+  useCourse(settings.course);
   const seed = debugNumber("seed", Math.floor(Math.random() * 2147483647), 0, 4294967295);
   app.race = createRace({
     track, seed, mode: app.mode, settings,
@@ -144,7 +161,7 @@ function frame(now) {
 try {
   renderer = createRenderer(document.getElementById("world"), track, settings.quality);
   screens = createScreens(app, {
-    start, demo, save,
+    start, demo, save, useCourse,
     clearInput: () => input.clear(),
     updateSettings: () => renderer.setQuality(settings.quality),
   });

@@ -7,6 +7,24 @@ export function material(color, roughness = 0.65) {
   return materials.get(key);
 }
 
+// Cached materials are shared between courses and must never be disposed.
+export function isSharedMaterial(value) {
+  return [...materials.values()].includes(value);
+}
+
+// Frees GPU memory of a course that is being replaced.
+export function disposeTree(root) {
+  root.traverse((child) => {
+    child.geometry?.dispose();
+    const list = Array.isArray(child.material) ? child.material : child.material ? [child.material] : [];
+    for (const value of list) {
+      if (isSharedMaterial(value)) continue;
+      value.map?.dispose();
+      value.dispose();
+    }
+  });
+}
+
 export function mesh(parent, geometry, surface, x = 0, y = 0, z = 0) {
   const object = new THREE.Mesh(geometry, typeof surface === "string" ? material(surface) : surface);
   object.position.set(x, y, z);

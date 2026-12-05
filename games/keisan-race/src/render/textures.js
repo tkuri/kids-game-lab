@@ -33,19 +33,34 @@ export function starPath(ctx, x, y, radius, fill, stroke) {
   }
 }
 
-export function roadTexture() {
+// Road looks per course theme: base colour, grain colours and line colours.
+const ROAD_STYLES = {
+  asphalt: { base: "#63778d", grain: ["#ffffff0b", "#172e480b"], edge: "#fff9d8", center: "#e7edf270" },
+  choco: { base: "#8a5233", grain: ["#ffd9b00f", "#3d1a0a14"], edge: "#ffe9f4", center: "#ff9ccd90" },
+  snow: { base: "#7d8fb2", grain: ["#ffffff16", "#2c3f6a0e"], edge: "#ffffff", center: "#d9f2ff90" },
+  cloud: { base: "#a495e6", grain: ["#ffffff14", "#4a3a9a10"], edge: "#fff5c4", center: "#ffffffa0" },
+};
+
+export function roadTexture(style = "asphalt") {
+  const look = ROAD_STYLES[style] || ROAD_STYLES.asphalt;
   const texture = canvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = "#63778d";
+    ctx.fillStyle = look.base;
     ctx.fillRect(0, 0, w, h);
-    // Deterministic stippling gives asphalt a fine grain without image assets.
+    // Deterministic stippling gives the road a fine grain without image assets.
     for (let i = 0; i < 6000; i++) {
-      ctx.fillStyle = i % 2 ? "#ffffff0b" : "#172e480b";
+      ctx.fillStyle = look.grain[i % 2];
       ctx.fillRect((i * 127.31) % w, (i * 73.73) % h, 1.6, 1.6);
     }
-    ctx.fillStyle = "#fff9d8";
+    if (style === "choco") {
+      // Chocolate bar squares.
+      ctx.strokeStyle = "#5e321c55";
+      ctx.lineWidth = 5;
+      for (let y = 0; y < h; y += 128) ctx.strokeRect(40, y + 8, w - 80, 112);
+    }
+    ctx.fillStyle = look.edge;
     ctx.fillRect(14, 0, 4, h);
     ctx.fillRect(w - 18, 0, 4, h);
-    ctx.fillStyle = "#e7edf270";
+    ctx.fillStyle = look.center;
     ctx.fillRect(w / 2 - 3, 62, 6, 150);
     ctx.fillRect(w / 2 - 3, 318, 6, 150);
   });
