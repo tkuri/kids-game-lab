@@ -75,8 +75,10 @@ export function createHud(track, audio) {
       $("item-slot").setAttribute("aria-label", `${name}：Space / J で つかう`);
       $("smoke-clouds").classList.toggle("active", kart.smoke > 0);
       $("smoke-clouds").classList.toggle("lightning", kart.lightning > 0);
-      nodes.position.textContent = race.mode === "free" ? "★" : kart.position;
-      nodes.position.nextElementSibling.innerHTML = race.mode === "free" ? "ドライブ" : "い <small>/ 8</small>";
+      $("item-slot").hidden = race.mode === "ta";
+      const solo = race.mode === "free" || race.mode === "ta";
+      nodes.position.textContent = solo ? (race.mode === "ta" ? "⏱" : "★") : kart.position;
+      nodes.position.nextElementSibling.innerHTML = race.mode === "ta" ? "タイム" : solo ? "ドライブ" : `い <small>/ ${race.karts.length}</small>`;
       nodes.lap.textContent = race.mode === "free" ? "じゆうドライブ" : `${Math.min(race.laps, kart.progress.lap + 1)} / ${race.laps} しゅう`;
       nodes.time.textContent = formatTime(kart.finishTime ?? race.time);
       nodes["gauge-number"].textContent = Math.floor(kart.gauge);
@@ -105,6 +107,8 @@ export function createHud(track, audio) {
           item_box: "プレゼント！ なにが でるかな？", shield_block: "シールドで まもった！",
           item_use: `${items.find((item) => item.id === event.item)?.name || "アイテム"}！`,
           item_hit: "くるっ！ だいじょうぶ、すぐ はしれるよ",
+          ninja_dodge: "ニンジャ よけ！ ひらり！", gold_turbo: "でんせつの きんターボ！",
+          secret: "ひみつの みち はっけん！", first_lap_rocket: "ロケットスタート！ ロケットを ゲット",
         }[event.type];
         if (text) banner(text, race.clock, event.type === "finish" ? 5 : 1.6);
         if (event.type === "position_change" && event.to < event.from && race.clock - lastPositionBanner > 3) {

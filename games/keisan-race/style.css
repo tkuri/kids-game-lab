@@ -297,3 +297,82 @@ input[type="range"] { accent-color: var(--teal); width: 100%; }
 @media (max-height: 500px) {
   .course-card { min-height: 34px; padding: 5px 2px; font-size: 10px; }
 }
+
+/* Title badge */
+.title-badge { background: #fff1c7; border: 2px solid #ffd76a; color: #8a5a10; padding: 7px 12px; border-radius: 20px; font-weight: 900; }
+
+/* Five mode cards: the two main races take a full row each on wide screens. */
+.mode-grid { grid-template-columns: repeat(6, 1fr); }
+.mode-grid .mode-card { grid-column: span 2; }
+.mode-grid .mode-card.featured { grid-column: span 3; }
+
+/* Grand prix preview */
+.gp-preview ol { text-align: left; margin: 10px auto; padding: 0; list-style: none; display: grid; gap: 6px; max-width: 240px; }
+.gp-preview li { background: linear-gradient(90deg, var(--course), #ffffffaa); color: #fff; font-weight: 900; text-shadow: 0 1px 2px #0005; border-radius: 10px; padding: 6px 12px; counter-increment: race; }
+.gp-preview li::before { content: counter(race) ". "; }
+
+/* Shop */
+.shop-layout { position: absolute; inset: 0; display: flex; align-items: center; padding: 18px; background: linear-gradient(90deg, #193f5355 0%, #193f5322 55%, #0000 70%); }
+.shop-panel { width: min(560px, 58vw); max-height: 100%; display: flex; flex-direction: column; }
+.tabs { display: flex; gap: 8px; margin-bottom: 4px; }
+.tab { flex: 1; border: 2px solid #d2e6da; background: #fffdf3; color: var(--navy); border-radius: 12px; padding: 10px; font-weight: 900; }
+.tab.selected { background: #208c98; color: #fff; border-color: #208c98; }
+.shop-list { display: grid; gap: 8px; overflow: auto; padding: 2px 4px 2px 2px; margin-bottom: 12px; }
+.shop-card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; background: #fffdf3; border: 2px solid #d2e6da; border-radius: 14px; padding: 10px 12px; }
+.shop-card.selected-card { border-color: #f0b93c; background: #fff6d6; }
+.shop-card strong { display: block; font-size: 16px; }
+.shop-card small { display: block; font-size: 11px; color: #4f6f74; line-height: 1.5; margin-top: 2px; }
+.shop-card small.skill { color: #b2492f; font-weight: 800; }
+.shop-card .stars { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; font-size: 10px; color: #c78a14; margin-top: 3px; }
+.swatch { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 6px #0003; }
+.primary.small, .secondary.small { padding: 8px 14px; min-height: 40px; font-size: 14px; border-radius: 12px; line-height: 1.2; }
+.primary.small small { font-size: 10px; display: block; }
+.tag.equipped { background: #ffcf4a; color: #6b3d00; border-radius: 10px; padding: 6px 10px; font-weight: 900; font-size: 12px; }
+.toast { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: #fff4c4; border: 3px solid #ffcf4a; color: #6b3d00; font-weight: 900; padding: 10px 20px; border-radius: 20px; z-index: 5; animation: pop 0.3s ease-out; }
+@keyframes pop { from { transform: translate(-50%, -12px); opacity: 0; } }
+
+/* Collection */
+.collection-panel { max-width: 860px; }
+.collection-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 22px; }
+.collection-grid h2 { font-size: 15px; margin: 12px 0 6px; }
+.collection-grid p, .collection-grid li { font-size: 12px; }
+.titles { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 330px; overflow: auto; }
+.titles li { background: #eef3ea; border-radius: 10px; padding: 7px 10px; color: #7b8d8a; }
+.titles li.got { background: #fff1c7; color: var(--navy); }
+.titles small { display: block; font-size: 10px; }
+.times { padding-left: 18px; margin: 0; }
+.trophy { display: inline-block; background: #fff1c7; border-radius: 10px; padding: 4px 8px; margin: 2px; font-weight: 900; }
+
+/* Results */
+.result-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; align-items: start; }
+.result-grid .result-table { margin-bottom: 0; }
+.prize-box { background: #fff8de; border: 2px solid #ffe08a; border-radius: 16px; padding: 12px 14px; }
+.prize-box h2 { font-size: 14px; margin: 0 0 6px; }
+.prize-lines { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+.prize-lines li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #f0d58a; }
+.prize-lines b { color: #b9741a; }
+.unlock { color: #b2492f; font-weight: 900; }
+.prize-total { text-align: right; font-weight: 900; margin: 8px 0 0; }
+.prize-total b { font-size: 26px; color: #e08b12; font-variant-numeric: tabular-nums; }
+.result-heading.winner .result-medal { animation: bounce 0.9s ease-in-out infinite alternate; }
+@keyframes bounce { to { transform: translateY(-6px) scale(1.05); } }
+.math-review { margin: 8px 0 14px; font-size: 13px; }
+
+/* Winner confetti (CSS only, disabled with reduced motion). */
+body.celebrate::before, body.celebrate::after { content: ""; position: fixed; inset: -20% 0 auto; height: 140%; z-index: 4; pointer-events: none;
+  background-image: radial-gradient(circle, #ff5f9e 0 4px, transparent 5px), radial-gradient(circle, #ffd23f 0 4px, transparent 5px), radial-gradient(circle, #4fc3ff 0 3px, transparent 4px), radial-gradient(circle, #7be08a 0 4px, transparent 5px);
+  background-size: 130px 150px, 170px 110px, 90px 130px, 150px 170px; background-position: 10px 0, 60px 30px, 30px 70px, 90px 10px; animation: confetti 3.5s linear infinite; }
+body.celebrate::after { animation-duration: 5s; opacity: 0.8; background-position: 70px 40px, 20px 90px, 110px 20px, 0 60px; }
+@keyframes confetti { to { transform: translateY(30%); } }
+@media (prefers-reduced-motion: reduce) {
+  body.celebrate::before, body.celebrate::after, .result-heading.winner .result-medal { animation: none; }
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  .mode-grid { grid-template-columns: 1fr 1fr; }
+  .mode-grid .mode-card, .mode-grid .mode-card.featured { grid-column: span 1; }
+  .shop-panel { width: min(520px, 100%); }
+  .shop-card { padding: 6px 10px; }
+  .result-grid, .collection-grid { grid-template-columns: 1fr; }
+  .title-copy .button-row .secondary { padding: 10px 14px; min-height: 42px; font-size: 14px; }
+}

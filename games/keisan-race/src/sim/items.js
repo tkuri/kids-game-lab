@@ -36,6 +36,13 @@ export function hitKart(kart, kind, emit = () => {}) {
     emit("shield_block", kart);
     return false;
   }
+  if (kart.skillState?.dodges > 0) {
+    // ニンジャ: one automatic dodge per lap.
+    kart.skillState.dodges--;
+    kart.invincible = 1;
+    emit("ninja_dodge", kart);
+    return false;
+  }
   kart.invincible = 1.5;
   kart.lostCoins = Math.min(2, kart.coins);
   kart.coins = Math.max(0, kart.coins - 2);
@@ -43,6 +50,8 @@ export function hitKart(kart, kind, emit = () => {}) {
   if (kind === "smoke") kart.smoke = 2.5;
   else {
     kart.stun = kind === "banana" ? 1 : kind === "ice" ? 1.1 : 1.2;
+    // ペンギン: slipping on bananas and ice lasts half as long.
+    if (kind === "banana" || kind === "ice") kart.stun *= kart.skill?.slipTime ?? 1;
     kart.speed *= kind === "lightning" ? 0.65 : 0.3;
     kart.drift = 0;
     if (kind === "lightning") kart.lightning = 2;

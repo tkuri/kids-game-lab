@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRace, stepRace, simulate, rankKarts, reward } from "../src/sim/race.js";
+import { createRace, stepRace, simulate, rankKarts, raceSummary } from "../src/sim/race.js";
+import { racePrize } from "../src/sim/rewards.js";
 import { visibleRivals } from "../src/sim/ai.js";
 import { loadProgress, defaultSettings } from "../src/ui/settings.js";
 
@@ -66,7 +67,7 @@ test("player finish timeout estimates remaining AI; free mode never awards money
   assert.equal(free.karts.length, 1);
   for (let frame = 0; frame < 65 * 60; frame++) stepRace(free);
   assert.equal(free.phase, "race");
-  assert.equal(reward(free), 0);
+  assert.equal(racePrize(raceSummary(free)).total, 0);
 });
 
 test("start dash rewards late throttle and penalizes an early held throttle", () => {

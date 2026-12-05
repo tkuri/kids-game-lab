@@ -103,8 +103,9 @@ export function applyRaceResult(progress, race) {
   addMoney(progress, prize.total);
 
   const stats = progress.stats;
-  if (race.mode !== "free") {
-    stats.races += 1;
+  if (race.mode !== "free") stats.races += 1;
+  // Wins and podiums only count against rivals (time attack is solo).
+  if (["keisan", "normal", "gp"].includes(race.mode) && (race.racers ?? 8) > 1) {
     stats.wins += race.position === 1 ? 1 : 0;
     stats.podiums += race.position <= 3 ? 1 : 0;
   }

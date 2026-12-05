@@ -10,6 +10,7 @@ import { createHud } from "./ui/hud.js";
 import { createScreens } from "./ui/screens.js";
 import { loadProgress } from "./ui/settings.js";
 import { createAudio } from "./audio/audio.js";
+import { createRecorder, finishGhost, ghostPose, loadGhost, recordFrame, saveGhost } from "./sim/ghost.js";
 
 const params = new URLSearchParams(location.search);
 const debug = params.get("debug") === "1";
@@ -28,6 +29,9 @@ const app = {
   debug, progress, settings, track,
   screen: "title", mode: "normal", paused: false,
   race: null, rewarded: false,
+  // Grand prix state: index of the current course and every race's finishing order.
+  gp: null,
+  ghost: null, recorder: null, newGhost: null,
 };
 const audio = createAudio(settings);
 let renderer;
@@ -55,7 +59,7 @@ function save() {
 
 function demo() {
   input.clear();
-  app.race = createRace({ seed: 37, track, mode: "free", playerAI: true, settings });
+  app.race = createRace({ seed: 37, track, mode: "free", playerAI: true, settings, look: progress.equipped });
   for (let i = 0; i < 60 * 8; i++) stepRace(app.race);
   renderer?.reset(app.race);
 }
@@ -70,14 +74,23 @@ function start() {
   app.paused = false;
   app.rewarded = false;
   app.screen = "race";
+  if (app.mode === "gp") settings.course = courseOrder[app.gp.index];
   useCourse(settings.course);
+  renderer.setPlayerLook(progress.equipped);
   const seed = debugNumber("seed", Math.floor(Math.random() * 2147483647), 0, 4294967295);
+  // Grand prix races are calculation or normal races depending on the cup setting.
+  const raceMode = app.mode === "gp" ? (app.gp.math ? "keisan" : "normal") : app.mode;
   app.race = createRace({
-    track, seed, mode: app.mode, settings,
+    track, seed, mode: raceMode, settings,
     laps: debugNumber("laps", settings.laps, 1, 3),
     difficulty: settings.difficulty,
     playerAI: debug && params.get("autoplay") === "1",
+    look: progress.equipped,
+    fairRace: settings.fairRace,
   });
+  app.recorder = app.mode === "ta" ? createRecorder() : null;
+  app.ghost = app.mode === "ta" ? loadGhost(track.id) : null;
+  app.newGhost = null;
   const view = debug ? params.get("view") : null;
   if (view === "fork") {
     app.mode = "keisan";
@@ -124,11 +137,18 @@ function frame(now) {
     let stepped = false;
     while (accumulator >= DT) {
       stepRace(app.race, live ? control : {});
+      if (live && app.recorder && app.race.phase === "race") recordFrame(app.recorder, app.race.time, app.race.karts[0]);
       accumulator -= DT;
       stepped = true;
     }
     if (stepped) input.consumeAnswer();
     if (app.race.phase === "result") {
+      if (live && app.recorder) {
+        const kart = app.race.karts[0];
+        app.newGhost = finishGhost(app.recorder, track.id, kart.finishTime ?? app.race.time, progress.equipped);
+        app.recorder = null;
+        if (!debug) saveGhost(app.newGhost);
+      }
       if (live) screens.result();
       else demo();
     }
@@ -142,8 +162,10 @@ function frame(now) {
     if (view === "drift") Object.assign(player, { drift: 1, driftTier: 3 });
     displayRace = { ...app.race, karts: [player, ...app.race.karts.slice(1)] };
   }
+  const ghost = live && app.ghost && app.race.phase === "race" ? ghostPose(app.ghost, app.race.time) : null;
   renderer.render(displayRace, app.paused ? 0 : dt, {
-    demo: app.screen !== "race" && app.screen !== "result", view,
+    demo: app.screen !== "race" && app.screen !== "result", view, ghost,
+    garage: app.screen === "shop",
   });
   if (live) hud.update(app.race);
   audio.update(app.race.karts[0], live && !app.paused && app.race.phase !== "result");
@@ -160,8 +182,10 @@ function frame(now) {
 
 try {
   renderer = createRenderer(document.getElementById("world"), track, settings.quality);
+  renderer.setPlayerLook(progress.equipped);
   screens = createScreens(app, {
     start, demo, save, useCourse,
+    updateLook: () => renderer.setPlayerLook(progress.equipped),
     clearInput: () => input.clear(),
     updateSettings: () => renderer.setQuality(settings.quality),
   });
@@ -175,12 +199,15 @@ try {
   });
   screens.title();
   if (debug) {
-    app.mode = ["free", "keisan"].includes(params.get("mode")) ? params.get("mode") : "normal";
+    app.mode = ["free", "keisan", "ta", "gp"].includes(params.get("mode")) ? params.get("mode") : "normal";
+    if (app.mode === "gp") app.gp = { index: 0, results: [], math: settings.gpMath };
     if (params.get("start") === "race") start();
     const screen = params.get("screen");
     if (screen === "select") screens.select();
     if (screen === "settings") screens.settings();
-    if (["shop", "collection"].includes(screen)) screens.modes();
+    if (screen === "shop") screens.shop();
+    if (screen === "collection") screens.collection();
+    if (screen === "modes") screens.modes();
     if (screen === "result") {
       app.race = simulate({ track, seed: 42, laps: debugNumber("laps", 3, 1, 3) });
       screens.result(true);

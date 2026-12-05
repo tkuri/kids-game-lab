@@ -31,7 +31,7 @@ export const town = {
     { from: 0.218, to: 0.30, offset: 13, laneWidth: 10, theme: "park" },
     { from: 0.733, to: 0.807, offset: 13, laneWidth: 10, theme: "fountain" },
   ],
-  ramps: [{ s: 0.347, length: 9, height: 2.2, impulse: 10.5 }],
+  ramps: [{ s: 0.347, length: 9, height: 2.2, impulse: 10.5, minSpeed: 28 }],
   gaps: [{ from: 0.355, to: 0.378 }],
   panels: [
     { s: 0.06, d: 0, width: 11, length: 5 },

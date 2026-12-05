@@ -63,10 +63,36 @@ export function createRenderer(canvas, track, quality = "normal") {
   }
   buildWorld(track);
   const models = racers.map((racer, id) => {
-    const model = createKartModel(racer, id);
+    const model = createKartModel(racer, id, racer.look || {});
     scene.add(model.root);
     return model;
   });
+  // The player's kart follows the shop choice; the ghost is a see-through copy.
+  let lookKey = "";
+  let ghost = null;
+  function setPlayerLook(look = {}) {
+    const key = JSON.stringify(look);
+    if (key === lookKey) return;
+    lookKey = key;
+    for (const old of [models[0], ghost]) {
+      if (!old) continue;
+      scene.remove(old.root);
+      disposeTree(old.root);
+    }
+    models[0] = createKartModel(racers[0], 0, look);
+    scene.add(models[0].root);
+    ghost = createKartModel(racers[0], 0, look);
+    ghost.root.traverse((child) => {
+      if (!child.material) return;
+      child.material = child.material.clone();
+      Object.assign(child.material, { transparent: true, opacity: 0.38, depthWrite: false });
+      child.castShadow = false;
+    });
+    ghost.shadow.visible = false;
+    ghost.root.visible = false;
+    scene.add(ghost.root);
+  }
+  setPlayerLook({});
   const effects = createEffects(scene, reduced);
   const follow = createCamera();
   let width = 0;
@@ -83,6 +109,7 @@ export function createRenderer(canvas, track, quality = "normal") {
   return {
     reduced,
     setQuality,
+    setPlayerLook,
     setTrack(next) {
       if (next !== track) buildWorld(next);
     },
@@ -125,7 +152,27 @@ export function createRenderer(canvas, track, quality = "normal") {
         group.rotation.y = race.clock * 1.8;
       }
       effects.update({ ...race, karts: visible, events: race.events.filter((event) => event.kart < 0 || visible.some((kart) => kart.id === event.kart)) }, Math.min(dt, 0.05));
+      if (ghost) {
+        ghost.root.visible = Boolean(options.ghost);
+        if (options.ghost) {
+          const pose = options.ghost;
+          updateKartModel(ghost, { ...pose, id: 0, speed: 24, steer: 0, drift: 0, hop: 0, airborne: pose.balloon, balloon: pose.balloon, vy: 0, stun: 0 }, race.clock, reduced);
+        }
+      }
       follow.update(player, track, dt, { ...options, reduced, portrait: width < height });
+      if (options.garage) {
+        // Shop view: slowly orbit the player's kart, shifted right of the shop panel.
+        const angle = race.clock * 0.45;
+        const camera = follow.camera;
+        const portrait = width < height;
+        const distance = portrait ? 13 : 9.5;
+        const fx = -Math.sin(angle);
+        const fz = -Math.cos(angle);
+        const shift = portrait ? 0 : 2.6;
+        camera.position.set(player.x - fx * distance, player.y + 3.4, player.z - fz * distance);
+        // Looking left of the kart puts it in the right half of the screen.
+        camera.lookAt(player.x + fz * shift, player.y + (portrait ? -1.2 : 1.6), player.z - fx * shift);
+      }
       sky.position.copy(follow.camera.position);
       if (quality === "high") {
         sun.target.position.set(player.x, player.y, player.z);

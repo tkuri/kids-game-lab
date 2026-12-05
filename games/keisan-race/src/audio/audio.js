@@ -63,7 +63,7 @@ export function createAudio(settings) {
     },
     effect(type, detail = {}) {
       if (!context || settings.muted) return;
-      const pitches = { coin: 980, boost: 240, miniturbo: 360, jump: 480, balloon_open: 570, trick: 740, land: 150, drift_tier: 660, ring: 880, slipstream: 420, item_box: 700, item_use: 520, item_hit: 180, shield_block: 900, incorrect: 390 };
+      const pitches = { coin: 980, boost: 240, miniturbo: 360, jump: 480, balloon_open: 570, trick: 740, land: 150, drift_tier: 660, ring: 880, slipstream: 420, item_box: 700, item_use: 520, item_hit: 180, shield_block: 900, incorrect: 390, ninja_dodge: 1040, gold_turbo: 300, secret: 820 };
       if (pitches[type]) tone(pitches[type], type === "coin" ? 0.12 : 0.22);
       if (type === "countdown" && detail.count > 0 && detail.count <= 3) tone(490, 0.13, 0, "square");
       if (type === "start") tone(980, 0.4, 0, "square");

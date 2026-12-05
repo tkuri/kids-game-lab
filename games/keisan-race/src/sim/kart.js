@@ -1,4 +1,5 @@
 import { angleDiff, clamp, lerp, wrap } from "./rng.js";
+import { modValue, skillValue } from "./loadout.js";
 import { createProgress, drivingBounds, lanesAt, project, roadAt, sampleTrack, toWorld } from "./track.js";
 
 export const DT = 1 / 60;
@@ -48,7 +49,14 @@ function updateDrift(kart, input, settings, emit, dt) {
     kart.vy = 1.35;
   }
   if (kart.drift && (!input.drift || kart.speed < 5 || kart.balloon)) {
-    if (kart.driftTier) {
+    if (kart.driftTier === 3 && kart.skillState?.goldTurbos > 0) {
+      // でんせつのカート: the first pink turbo of each lap becomes a long gold turbo.
+      kart.skillState.goldTurbos--;
+      addBoost(kart, skillValue(kart, "goldTurboSeconds", 1.5), emit, "miniturbo");
+      emit("gold_turbo", kart);
+      kart.miniturbos++;
+      kart.gauge = Math.min(100, kart.gauge + 15);
+    } else if (kart.driftTier) {
       addBoost(kart, TURBO_SECONDS[kart.driftTier], emit, "miniturbo");
       kart.miniturbos++;
       kart.gauge = Math.min(100, kart.gauge + kart.driftTier * 5);
@@ -59,7 +67,7 @@ function updateDrift(kart, input, settings, emit, dt) {
   }
   if (!kart.drift) return;
   const tightness = clamp((input.steer || 0) * kart.drift, -1, 1);
-  const multiplier = (0.85 + Math.max(0, tightness) * 0.3) * (settings.easyDrift ? 1.18 : 1);
+  const multiplier = (0.85 + Math.max(0, tightness) * 0.3) * (settings.easyDrift ? 1.18 : 1) * modValue(kart, "drift");
   kart.driftCharge += dt * multiplier;
   kart.gauge = Math.min(100, kart.gauge + dt * 3);
   const tier = DRIFT_THRESHOLDS.filter((threshold) => kart.driftCharge >= threshold).length;
@@ -82,7 +90,8 @@ function updateBalloon(kart, input, road, emit, dt) {
   if (open && !kart.balloon) emit("balloon_open", kart);
   kart.balloon = open;
   if (open) {
-    kart.gauge = Math.max(0, kart.gauge - 100 / 3 * dt * (kart.superBalloon > 0 ? 0.5 : 1));
+    const capacity = modValue(kart, "flight") * skillValue(kart, "gauge");
+    kart.gauge = Math.max(0, kart.gauge - 100 / 3 * dt * (kart.superBalloon > 0 ? 0.5 : 1) / capacity);
     kart.vy += ((-0.5 - kart.vy) * 1.5 - 0.4) * dt;
   } else if (kart.airborne) {
     kart.vy = Math.max(-14, kart.vy - 18 * dt);
@@ -193,15 +202,18 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
 
   const grass = road.surface === "grass" && !kart.airborne;
   const sticky = road.surface === "choco" && !kart.airborne;
-  const baseTop = (30 + kart.coins * 0.3) * (input.pace || 1);
+  const baseTop = (30 + kart.coins * 0.3) * (input.pace || 1) * modValue(kart, "topSpeed");
   let top = kart.boost > 0 ? 40 : baseTop + (kart.slipstream > 0 ? 4 : 0);
+  // ドラゴン: speed keeps building while the balloons are open.
+  if (kart.skillState) kart.skillState.flightTime = kart.balloon ? kart.skillState.flightTime + dt : 0;
+  if (kart.balloon && kart.skill?.flightAccel) top += Math.min(kart.skill.flightAccel, kart.skillState.flightTime * 2.5);
   if (grass) top *= 0.55;
   if (sticky) top *= 0.7;
   if (kart.stun > 0) top = Math.min(top, 8);
   if (kart.lightning > 0) top *= 0.7;
   if (kart.magnet > 0 && visible.some((other) => other.s > kart.s && other.s - kart.s < 30)) top += 2;
   const throttle = (input.accel || settings.autoAccel) && !input.brake;
-  const acceleration = kart.boost > 0 ? 26 : 21 * Math.max(0.1, 1 - (kart.speed / Math.max(top, 1)) ** 2);
+  const acceleration = kart.boost > 0 ? 26 : 21 * modValue(kart, "accel") * Math.max(0.1, 1 - (kart.speed / Math.max(top, 1)) ** 2);
   if (throttle && !kart.startPenalty) kart.speed += acceleration * dt;
   else kart.speed -= (input.brake ? 24 : 6) * dt;
   if (kart.speed > top) kart.speed = Math.max(top, kart.speed - (grass ? 24 : 10) * dt);
@@ -227,10 +239,11 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
     if (kart.assistSide && kart.math?.active && !steer) steer = -kart.assistSide * 0.35;
   }
   kart.steer = lerp(kart.steer, clamp(steer, -1, 1), Math.min(1, dt * 13));
-  const rate = steeringRate(kart.speed) * (kart.airborne ? 0.8 : 1);
+  const rate = steeringRate(kart.speed) * (kart.airborne ? 0.8 : 1) * modValue(kart, "steer") * skillValue(kart, "steer");
   kart.yaw += (kart.steer * rate + kart.drift * 0.15) * Math.min(1, kart.speed / 7) * dt;
   const slipTarget = kart.drift ? -kart.drift * kart.speed * 0.10 : 0;
-  const grip = road.surface === "ice" ? 2.5 : 8;
+  // ネコ keeps more grip on ice (iceGrip 0.5 = half the sliding).
+  const grip = road.surface === "ice" ? 2.5 / skillValue(kart, "iceGrip") : 8;
   kart.slip = lerp(kart.slip, slipTarget, dt * grip);
   const oldS = kart.s;
   kart.x += (Math.sin(kart.yaw) * kart.speed + Math.cos(kart.yaw) * kart.slip) * dt;
@@ -243,7 +256,9 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
   for (const ramp of track.ramps) {
     if (oldS <= ramp.s && kart.s > ramp.s && kart.s - oldS < 5 && (!kart.airborne || kart.hop > 0) && !kart.rampCooldown) {
       kart.airborne = true;
-      kart.vy = ramp.impulse;
+      kart.vy = ramp.impulse * skillValue(kart, "jump");
+      // Ramps over a gap act as launch pads: a slow kart still clears the river.
+      if (ramp.minSpeed) kart.speed = Math.max(kart.speed, ramp.minSpeed);
       kart.y = sampleTrack(track, ramp.s).y + ramp.height;
       kart.rampCooldown = 2;
       emit("jump", kart);
@@ -262,7 +277,7 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
       kart.balloon = false;
       emit("land", kart);
       if (kart.trick) {
-        addBoost(kart, 0.6, emit);
+        addBoost(kart, 0.6 * skillValue(kart, "trickBoost"), emit);
         kart.gauge = Math.min(100, kart.gauge + 18);
         kart.trick = false;
       }
@@ -322,8 +337,8 @@ export function resolveCollisions(karts) {
         distance = 0.001;
       }
       const amount = (2.8 - distance) * 0.5;
-      const massA = a.racer.type === "crown" ? 1.2 : 1;
-      const massB = b.racer.type === "crown" ? 1.2 : 1;
+      const massA = modValue(a, "weight") * (a.racer.type === "crown" ? 1.2 : 1);
+      const massB = modValue(b, "weight") * (b.racer.type === "crown" ? 1.2 : 1);
       a.x -= dx / distance * amount * massB;
       a.z -= dz / distance * amount * massB;
       b.x += dx / distance * amount * massA;

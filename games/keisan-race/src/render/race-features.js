@@ -125,7 +125,7 @@ export function createRaceFeatures(scene, track, reduced) {
     divider.rotation.y = p.yaw;
     const bridge = bridgeModel(track, fork);
     scene.add(bridge);
-    return { fork, signs, bridge, key: "" };
+    return { fork, signs, bridge, gantry, key: "" };
   });
   const held = Array.from({ length: 8 }, () => {
     const root = new THREE.Group();
@@ -148,9 +148,11 @@ export function createRaceFeatures(scene, track, reduced) {
         const p = toWorld(track, value.s, value.d);
         group.position.set(p.x, p.y + 1.65 + (reduced ? 0 : Math.sin(race.clock * 2 + i) * 0.25), p.z);
         group.rotation.y = reduced ? 0.4 : race.clock + i;
-        group.visible = !race.boxes[i]?.cooldown;
+        group.visible = Boolean(race.boxes[i]) && !race.boxes[i].cooldown;
       });
       for (const gate of gates) {
+        // Answer boards only belong to calculation races.
+        gate.gantry.visible = race.mode === "keisan";
         const problem = player.math.active;
         const text = problem?.fork.id === gate.fork.id ? problem.choices : ["？", "？"];
         const key = text.join(":");

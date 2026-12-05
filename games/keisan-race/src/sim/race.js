@@ -1,14 +1,17 @@
 import { racers } from "../data/racers.js";
-import { createTrack, updateProgress } from "./track.js";
+import { createTrack, roadAt, updateProgress } from "./track.js";
 import { seededRandom, clamp } from "./rng.js";
 import { createKart, DT, stepKart, resolveCollisions, addBoost } from "./kart.js";
 import { aiInput, visibleRivals } from "./ai.js";
 import { initForks, prepareFork, crossFork, stepBridge } from "./forks.js";
 import { initItems, updateItems, useItem, aiUseItem } from "./items.js";
+import { applyLoadout, resetLapSkills } from "./loadout.js";
 
 export function createRace(options = {}) {
   const track = options.track || createTrack();
-  const mode = ["free", "keisan"].includes(options.mode) ? options.mode : "normal";
+  // free = solo endless drive, ta = solo time attack without item boxes.
+  const mode = ["free", "keisan", "ta"].includes(options.mode) ? options.mode : "normal";
+  const solo = mode === "free" || mode === "ta";
   const race = {
     track, mode,
     seed: options.seed ?? 42,
@@ -16,7 +19,7 @@ export function createRace(options = {}) {
     difficulty: clamp(options.difficulty ?? 1, 0, 4),
     laps: Math.round(clamp(options.laps ?? 3, 1, 3)),
     settings: { autoAccel: true, steerAssist: true, easyDrift: true, mathLevel: 1, thinkTime: 6, practice: "add", table: 7, ...options.settings },
-    karts: racers.slice(0, mode === "free" ? 1 : 8).map((racer, id) => {
+    karts: racers.slice(0, solo ? 1 : 8).map((racer, id) => {
       return createKart(track, id, racer, id !== 0 || Boolean(options.playerAI));
     }),
     phase: "countdown", countdown: 3.5, time: 0, clock: 0,
@@ -24,10 +27,21 @@ export function createRace(options = {}) {
   };
   initForks(race);
   initItems(race);
+  if (mode === "ta") race.boxes = [];
+  race.fairRace = Boolean(options.fairRace);
+  for (const kart of race.karts) {
+    const look = kart.id === 0 ? options.look : kart.racer.look;
+    applyLoadout(kart, look, { fairRace: race.fairRace, neutral: kart.id !== 0 });
+    kart.stats = { itemsUsed: 0, worstPosition: kart.position, rings: 0, secrets: [] };
+  }
   return race;
 }
 
+// Counters used by the result screen and achievements.
+const STAT_EVENTS = { item_use: "itemsUsed", ring: "rings" };
+
 export function emitEvent(race, type, kart, detail = {}) {
+  if (kart?.stats && STAT_EVENTS[type]) kart.stats[STAT_EVENTS[type]]++;
   race.events.push({ seq: ++race.eventSeq, type, kart: kart?.id ?? -1, time: race.time, ...detail });
   if (race.events.length > 256) race.events.shift();
 }
@@ -52,6 +66,7 @@ function updateRanks(race, emit) {
       }
       kart.position = index + 1;
     }
+    if (race.time > 3 && kart.stats) kart.stats.worstPosition = Math.max(kart.stats.worstPosition, kart.position);
   });
 }
 
@@ -77,8 +92,15 @@ export function stepRace(race, input = {}) {
     if (race.countdown <= 0) {
       race.phase = "race";
       for (const kart of race.karts) {
-        if (kart.ai || (kart.startPressed !== null && kart.startPressed <= 1 && kart.startHeld)) addBoost(kart, 0.8, emit);
+        // ロケット skin: stronger start dash and one rocket on the first lap.
+        const dash = 0.8 * (kart.skill?.startDash || 1);
+        if (kart.ai || (kart.startPressed !== null && kart.startPressed <= 1 && kart.startHeld)) addBoost(kart, dash, emit);
         else if (kart.startPressed > 2 && kart.startHeld) kart.startPenalty = 0.65;
+        if (kart.skill?.firstLapRocket && !kart.item) {
+          kart.item = "rocket";
+          kart.skillState.rocketGiven = true;
+          emit("first_lap_rocket", kart);
+        }
       }
       emit("start", null);
     }
@@ -108,11 +130,20 @@ export function stepRace(race, input = {}) {
     if (kart.bridge) stepBridge(race.track, kart, DT);
     else stepKart(race.track, kart, control, settings, observed, emit);
     crossFork(race, kart, oldS, emit);
+    if (kart.id === 0 && !kart.airborne) {
+      // Secret paths count once each, for the explorer achievement.
+      const extra = roadAt(race.track, kart.s, kart.d, kart.x, kart.z).extra;
+      if (extra && !kart.stats.secrets.includes(extra)) {
+        kart.stats.secrets.push(extra);
+        emit("secret", kart, { extra });
+      }
+    }
     const lapped = updateProgress(race.track, kart.progress, kart.s, DT);
     if (lapped || kart.progress.lap > oldLap) {
       kart.lapTimes.push(race.time - kart.lapStart);
       kart.lapStart = race.time;
       emit("lap", kart, { lap: kart.progress.lap });
+      resetLapSkills(kart);
       if (kart.progress.lap === race.laps - 1) emit("final_lap", kart);
       if (race.mode !== "free" && kart.progress.lap >= race.laps) finishKart(race, kart, emit);
     }
@@ -136,12 +167,28 @@ export function stepRace(race, input = {}) {
   }
 }
 
-export function reward(race) {
-  if (race.mode === "free") return 0;
+// Summary of the player's race for prizes and achievements (see progress.js).
+export function raceSummary(race, mode = race.mode) {
   const kart = race.karts[0];
-  const podium = [5000, 3000, 1000][kart.position - 1] || 0;
-  const bonus = podium ? [0, 0, 500, 1000, 2000][race.difficulty] : 0;
-  return podium + bonus + kart.earnedCoins * 10;
+  return {
+    mode,
+    course: race.track.id,
+    difficulty: race.difficulty,
+    position: kart.position,
+    racers: race.karts.length,
+    worstPosition: kart.stats?.worstPosition ?? kart.position,
+    time: kart.finishTime ?? race.time,
+    coins: kart.earnedCoins,
+    itemsUsed: kart.stats?.itemsUsed ?? 0,
+    mathCorrect: kart.math?.correct ?? 0,
+    mathTotal: (kart.math?.correct ?? 0) + (kart.math?.mistakes?.length ?? 0),
+    miniturbos: kart.miniturbos,
+    ringsPassed: kart.stats?.rings ?? 0,
+    ringTotal: race.track.rings.length * race.laps,
+    secretsFound: kart.stats?.secrets?.length ?? 0,
+    skinId: kart.look?.skin ?? "normal",
+    goldTime: race.track.goldTime,
+  };
 }
 
 export function simulate(options = {}, maxSeconds = 230) {
