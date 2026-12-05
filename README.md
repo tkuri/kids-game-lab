@@ -6,6 +6,8 @@
 
 第1弾は **とうそうちゅう**。仲間を助けながら逃げるか、ロボットハンターになって追いかけるか。住宅街で遊ぶ1人用の追いかけっこです。
 
+第2弾は **けいさんレース**。ドリフトとふうせんで走る3Dカートレースです。計算ゲートで正しい答えの道を選ぶと、にじの近道を通れます。計算なしのノーマルレースや、グランプリ・タイムアタックもあります。
+
 ## すぐ遊ぶ
 Node.js 22以上で、ルートから:
 ```sh
@@ -19,4 +21,4 @@ npm run check        # 一覧整合性 + ロジック / 短いAI対戦
 npm run test:e2e     # Chromiumで操作・スクショ
 ```
 
-[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [ゲーム仕様・課題](games/tousouchuu/design/spec.md)
+[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md)

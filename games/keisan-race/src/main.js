@@ -24,6 +24,11 @@ function trackFor(id) {
   return tracks.get(id);
 }
 if (debug && courseOrder.includes(params.get("course"))) settings.course = params.get("course");
+// Debug preview of a loadout: ?look=machine,skin,balloon (never saved in debug mode).
+if (debug && params.get("look")) {
+  const [machine, skin, balloon] = params.get("look").split(",");
+  Object.assign(progress.equipped, { machine: machine || "balloon", skin: skin || "normal", balloon: balloon || "round" });
+}
 let track = trackFor(settings.course);
 const app = {
   debug, progress, settings, track,
@@ -51,6 +56,7 @@ function useCourse(id) {
   app.track = track;
   renderer?.setTrack(track);
   hud.setTrack(track);
+  audio.setSong(courses[id]?.theme.music ?? 0);
 }
 
 function save() {

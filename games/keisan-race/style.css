@@ -373,6 +373,21 @@ body.celebrate::after { animation-duration: 5s; opacity: 0.8; background-positio
   .mode-grid .mode-card, .mode-grid .mode-card.featured { grid-column: span 1; }
   .shop-panel { width: min(520px, 100%); }
   .shop-card { padding: 6px 10px; }
-  .result-grid, .collection-grid { grid-template-columns: 1fr; }
   .title-copy .button-row .secondary { padding: 10px 14px; min-height: 42px; font-size: 14px; }
+}
+.shop-card > :last-child { white-space: nowrap; }
+.shop-card .primary.small:disabled { opacity: 1; background: #dfe9e4; color: #4f6f74; box-shadow: none; }
+@media (max-width: 700px) {
+  .result-grid, .collection-grid { grid-template-columns: 1fr; }
+}
+@media (max-height: 500px) {
+  .result-table { font-size: 11px; }
+  .result-table td { padding: 2px 8px; }
+  .result-panel { padding: 14px 22px; }
+  .result-panel > .help-text, .result-panel .brand-small { display: none; }
+  .result-heading h1 { font-size: 19px; }
+  .result-heading { margin: 4px 0 8px; }
+  .result-medal { font-size: 44px; }
+  .result-panel .help-text { margin: 6px 0; line-height: 1.5; }
+  .prize-total b { font-size: 21px; }
 }

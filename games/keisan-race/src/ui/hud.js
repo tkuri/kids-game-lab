@@ -75,7 +75,9 @@ export function createHud(track, audio) {
       $("item-slot").setAttribute("aria-label", `${name}：Space / J で つかう`);
       $("smoke-clouds").classList.toggle("active", kart.smoke > 0);
       $("smoke-clouds").classList.toggle("lightning", kart.lightning > 0);
+      // Time attack has no item boxes, so both item buttons are hidden.
       $("item-slot").hidden = race.mode === "ta";
+      document.querySelector(".touch-item").hidden = race.mode === "ta";
       const solo = race.mode === "free" || race.mode === "ta";
       nodes.position.textContent = solo ? (race.mode === "ta" ? "⏱" : "★") : kart.position;
       nodes.position.nextElementSibling.innerHTML = race.mode === "ta" ? "タイム" : solo ? "ドライブ" : `い <small>/ ${race.karts.length}</small>`;

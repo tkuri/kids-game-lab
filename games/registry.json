@@ -3,19 +3,20 @@
     "id": "keisan-race",
     "title": "けいさんレース",
     "titleKana": "けいさんレース",
-    "description": "ドリフトと ふうせんで かけぬけよう！ 8だいで はしる 3Dカートレース。",
-    "thumbnail": "assets/thumbnail.svg",
+    "description": "ドリフトと ふうせんで かけぬけろ！ けいさんの こたえの みちは にじの ちかみち。8だいで はしる 3Dカートレース。",
+    "thumbnail": "assets/thumbnail.webp",
     "tags": [
       "レース",
+      "けいさん",
       "3D",
       "ひとりで"
     ],
     "author": "原案: こどもチーム",
-    "status": "prototype",
-    "version": "0.2.0",
+    "status": "playable",
+    "version": "1.0.0",
     "themeColor": "#258fa6",
     "entry": "index.html",
-    "addedAt": "2026-12-05"
+    "addedAt": "2026-12-06"
   },
   {
     "id": "tousouchuu",

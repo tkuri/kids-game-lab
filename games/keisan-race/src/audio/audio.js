@@ -9,6 +9,7 @@ export function createAudio(settings) {
   let engineGain;
   let drift;
   let driftGain;
+  let songIndex = 0;
   function unlock() {
     if (!context) {
       const Audio = window.AudioContext || window.webkitAudioContext;
@@ -19,6 +20,7 @@ export function createAudio(settings) {
       musicGain = context.createGain();
       musicGain.connect(context.destination);
       music = createMusic(context, musicGain);
+      music.setSong(songIndex);
       engine = context.createOscillator();
       engine.type = "triangle";
       engineGain = context.createGain();
@@ -49,6 +51,11 @@ export function createAudio(settings) {
     oscillator.stop(start + duration + 0.01);
   }
   return {
+    // Chooses the course loop; remembered until audio starts.
+    setSong(index) {
+      songIndex = index;
+      music?.setSong(index);
+    },
     unlock,
     update(kart, active) {
       if (!context) return;
