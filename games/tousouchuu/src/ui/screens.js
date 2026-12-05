@@ -36,7 +36,7 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
     menus.replaceChildren();
     const layout = el("section", "title-layout");
     layout.innerHTML =
-      '<div class="title-copy"><div class="kicker">あそびの じっけんしつ · GAME 01</div><h1 class="game-logo">とうそうちゅう</h1><div class="logo-sub">にげろ！ たすけろ！ つかまえろ！</div><p>いつもの まちが、ぼうけんの ぶたいに。<br>なかまと いっしょに、ドキドキの おいかけっこ。</p><div class="title-badges"><span>ひとりで あそべる</span><span>PC・スマホ OK</span><span>1かい 3〜4ぷん</span></div></div>';
+      '<div class="title-copy"><div class="kicker">あそびの じっけんしつ · GAME 01</div><div class="logo-city" aria-hidden="true"></div><h1 class="game-logo" data-text="とうそうちゅう"><span>とうそうちゅう</span></h1><div class="logo-sub">にげて・たすけて・つかまえろ！</div><p>いつもの まちが、ぼうけんの ぶたいに。<br>なかまと いっしょに、ドキドキの おいかけっこ。</p><div class="title-badges"><span>ひとりで あそべる</span><span>PC・スマホ OK</span><span>1かい 3〜4ぷん</span></div></div>';
     const menu = el("nav", "title-menu");
     menu.setAttribute("aria-label", "ゲームメニュー");
     menu.innerHTML =
@@ -231,6 +231,10 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-label", "リザルト");
+    box.classList.add("result-dialog", won ? "result-win" : "result-lose");
+    const art = el("div", "result-art", won ? "🏆" : "🏁");
+    art.setAttribute("aria-hidden", "true");
+    box.append(art, el("div", "result-outcome", won ? "しょうり！" : "ざんねん！"));
     box.append(
       el("div", "result-stamp", won ? "✦ MISSION COMPLETE ✦" : "✧ NICE TRY ✧"),
     );
@@ -284,6 +288,16 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
       el("b", "", 0),
     );
     box.append(coins);
+    if (app.resultData.reward > 0) {
+      const shower = el("div", "coin-shower");
+      shower.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < 7; i++) {
+        const coin = el("i", "", "★");
+        coin.style.setProperty("--i", i);
+        shower.append(coin);
+      }
+      coins.append(shower);
+    }
     app.coinAnimation = {
       start: performance.now(),
       target: app.resultData.reward,
@@ -321,6 +335,7 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
   function showShop(role = app.shopRole) {
     app.screen = "shop";
     app.shopRole = role;
+    document.body.classList.toggle("hunter-theme", role === "hunter");
     const content = panel("✧ スキンショップ"),
       tabs = el("div", "tabs");
     for (const r of ["runner", "hunter"])
@@ -559,5 +574,15 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
       ),
     );
   }
-  return { showTitle, showPause, showResult, showShop };
+  return {
+    showTitle,
+    showPrep,
+    showPause,
+    showResult,
+    showShop,
+    showCollection,
+    showRecords,
+    showHelp,
+    showSettings,
+  };
 }

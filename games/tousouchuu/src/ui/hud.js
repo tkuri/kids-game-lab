@@ -1,8 +1,66 @@
 import { app } from "./state.js";
-import { audio } from "./runtime.js";
+import { audio, progress } from "./runtime.js";
+import { drawCharacter } from "../render-character.js";
 import { $, el, clock, toast } from "./dom.js";
 import { player } from "../simulation.js";
-import { MISSIONS, ITEMS, ABILITIES } from "../data.js";
+import { ITEMS, ABILITIES } from "../data.js";
+
+const portraits = new Map();
+const missionCopy = [
+  "⚡ スイッチを じゅんに おそう！",
+  "🔑 たからばこを じゅんに さがそう！",
+  "⚙ 2つずつ そうちを うごかそう！",
+];
+
+function portrait(actor) {
+  const skin = actor.id === app.game.playerId ? progress.equipped.runner : "default";
+  const key = `${actor.id % 4}:${skin}`;
+  if (!portraits.has(key)) {
+    const canvas = el("canvas");
+    canvas.width = 80;
+    canvas.height = 80;
+    // Crop the existing character to a static face, independent of world animation.
+    const still = {
+      id: actor.id,
+      role: "runner",
+      vx: 0,
+      vy: 0,
+      buffs: {},
+    };
+    drawCharacter(canvas.getContext("2d"), still, 40, 147, 0, skin, 1.45, true);
+    portraits.set(key, canvas);
+  }
+  const canvas = el("canvas");
+  canvas.width = 80;
+  canvas.height = 80;
+  canvas.getContext("2d").drawImage(portraits.get(key), 0, 0);
+  return canvas;
+}
+
+function updateTeam(runners) {
+  const team = $("#team");
+  const signature =
+    runners.map((r) => `${r.id}:${r.status}:${r.name}`).join("|") +
+    `:${app.game.playerId}:${progress.equipped.runner}`;
+  if (team.dataset.signature === signature) return;
+  team.dataset.signature = signature;
+  team.replaceChildren();
+  for (const r of runners) {
+    const statusClass = r.status === "captured"
+      ? "caught"
+      : r.status === "escaped" ? "escaped" : "";
+    const face = el("div", `team-face ${statusClass}`);
+    const name = r.id === app.game.playerId ? "きみ" : r.name;
+    const state = r.status === "captured" ? "つかまった" : r.status === "escaped" ? "ゴール" : "にげている";
+    face.setAttribute("role", "img");
+    face.setAttribute("aria-label", `${name}：${state}`);
+    const frame = el("span", "face-frame");
+    frame.append(portrait(r));
+    face.append(frame, el("small", "", name));
+    team.append(face);
+  }
+}
+
 export function updateHud() {
   const p = player(app.game),
     m = app.game.mission,
@@ -10,16 +68,17 @@ export function updateHud() {
     runners = app.game.actors.filter((a) => a.role === "runner"),
     caught = runners.filter((a) => a.status === "captured").length;
   $("#timer").textContent = clock(left);
-  $(".timer").classList.toggle("urgent", left < 30);
+  $(".timer").classList.toggle("urgent", left <= 30);
+  $("#hud").classList.toggle("hints-hidden", app.game.time > app.game.prep + 6);
   $("#mission-label").textContent =
     app.mode === "runner" ? "いま やること" : "ハンターの ミッション";
   $("#mission-text").textContent =
     app.mode === "runner"
       ? m.open
-        ? "★ ゴールが ひらいた！ だっしゅつしよう！"
-        : MISSIONS[m.type]
+        ? "⚑ ゴールへ にげよう！"
+        : missionCopy[m.type]
       : m.open
-        ? "★ ゴールへの とうそうを とめよう！"
+        ? "⚑ ゴールを まもろう！"
         : app.game.hunterMission.announced &&
             !app.game.hunterMission.done &&
             !app.game.hunterMission.failed
@@ -27,6 +86,7 @@ export function updateHud() {
           : "とうそうしゃを つかまえよう！";
   const dots = $("#mission-progress");
   dots.replaceChildren();
+  dots.classList.toggle("captures", app.mode === "hunter");
   if (app.mode === "runner") {
     for (const n of m.nodes) {
       const i = el("i");
@@ -41,14 +101,14 @@ export function updateHud() {
         `${m.nodes.filter((n) => n.done).length} / ${m.nodes.length}`,
       ),
     );
-  } else
-    dots.append(
-      el(
-        "span",
-        "",
-        `つかまっている ${caught} / ${runners.length}にん　はじめての ほかく ${app.game.firstCaptures.length}にん`,
-      ),
-    );
+  } else {
+    for (const runner of runners) {
+      const dot = el("i");
+      dot.style.setProperty("--progress", runner.status === "captured" ? "100%" : "0%");
+      dots.append(dot);
+    }
+    dots.append(el("span", "", `のこり ${runners.length - caught}にん`));
+  }
   const special = app.game.special;
   $("#special-text").textContent =
     special && !special.done && !special.failed
@@ -56,48 +116,14 @@ export function updateHud() {
       : "";
   $("#team-label").textContent =
     app.mode === "runner" ? "なかまの ようす" : "とうそうしゃの ようす";
-  const team = $("#team");
-  team.replaceChildren();
-  for (const r of runners) {
-    const face = el(
-      "div",
-      `team-face ${r.status === "captured" ? "caught" : ""}`,
-    );
-    face.setAttribute("role", "img");
-    face.setAttribute(
-      "aria-label",
-      `${r.id === app.game.playerId ? "きみ" : r.name}：${r.status === "captured" ? "つかまった" : r.status === "escaped" ? "ゴール" : "にげている"}`,
-    );
-    face.append(
-      el(
-        "span",
-        "",
-        r.status === "captured"
-          ? "▥"
-          : r.status === "escaped"
-            ? "★"
-            : ["🧢", "👒", "🧢", "🧢"][r.id % 4],
-      ),
-      el(
-        "small",
-        "",
-        r.id === app.game.playerId
-          ? "きみ"
-          : r.status === "captured"
-            ? "つかまった"
-            : r.name,
-      ),
-    );
-    team.append(face);
-  }
+  updateTeam(runners);
   const prep = Math.max(0, Math.ceil(app.game.prep - app.game.time));
   $("#countdown").classList.toggle("captured", p.status === "captured");
   if (prep > 0) {
-    $("#countdown").innerHTML =
-      `<b>${prep}</b><small>${app.mode === "hunter" ? "とうそうしゃの じゅんびちゅう" : "もうすぐ ハンターが くるよ！"}</small>`;
+    setCountdown(`<b>${prep}</b><small>${app.mode === "hunter" ? "とうそうしゃの じゅんびちゅう" : "もうすぐ ハンターが くるよ！"}</small>`);
   } else if (app.game.time - app.game.prep < 1.4)
-    $("#countdown").innerHTML = "スタート！";
-  else $("#countdown").replaceChildren();
+    setCountdown("スタート！");
+  else setCountdown("");
   for (let slot = 0; slot < 2; slot++) {
     const b = $("#slot" + slot),
       type = app.mode === "runner" ? p.items[slot] : p.abilities[slot],
@@ -110,7 +136,8 @@ export function updateHud() {
           : 0;
     b.replaceChildren(
       el("span", "", def?.icon || "＋"),
-      el("small", "", `${slot ? "X" : "Z"} ${def?.name || "あいてる"}`),
+      el("small", "", def?.name || "あいてる"),
+      el("kbd", "slot-key", slot ? "X" : "Z"),
     );
     b.classList.toggle("empty", !def);
     b.style.setProperty(
@@ -118,15 +145,25 @@ export function updateHud() {
       (def && app.mode === "hunter" ? (1 - cool / def.cooldown) * 100 : 100) +
         "%",
     );
-    b.setAttribute("aria-label", def?.name || "アイテムの あき");
+    const wait = cool > 0 ? ` あと${Math.ceil(cool)}びょう` : "";
+    b.setAttribute(
+      "aria-label",
+      `${def?.name || "アイテムの あき"}（${slot ? "X" : "Z"}）${wait}`,
+    );
     if (cool > 0) b.append(el("i", "cooldown-number", Math.ceil(cool)));
   }
   $("#call-button small").textContent =
     p.status === "captured" ? "C たすけて" : "C よぶ";
   $("#spectate").hidden = p.status !== "captured";
   if (p.status === "captured" && !app.spectator)
-    $("#countdown").innerHTML =
-      "<small>つかまった！ Cで「たすけて！」<br>なかまが たすけに くるよ。</small>";
+    setCountdown("<small>つかまった！ Cで「たすけて！」<br>なかまが たすけに くるよ。</small>");
+}
+// Rewrite the countdown only when its content changes, so the DOM stays stable between frames.
+function setCountdown(html) {
+  const element = $("#countdown");
+  if (element.dataset.html === html) return;
+  element.dataset.html = html;
+  element.innerHTML = html;
 }
 export function events() {
   const messages = {

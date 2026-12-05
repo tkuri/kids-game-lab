@@ -975,24 +975,26 @@ export class Renderer {
       h = c.height,
       scale = Math.min(w / s.stage.width, h / s.stage.height),
       p = player(s);
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "#33475b";
-    ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < s.stage.height; y++)
-      for (let x = 0; x < s.stage.width; x++) {
-        const tile = s.stage.grid[y][x];
-        ctx.fillStyle =
-          tile === 1
-            ? "#506375"
-            : tile === 3
-              ? "#629780"
-              : tile === 2
-                ? "#a6c89e"
-                : "#a4b8bd";
-        ctx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
+    // Only actors and objectives change; cache the street plan once per stage.
+    if (this.mapStage !== s.stage) {
+      this.mapStage = s.stage;
+      this.mapTerrain = document.createElement("canvas");
+      this.mapTerrain.width = w;
+      this.mapTerrain.height = h;
+      const terrain = this.mapTerrain.getContext("2d");
+      terrain.fillStyle = "#111e36";
+      terrain.fillRect(0, 0, w, h);
+      for (let y = 0; y < s.stage.height; y++) {
+        for (let x = 0; x < s.stage.width; x++) {
+          const tile = s.stage.grid[y][x];
+          terrain.fillStyle = ["#8dacc4", "#263e5b", "#76b4be", "#3d7e73"][tile];
+          terrain.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
+        }
       }
+    }
+    ctx.drawImage(this.mapTerrain, 0, 0);
     for (const n of s.mission.nodes)
-      if (!n.done) ellipse(ctx, n.x * scale, n.y * scale, 3.5, 3.5, "#ffeaa3");
+      if (!n.done) ellipse(ctx, n.x * scale, n.y * scale, 3.5, 3.5, "#ffe16a");
     label(
       ctx,
       "★",
@@ -1011,12 +1013,12 @@ export class Renderer {
       ) {
         const color =
           a.id === p.id
-            ? "#fff5ad"
+            ? "#ffe16a"
             : a.status === "captured"
               ? "#a9a4bc"
               : a.role === "hunter"
-                ? "#ff6f86"
-                : "#69d5ff";
+                ? "#ff4168"
+                : "#36ceff";
         ellipse(
           ctx,
           a.x * scale,
@@ -1025,11 +1027,9 @@ export class Renderer {
           a.id === p.id ? 4 : 3,
           color,
         );
-        if (a.id === p.id) {
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
+        ctx.strokeStyle = a.id === p.id ? "#fff" : "#101d3b";
+        ctx.lineWidth = a.id === p.id ? 2 : 1;
+        ctx.stroke();
       }
   }
 }

@@ -13,11 +13,12 @@ import { createScreens } from "./ui/screens.js";
 import { updateHud, events } from "./ui/hud.js";
 import { clearInput, readInput, setupInput } from "./ui/input.js";
 
-const { showTitle, showPause, showResult, showShop } = createScreens({
+const screens = createScreens({
   startGame,
   resetDemo,
   clearInput,
 });
+const { showTitle, showPause, showResult, showShop } = screens;
 setupInput({ showPause });
 
 function resetDemo() {
@@ -190,14 +191,27 @@ if (debug && params.has("result")) {
   app.mode = params.get("result") === "hunter" ? "hunter" : "runner";
   startGame();
   app.game.phase = "result";
-  app.game.winner = app.mode;
-  app.game.reason = app.mode === "hunter" ? "complete" : "escape";
+  const won = params.get("outcome") !== "lose";
+  app.game.winner = won ? app.mode : app.mode === "runner" ? "hunter" : "runner";
+  app.game.reason = app.game.winner === "hunter" ? "complete" : "escape";
   app.game.time = 58 + app.game.prep;
-  if (app.mode === "runner") player(app.game).status = "escaped";
+  if (app.mode === "runner") player(app.game).status = won ? "escaped" : "captured";
   else app.game.firstCaptures = [0, 1, 2, 3];
   showResult();
 }
 if (debug && ["runner", "hunter"].includes(params.get("shop"))) {
   showShop(params.get("shop"));
+}
+// Read-only menu previews make small screenshot batches possible.
+if (debug && params.has("screen")) {
+  const preview = {
+    prep: screens.showPrep,
+    collection: screens.showCollection,
+    records: screens.showRecords,
+    help: screens.showHelp,
+    settings: screens.showSettings,
+  }[params.get("screen")];
+  if (params.get("mode") === "hunter") app.mode = "hunter";
+  preview?.();
 }
 requestAnimationFrame(frame);
