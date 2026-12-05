@@ -14,7 +14,7 @@ export function visibleRivals(kart, karts) {
   });
 }
 
-export function aiInput(track, kart, observed, difficulty, random, time, dt) {
+export function aiInput(track, kart, observed, difficulty, random, time, dt, hazards = []) {
   const level = difficulties[difficulty];
   const state = kart.aiState;
   state.timer -= dt;
@@ -27,22 +27,31 @@ export function aiInput(track, kart, observed, difficulty, random, time, dt) {
   }
   const p = sampleTrack(track, kart.s);
   const ahead = sampleTrack(track, kart.s + 22);
-  const lookDistance = 9 + kart.speed * 0.45;
+  const inFork = track.forks.some((fork) => kart.s >= fork.from - 12 && kart.s < fork.to);
+  const lookDistance = inFork ? 5 + kart.speed * 0.18 : 9 + kart.speed * 0.45;
   const targetS = wrap(kart.s + lookDistance, track.length);
   const lanes = lanesAt(track, targetS);
   let offset = state.lane + clamp(ahead.curvature * 230, -3, 3);
   if (lanes.length === 2) {
-    const side = kart.id % 2 ? 1 : -1;
+    const side = kart.forkSide || (kart.id % 2 ? 1 : -1);
     offset = lanes.find((lane) => lane.side === side).d + state.lane * 0.35;
-    if (state.fly && kart.gauge > 48) offset *= 0.3;
+    if (state.fly && kart.gauge > 48 && !kart.math?.active) offset *= 0.3;
   }
+  if (kart.math?.active && targetS < kart.math.active.fork.from && kart.math.active.fork.from - targetS < 60) offset = -kart.forkSide * 5;
   for (const other of observed) {
     const forward = wrap(other.s - kart.s + track.length / 2, track.length) - track.length / 2;
     if (forward > 0 && forward < 14 && Math.abs(other.d - offset) < 3) {
       offset += other.d > kart.d ? -3 : 3;
     }
   }
-  offset = clamp(offset, -16, 16);
+  for (const hazard of hazards) {
+    const dx = hazard.x - kart.x;
+    const dz = hazard.z - kart.z;
+    const forward = dx * Math.sin(kart.yaw) + dz * Math.cos(kart.yaw);
+    const side = dx * Math.cos(kart.yaw) - dz * Math.sin(kart.yaw);
+    if (hazard.owner !== kart.id && forward > 2 && forward < 18 && Math.abs(side) < 4) offset += side >= 0 ? -3.5 : 3.5;
+  }
+  offset = clamp(offset, -48, 48);
   const target = toWorld(track, targetS, offset);
   const targetYaw = Math.atan2(target.x - kart.x, target.z - kart.z);
   const desiredTurn = angleDiff(targetYaw, kart.yaw) * 2.8;
@@ -64,8 +73,9 @@ export function aiInput(track, kart, observed, difficulty, random, time, dt) {
   const drift = !kart.airborne && !state.mistake && kart.speed > 14
     && (holdDrift || (!kart.drift && driftCurve && kart.boost < 0.1));
   const currentFork = track.forks.find((f) => kart.s > f.from + 5 && kart.s < f.to - 12);
-  const balloon = state.fly && kart.gauge > (kart.balloon ? 0 : 45)
+  const balloon = !kart.math?.active && state.fly && kart.gauge > (kart.balloon ? 0 : 45)
     && Boolean(currentFork || (kart.airborne && kart.s < track.rings[0].s));
+  if (kart.smoke > 0) steer = clamp(steer + Math.sin(time * 9 + kart.id) * 0.35, -1, 1);
   return {
     steer, accel: kart.speed < desiredSpeed + 0.8 || kart.boost > 0,
     brake: kart.speed > desiredSpeed + 4 && !kart.boost,

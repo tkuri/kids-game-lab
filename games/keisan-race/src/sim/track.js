@@ -67,7 +67,8 @@ export function createTrack(data = town) {
     samples,
     sectors: 12,
     sections: data.sections.map(intervals),
-    forks: data.forks.map(intervals),
+    // A 64m chord takes 1.6 seconds at the bridge's 40m/s speed.
+    forks: data.forks.map((fork, id) => ({ ...intervals(fork), id, to: fork.from * distance + 64 })),
     ramps: data.ramps.map(meters),
     gaps: data.gaps.map(intervals),
     panels: data.panels.map(meters),
@@ -78,6 +79,16 @@ export function createTrack(data = town) {
       d: row % 2 ? -3 : 3,
     }))),
   };
+  track.itemBoxes = [0.15, 0.44, 0.65, 0.88].flatMap((fraction, row) => [-6, 0, 6].map((d, col) => ({ id: `row-${row}-${col}`, s: fraction * distance, d })));
+  for (const fork of track.forks) {
+    const s = fork.from + 36;
+    for (const lane of lanesAt(track, s)) {
+      track.itemBoxes.push({ id: `fork-${fork.id}-${lane.side}`, s, d: lane.d });
+      const panelS = fork.from + 47;
+      const panelLane = lanesAt(track, panelS).find((value) => value.side === lane.side);
+      track.panels.push({ s: panelS, d: panelLane.d, length: 4, width: 8 });
+    }
+  }
   track.extras = data.extras.map((extra) => {
     const interval = intervals(extra);
     const line = extra.controlOffsets.map((d, i, all) => {
@@ -104,15 +115,23 @@ export function sampleTrack(track, distance) {
   };
 }
 
+export function forkOffset(t) {
+  return 5 * (1 - t) + (36 + 6 * Math.sin(4 * Math.PI * t)) * Math.sin(Math.PI * t) ** 2;
+}
+
 export function lanesAt(track, s) {
   const section = track.sections.find((value) => s >= value.from && s < value.to);
   const width = section?.width || track.width;
   const fork = track.forks.find((f) => s >= f.from && s <= f.to);
-  if (!fork) return [{ d: 0, width }];
+  if (!fork) {
+    const approach = track.forks.find((f) => s >= f.from - 40 && s < f.from);
+    return [{ d: 0, width: approach ? lerp(width, 26, (s - approach.from + 40) / 40) : width }];
+  }
   const t = (s - fork.from) / (fork.to - fork.from);
-  const offset = fork.offset * Math.sin(Math.PI * t) ** 2;
-  const laneWidth = lerp(width, fork.laneWidth, Math.sin(Math.PI * t));
-  return [-1, 1].map((side) => ({ d: side * offset, width: laneWidth, side, fork }));
+  const offset = forkOffset(t);
+  const laneWidth = lerp(12, fork.laneWidth, Math.sin(Math.PI * t));
+  // With +Z forward, positive d appears on the left of the follow camera.
+  return [-1, 1].map((side) => ({ d: side * offset, width: laneWidth, side: -side, fork }));
 }
 
 export function toWorld(track, s, d = 0) {

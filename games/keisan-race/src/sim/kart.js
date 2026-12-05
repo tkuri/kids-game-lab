@@ -82,7 +82,7 @@ function updateBalloon(kart, input, road, emit, dt) {
   if (open && !kart.balloon) emit("balloon_open", kart);
   kart.balloon = open;
   if (open) {
-    kart.gauge = Math.max(0, kart.gauge - 100 / 3 * dt);
+    kart.gauge = Math.max(0, kart.gauge - 100 / 3 * dt * (kart.superBalloon > 0 ? 0.5 : 1));
     kart.vy += ((-0.5 - kart.vy) * 1.5 - 0.4) * dt;
   } else if (kart.airborne) {
     kart.vy = Math.max(-14, kart.vy - 18 * dt);
@@ -197,6 +197,9 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
   let top = kart.boost > 0 ? 40 : baseTop + (kart.slipstream > 0 ? 4 : 0);
   if (grass) top *= 0.55;
   if (sticky) top *= 0.7;
+  if (kart.stun > 0) top = Math.min(top, 8);
+  if (kart.lightning > 0) top *= 0.7;
+  if (kart.magnet > 0 && visible.some((other) => other.s > kart.s && other.s - kart.s < 30)) top += 2;
   const throttle = (input.accel || settings.autoAccel) && !input.brake;
   const acceleration = kart.boost > 0 ? 26 : 21 * Math.max(0.1, 1 - (kart.speed / Math.max(top, 1)) ** 2);
   if (throttle && !kart.startPenalty) kart.speed += acceleration * dt;
@@ -205,18 +208,23 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
   kart.speed = clamp(kart.speed, 0, 40);
 
   let steer = clamp(input.steer || 0, -1, 1);
-  if (settings.steerAssist && !kart.ai) {
-    const targetS = wrap(kart.s + 9 + kart.speed * 0.45, track.length);
+  if (kart.smoke > 0) steer = clamp(steer + Math.sin(kart.smoke * 12 + kart.id) * 0.3, -1, 1);
+  if ((settings.steerAssist || kart.assistSide) && !kart.ai) {
+    const inFork = track.forks.some((fork) => kart.s >= fork.from - 12 && kart.s < fork.to);
+    const lookAhead = inFork ? 5 + kart.speed * 0.18 : 9 + kart.speed * 0.45;
+    const targetS = wrap(kart.s + lookAhead, track.length);
     const lanes = lanesAt(track, targetS);
-    const lane = lanes.find((value) => value.side === Math.sign(kart.d || steer || -1)) || lanes[0];
+    const lane = lanes.find((value) => value.side === (kart.assistSide || -Math.sign(kart.d || steer || 1))) || lanes[0];
     const curve = sampleTrack(track, targetS).curvature;
-    const offset = lane.d + clamp(curve * 230, -lane.width * 0.18, lane.width * 0.18);
+    const approachD = kart.assistSide && kart.math?.active && targetS < kart.math.active.fork.from ? -kart.assistSide * 5 : lane.d;
+    const offset = approachD + clamp(curve * 230, -lane.width * 0.18, lane.width * 0.18);
     const target = toWorld(track, targetS, offset);
     const targetYaw = Math.atan2(target.x - kart.x, target.z - kart.z);
     const rate = steeringRate(kart.speed) * (kart.airborne ? 0.8 : 1);
     const assist = clamp((angleDiff(targetYaw, kart.yaw) * 2.8 - kart.drift * 0.15) / rate, -1, 1);
     // Full guidance with no input; leave deliberate steering in the driver's hands.
     steer = lerp(assist, steer, Math.abs(steer));
+    if (kart.assistSide && kart.math?.active && !steer) steer = -kart.assistSide * 0.35;
   }
   kart.steer = lerp(kart.steer, clamp(steer, -1, 1), Math.min(1, dt * 13));
   const rate = steeringRate(kart.speed) * (kart.airborne ? 0.8 : 1);
@@ -298,10 +306,10 @@ export function stepKart(track, kart, input = {}, settings = {}, visible = [], e
 export function resolveCollisions(karts) {
   for (let i = 0; i < karts.length; i++) {
     const a = karts[i];
-    if (a.rescue || a.finishTime !== null) continue;
+    if (a.rescue || a.bridge || a.finishTime !== null) continue;
     for (let j = i + 1; j < karts.length; j++) {
       const b = karts[j];
-      if (b.rescue || b.finishTime !== null || Math.abs(a.y - b.y) > 1.8) continue;
+      if (b.rescue || b.bridge || b.finishTime !== null || Math.abs(a.y - b.y) > 1.8) continue;
       let dx = b.x - a.x;
       let dz = b.z - a.z;
       let distance = Math.hypot(dx, dz);

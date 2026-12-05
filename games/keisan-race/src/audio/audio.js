@@ -63,10 +63,11 @@ export function createAudio(settings) {
     },
     effect(type, detail = {}) {
       if (!context || settings.muted) return;
-      const pitches = { coin: 980, boost: 240, miniturbo: 360, jump: 480, balloon_open: 570, trick: 740, land: 150, drift_tier: 660, ring: 880, slipstream: 420 };
+      const pitches = { coin: 980, boost: 240, miniturbo: 360, jump: 480, balloon_open: 570, trick: 740, land: 150, drift_tier: 660, ring: 880, slipstream: 420, item_box: 700, item_use: 520, item_hit: 180, shield_block: 900, incorrect: 390 };
       if (pitches[type]) tone(pitches[type], type === "coin" ? 0.12 : 0.22);
       if (type === "countdown" && detail.count > 0 && detail.count <= 3) tone(490, 0.13, 0, "square");
       if (type === "start") tone(980, 0.4, 0, "square");
+      if (type === "correct") [659, 880, 1047].forEach((frequency, i) => tone(frequency, 0.18, i * 0.09));
       if (type === "finish" || type === "final_lap") {
         [523, 659, 784, 1047].forEach((frequency, i) => tone(frequency, 0.3, i * 0.13));
       }

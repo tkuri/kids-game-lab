@@ -92,6 +92,7 @@ export function updateKartModel(model, kart, time, reduced) {
   model.root.position.set(kart.x, kart.y + 0.08, kart.z);
   model.root.rotation.y = kart.yaw;
   model.chassis.rotation.y = kart.drift * 0.22;
+  if (kart.stun > 0 && !reduced) model.chassis.rotation.y += (1.2 - kart.stun) * Math.PI * 4;
   model.chassis.rotation.z = reduced ? 0 : -kart.steer * kart.speed * 0.0018;
   const hop = kart.hop > 0 ? Math.sin(kart.hop / 0.15 * Math.PI) * 0.36 : 0;
   model.chassis.position.y = hop + (reduced ? 0 : Math.sin(time * 16 + kart.id) * kart.speed * 0.00065);

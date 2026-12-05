@@ -44,10 +44,10 @@ export function createScreens(app, actions) {
       <div class="mode-grid">
         <button id="normal" class="mode-card featured"><span class="symbol">⚑</span><strong>ノーマルレース</strong><small>7にんの ライバルと しょうぶ！</small></button>
         <button id="free" class="mode-card"><span class="symbol">☁</span><strong>じゆうドライブ</strong><small>じかんを きにせず れんしゅうしよう</small></button>
-        <button class="mode-card" disabled><span class="symbol">＋</span><strong>けいさんレース</strong><small>じゅんびちゅう</small></button>
+        <button id="keisan" class="mode-card"><span class="symbol">＋</span><strong>けいさんレース</strong><small>こたえを えらんで にじの はしへ！</small></button>
         <button class="mode-card" disabled><span class="symbol">♜</span><strong>グランプリ</strong><small>じゅんびちゅう</small></button>
       </div><button id="back" class="secondary">← もどる</button>`), "modes");
-    for (const mode of ["normal", "free"]) {
+    for (const mode of ["normal", "free", "keisan"]) {
       on(mode, () => {
         app.mode = mode;
         select();
@@ -58,21 +58,43 @@ export function createScreens(app, actions) {
   function select() {
     const track = app.track;
     const polyline = track.samples.filter((_, i) => i % 12 === 0).map((p) => `${(p.x + 75) * 0.7},${(230 - p.z) * 0.46}`).join(" ");
-    show(panel(`<span class="brand-small">${app.mode === "free" ? "FREE DRIVE" : "NORMAL RACE"}</span><h1>レースの じゅんび</h1>
+    show(panel(`<span class="brand-small">${app.mode === "keisan" ? "MATH RACE" : app.mode === "free" ? "FREE DRIVE" : "NORMAL RACE"}</span><h1>レースの じゅんび</h1>
       <div class="course-select">
         <div class="course-preview"><svg viewBox="0 0 280 200" role="img" aria-label="にじいろタウンのコース"><polyline points="${polyline}" fill="none" stroke="#fff4d2" stroke-width="17" stroke-linejoin="round"/><polyline points="${polyline}" fill="none" stroke="#658a8b" stroke-width="10" stroke-linejoin="round"/></svg><h2>にじいろタウン</h2><p>まち・こうえん・かわの ジャンプ！</p></div>
         <div><label class="form-field">レースの むずかしさ<select id="difficulty">${difficulties.map((level, i) => `<option value="${i}" ${i === app.settings.difficulty ? "selected" : ""} ${i === 4 && !app.settings.championUnlocked ? "disabled" : ""}>${level.name}${i === 4 && !app.settings.championUnlocked ? "（げきムズで 1いに なろう）" : ""}</option>`).join("")}</select></label>
         <label class="form-field">なんしゅう？<select id="laps">${[1, 2, 3].map((value) => `<option value="${value}" ${app.settings.laps === value ? "selected" : ""}>${value} しゅう</option>`).join("")}</select></label>
+        ${app.mode === "keisan" ? mathSettings(app.settings) : ""}
         <p class="help-text">Shift / K で ドリフト → はなすと ターボ！<br>Z / L で ふうせん。おしたままで とべるよ。<br>ゲームパッド：X ドリフト・L ふうせん</p></div>
       </div><div class="button-row"><button id="start" class="primary">${app.mode === "free" ? "ドライブへ！" : "レースへ！"}　▶</button><button id="back" class="secondary">← もどる</button><button id="settings" class="secondary">せってい</button></div>`), "select");
     on("start", () => {
       app.settings.difficulty = Number(document.getElementById("difficulty").value);
       app.settings.laps = Number(document.getElementById("laps").value);
+      if (app.mode === "keisan") {
+        const level = document.getElementById("math-level").value;
+        app.settings.mathLevel = level === "practice" ? level : Number(level);
+        app.settings.thinkTime = Number(document.getElementById("think-time").value);
+        app.settings.practice = document.getElementById("practice-kind").value;
+        app.settings.table = Number(document.getElementById("practice-table").value);
+      }
       actions.save();
       actions.start();
     });
     on("back", modes);
     on("settings", () => settings(select));
+    if (app.mode === "keisan") {
+      document.getElementById("math-level").addEventListener("change", (event) => {
+        document.getElementById("practice-options").hidden = event.target.value !== "practice";
+      });
+    }
+  }
+  function mathSettings(values) {
+    const option = (value, label, selected) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`;
+    return `<label class="form-field">けいさんの レベル<select id="math-level">${[1, 2, 3, 4, 5, 6].map((value, i) => option(value, `${value}：${["10までの ＋ −", "2けたの ＋ −", "九九", "× ÷", "2つの けいさん", "小数・分数・□"][i]}`, values.mathLevel)).join("")}${option("practice", "れんしゅう", values.mathLevel)}</select></label>
+      <div id="practice-options" ${values.mathLevel !== "practice" ? "hidden" : ""}>
+        <label class="form-field">れんしゅうする けいさん<select id="practice-kind">${[["add", "たし算"], ["subtract", "ひき算"], ["times", "九九"], ["divide", "わり算"]].map(([value, label]) => option(value, label, values.practice)).join("")}</select></label>
+        <label class="form-field">九九の だん<select id="practice-table">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((value) => option(value, `${value} のだん`, values.table)).join("")}</select></label>
+      </div>
+      <label class="form-field">かんがえる じかん<select id="think-time">${[[8, "ゆっくり 8びょう"], [6, "ふつう 6びょう"], [4, "はやい 4びょう"]].map(([value, label]) => option(value, label, values.thinkTime)).join("")}</select></label>`;
   }
   function settings(back = title) {
     const values = app.settings;
@@ -124,6 +146,7 @@ export function createScreens(app, actions) {
       <div class="result-heading"><div class="result-medal">${player.position}<small>い</small></div><div><h1>${player.position <= 3 ? "やったね！ ナイスレース！" : "さいごまで よく はしったね！"}</h1><p>${formatTime(player.finishTime ?? race.time)}　★ ${prize.toLocaleString()} えん ゲット！</p></div></div>
       <table class="result-table" aria-label="レースのじゅんい"><tbody>${rankKarts(race).map((kart, i) => `<tr class="${kart.id === 0 ? "player-row" : ""}"><td>${i + 1}い</td><td><span style="color:${kart.racer.color}">●</span> ${kart.racer.name}${kart.id === 0 ? " ★" : ""}</td><td>${kart.estimated ? "やく " : ""}${formatTime(kart.finishTime ?? race.time)}</td></tr>`).join("")}</tbody></table>
       <p class="help-text">ミニターボ ${player.miniturbos}かい　／　コイン ${player.earnedCoins}まい${app.debug ? "　（デバッグ：ほぞんしないよ）" : ""}</p>
+      ${race.mode === "keisan" ? `<details class="math-review"><summary>けいさんの ふりかえり（せいかい ${player.math.correct}かい）</summary>${player.math.mistakes.length ? player.math.mistakes.map((problem) => `<p>${problem.question}　こたえ：<b>${problem.answer}</b>（えらんだ こたえ：${problem.chosen}）</p>`).join("") : "<p>ぜんぶ せいかい！ やったね！</p>"}</details>` : ""}
       <div class="button-row"><button id="again" class="primary">もういちど　▶</button><button id="title" class="secondary">タイトルへ</button>${money()}</div>`, "result-panel"), "result");
     on("again", actions.start);
     on("title", title);
@@ -132,7 +155,7 @@ export function createScreens(app, actions) {
   for (const root of [menus, dialogs]) {
     root.addEventListener("keydown", (event) => {
       if (event.key !== "Tab") return;
-      const nodes = [...root.querySelectorAll("button:not(:disabled), a, select, input")];
+      const nodes = [...root.querySelectorAll("button:not(:disabled), a, select, input, summary")];
       const index = nodes.indexOf(document.activeElement);
       const next = (index + (event.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
       event.preventDefault();

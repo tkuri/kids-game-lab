@@ -6,6 +6,7 @@ import { createKartModel, updateKartModel } from "./kart-model.js";
 import { createCamera } from "./camera.js";
 import { createEffects } from "./effects.js";
 import { canvasTexture } from "./textures.js";
+import { createRaceFeatures } from "./race-features.js";
 
 export function createRenderer(canvas, track, quality = "normal") {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -42,6 +43,7 @@ export function createRenderer(canvas, track, quality = "normal") {
     return model;
   });
   const effects = createEffects(scene, reduced);
+  const features = createRaceFeatures(scene, track, reduced);
   const follow = createCamera();
   let width = 0;
   let height = 0;
@@ -71,6 +73,7 @@ export function createRenderer(canvas, track, quality = "normal") {
         follow.camera.updateProjectionMatrix();
       }
       const player = race.karts[0];
+      features.update(race);
       const visible = race.karts.filter((kart) => {
         if (kart.id === 0 || options.demo) return true;
         if (kart.finishTime !== null && race.time - kart.finishTime > 2) return false;

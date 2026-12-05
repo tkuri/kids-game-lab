@@ -11,7 +11,7 @@ export const racers = [
 
 export const difficulties = [
   { name: "かんたん", pace: 0.61, skill: 0.72, mistake: 0.10 },
-  { name: "ふつう", pace: 0.70, skill: 0.86, mistake: 0.045 },
+  { name: "ふつう", pace: 0.74, skill: 0.86, mistake: 0.045 },
   { name: "むずかしい", pace: 0.93, skill: 0.94, mistake: 0.022 },
   { name: "げきムズ", pace: 0.98, skill: 1, mistake: 0.012 },
   { name: "チャンピオン", pace: 1, skill: 1.05, mistake: 0.004 },

@@ -69,7 +69,7 @@ export function createEffects(scene, reduced) {
       for (const event of race.events) {
         if (event.seq <= lastEvent) continue;
         const kart = race.karts.find((actor) => actor.id === event.kart);
-        if (kart && ["coin", "ring", "miniturbo", "trick"].includes(event.type)) {
+        if (kart && ["coin", "ring", "miniturbo", "trick", "correct", "item_hit", "item_box", "shield_block", "item_use"].includes(event.type)) {
           for (let i = 0; i < (reduced ? 4 : 16); i++) spawn(kart, event.type === "coin" ? "#ffdc54" : "#c2faff", true);
         }
       }

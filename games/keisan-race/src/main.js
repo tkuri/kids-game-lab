@@ -1,5 +1,5 @@
 import { storage } from "../../../shared/storage.js";
-import { createTrack } from "./sim/track.js";
+import { createTrack, toWorld } from "./sim/track.js";
 import { createRace, stepRace, simulate } from "./sim/race.js";
 import { DT } from "./sim/kart.js";
 import { clamp } from "./sim/rng.js";
@@ -61,6 +61,28 @@ function start() {
     difficulty: settings.difficulty,
     playerAI: debug && params.get("autoplay") === "1",
   });
+  const view = debug ? params.get("view") : null;
+  if (view === "fork") {
+    app.mode = "keisan";
+    app.race.mode = "keisan";
+    app.race.phase = "race";
+    app.race.time = 3;
+    for (const kart of app.race.karts) {
+      const s = track.forks[0].from - 44 - kart.id * 4;
+      const d = kart.id % 2 ? 5 : -5;
+      Object.assign(kart, toWorld(track, s, d), { s, d, speed: 26 });
+      kart.progress.previousS = s;
+      kart.progress.sector = Math.floor(s / track.length * track.sectors);
+      kart.progress.nextSector = kart.progress.sector + 1;
+    }
+  }
+  if (view === "items") {
+    app.race.phase = "race";
+    app.race.time = 3;
+    app.race.karts[0].item = ["rocket", "balloon", "banana", "ice", "smoke", "shield", "magnet", "star", "warp", "lightning"].includes(params.get("item")) ? params.get("item") : "star";
+    app.race.karts[0].speed = 24;
+    if (params.get("use") === "1") stepRace(app.race, { item: true });
+  }
   const elapsed = debugNumber("elapsed", 0, 0, 210);
   if (elapsed > 0) {
     for (let i = 0; i < (elapsed + 3.5) * 60 && app.race.phase !== "result"; i++) stepRace(app.race);
@@ -82,10 +104,13 @@ function frame(now) {
   const live = app.screen === "race";
   if (!app.paused && app.screen !== "result") {
     accumulator += dt;
+    let stepped = false;
     while (accumulator >= DT) {
       stepRace(app.race, live ? control : {});
       accumulator -= DT;
+      stepped = true;
     }
+    if (stepped) input.consumeAnswer();
     if (app.race.phase === "result") {
       if (live) screens.result();
       else demo();
@@ -133,7 +158,7 @@ try {
   });
   screens.title();
   if (debug) {
-    app.mode = params.get("mode") === "free" ? "free" : "normal";
+    app.mode = ["free", "keisan"].includes(params.get("mode")) ? params.get("mode") : "normal";
     if (params.get("start") === "race") start();
     const screen = params.get("screen");
     if (screen === "select") screens.select();

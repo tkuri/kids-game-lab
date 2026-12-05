@@ -3,23 +3,28 @@ import { createTrack, updateProgress } from "./track.js";
 import { seededRandom, clamp } from "./rng.js";
 import { createKart, DT, stepKart, resolveCollisions, addBoost } from "./kart.js";
 import { aiInput, visibleRivals } from "./ai.js";
+import { initForks, prepareFork, crossFork, stepBridge } from "./forks.js";
+import { initItems, updateItems, useItem, aiUseItem } from "./items.js";
 
 export function createRace(options = {}) {
   const track = options.track || createTrack();
-  const mode = options.mode === "free" ? "free" : "normal";
-  return {
+  const mode = ["free", "keisan"].includes(options.mode) ? options.mode : "normal";
+  const race = {
     track, mode,
     seed: options.seed ?? 42,
     random: seededRandom(options.seed ?? 42),
     difficulty: clamp(options.difficulty ?? 1, 0, 4),
     laps: Math.round(clamp(options.laps ?? 3, 1, 3)),
-    settings: { autoAccel: true, steerAssist: true, easyDrift: true, ...options.settings },
+    settings: { autoAccel: true, steerAssist: true, easyDrift: true, mathLevel: 1, thinkTime: 6, practice: "add", table: 7, ...options.settings },
     karts: racers.slice(0, mode === "free" ? 1 : 8).map((racer, id) => {
       return createKart(track, id, racer, id !== 0 || Boolean(options.playerAI));
     }),
     phase: "countdown", countdown: 3.5, time: 0, clock: 0,
     events: [], eventSeq: 0, positionChanges: 0, playerFinishAt: null,
   };
+  initForks(race);
+  initItems(race);
+  return race;
 }
 
 export function emitEvent(race, type, kart, detail = {}) {
@@ -80,16 +85,31 @@ export function stepRace(race, input = {}) {
     return;
   }
   race.time += DT;
+  updateItems(race, DT, emit);
   for (const kart of race.karts) {
     if (kart.finishTime !== null) continue;
+    prepareFork(race, kart, kart.ai ? {} : input);
     const observed = visibleRivals(kart, race.karts);
+    const hazards = race.hazards.filter((hazard) => {
+      const dx = hazard.x - kart.x;
+      const dz = hazard.z - kart.z;
+      return Math.hypot(dx, dz) < 42 && dx * Math.sin(kart.yaw) + dz * Math.cos(kart.yaw) > -5;
+    });
     const control = kart.ai
-      ? aiInput(race.track, kart, observed, race.difficulty, race.random, race.time, DT)
+      ? aiInput(race.track, kart, observed, race.difficulty, race.random, race.time, DT, hazards)
       : input;
     // AI throttle and braking must remain under its controller's control.
     const settings = kart.ai ? { ...race.settings, autoAccel: false } : race.settings;
-    stepKart(race.track, kart, control, settings, observed, emit);
-    if (updateProgress(race.track, kart.progress, kart.s, DT)) {
+    const oldLap = kart.progress.lap;
+    const itemPressed = kart.ai ? aiUseItem(race, kart, observed) : control.item && !kart.itemHeld;
+    if (itemPressed) useItem(race, kart, emit);
+    kart.itemHeld = Boolean(control.item);
+    const oldS = kart.s;
+    if (kart.bridge) stepBridge(race.track, kart, DT);
+    else stepKart(race.track, kart, control, settings, observed, emit);
+    crossFork(race, kart, oldS, emit);
+    const lapped = updateProgress(race.track, kart.progress, kart.s, DT);
+    if (lapped || kart.progress.lap > oldLap) {
       kart.lapTimes.push(race.time - kart.lapStart);
       kart.lapStart = race.time;
       emit("lap", kart, { lap: kart.progress.lap });
@@ -100,7 +120,9 @@ export function stepRace(race, input = {}) {
   resolveCollisions(race.karts);
   updateRanks(race, emit);
   const allFinished = race.karts.every((kart) => kart.finishTime !== null);
-  if (race.mode !== "free" && (allFinished || (race.playerFinishAt !== null && race.time - race.playerFinishAt > 15))) {
+  // Headless/autoplay races must prove actual finishes, including racers delayed by items.
+  const playerWaiting = !race.karts[0].ai && race.playerFinishAt !== null && race.time - race.playerFinishAt > 15;
+  if (race.mode !== "free" && (allFinished || playerWaiting)) {
     for (const kart of race.karts) {
       if (kart.finishTime !== null) continue;
       const covered = kart.progress.lap * race.track.length + kart.s;

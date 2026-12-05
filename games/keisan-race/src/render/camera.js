@@ -17,7 +17,7 @@ export function createCamera() {
       const origin = new THREE.Vector3(kart.x, kart.y, kart.z);
       const targetPosition = origin.clone();
       const targetLook = origin.clone();
-      if (view === "fork") {
+      if (view === "fork-map") {
         const fork = track.forks[0];
         const park = sampleTrack(track, (fork.from + fork.to) / 2);
         targetPosition.set(park.x - park.tx * 38 + park.tz * 20, park.y + 29, park.z - park.tz * 38 - park.tx * 20);

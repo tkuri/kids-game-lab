@@ -1,3 +1,6 @@
+import { items } from "../data/items.js";
+import { drawItemIcon } from "./item-icon.js";
+
 export function formatTime(seconds) {
   const value = Math.max(0, seconds || 0);
   return `${Math.floor(value / 60)}:${(value % 60).toFixed(2).padStart(5, "0")}`;
@@ -22,6 +25,7 @@ export function createHud(track, audio) {
   let seen = 0;
   let bannerUntil = 0;
   let lastPositionBanner = -10;
+  let lastIcon;
   function banner(text, time, seconds = 1.6) {
     nodes.banner.textContent = text;
     nodes.banner.classList.add("visible");
@@ -36,6 +40,31 @@ export function createHud(track, audio) {
     },
     update(race) {
       const kart = race.karts[0];
+      const problem = kart.math.active;
+      $("math-gate").hidden = !problem;
+      if (problem) {
+        $("math-question").textContent = problem.text;
+        for (const [index, id] of ["answer-left", "answer-right"].entries()) {
+          $(id).textContent = `${index === 0 ? "◀" : "▶"}  ${problem.choices[index]}`;
+          $(id).setAttribute("aria-pressed", String(kart.assistSide === (index === 0 ? -1 : 1)));
+        }
+      }
+      const result = kart.math.result;
+      $("math-result").hidden = !result || result.until < race.clock;
+      if (result) {
+        $("math-result").textContent = result.correct ? "✦ せいかい！ にじの はしへ！ ✦" : `ざんねん！ こたえは ${result.answer}`;
+        $("math-result").className = result.correct ? "correct" : "incorrect";
+      }
+      const icon = kart.roulette > 0 ? items[Math.floor(race.clock * 12) % items.length].id : kart.item;
+      if (icon !== lastIcon) {
+        drawItemIcon($("item-icon"), icon);
+        lastIcon = icon;
+      }
+      const name = kart.roulette > 0 ? "なにが でるかな？" : items.find((item) => item.id === kart.item)?.name || "プレゼントを とろう";
+      $("item-name").textContent = name;
+      $("item-slot").setAttribute("aria-label", `${name}：Space / J で つかう`);
+      $("smoke-clouds").classList.toggle("active", kart.smoke > 0);
+      $("smoke-clouds").classList.toggle("lightning", kart.lightning > 0);
       nodes.position.textContent = race.mode === "free" ? "★" : kart.position;
       nodes.position.nextElementSibling.innerHTML = race.mode === "free" ? "ドライブ" : "い <small>/ 8</small>";
       nodes.lap.textContent = race.mode === "free" ? "じゆうドライブ" : `${Math.min(race.laps, kart.progress.lap + 1)} / ${race.laps} しゅう`;
@@ -63,6 +92,9 @@ export function createHud(track, audio) {
           miniturbo: "ミニターボ！", trick: "ナイストリック！", ring: "リングで かそく！",
           final_lap: "あと 1 しゅう！", finish: "ゴール！", rescue: "だいじょうぶ！ みちへ もどるよ",
           balloon_open: "ふうせん オープン！",
+          item_box: "プレゼント！ なにが でるかな？", shield_block: "シールドで まもった！",
+          item_use: `${items.find((item) => item.id === event.item)?.name || "アイテム"}！`,
+          item_hit: "くるっ！ だいじょうぶ、すぐ はしれるよ",
         }[event.type];
         if (text) banner(text, race.clock, event.type === "finish" ? 5 : 1.6);
         if (event.type === "position_change" && event.to < event.from && race.clock - lastPositionBanner > 3) {
