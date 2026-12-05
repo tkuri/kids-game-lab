@@ -20,6 +20,9 @@ Chromiumがなければ `npx playwright install chromium`。Windowsでは既存�
 
 ゲームの `?debug=1&seed=42` は再現用。`&duration=20` で試合短縮、`&result=runner` / `hunter` で保存しない結果プレビュー。`&autoplay=1` はプレイヤーもAI。通常URLではデバッグ無効。
 
+スクショは `node scripts/snap.mjs <outDir> [name=url@WxH@waitMs ...]`（省略時は既定4枚）。Chromiumと内蔵の空きポートサーバーを終了まで共有し、1ページずつ撮影。別ブラウザ・サーバー・重い処理は同時起動しない。
+プレイ直行は `?debug=1&seed=5&start=runner&autoplay=1&elapsed=18`（`start=hunter`も可）。描画確認は `&view=mission` / `cage` / `goal`、`&view=goal&gate=open`（見た目だけ開放）。
+
 ## GitHub Pages
 Settings → Pages → SourceでGitHub Actionsを選択。mainへのpush時に.github/workflows/pages.ymlがregistry整合性・Nodeテストの成功後、静的ファイルを配信。npm installもビルドも不要。サブディレクトリURLでも動作。
 

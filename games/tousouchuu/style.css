@@ -64,7 +64,7 @@ button:disabled {
   pointer-events: none;
 }
 .scene-shade.playing {
-  background: linear-gradient(#345f6c15, transparent 30%);
+  background: none;
 }
 .topbar {
   position: fixed;

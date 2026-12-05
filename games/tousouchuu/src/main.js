@@ -67,7 +67,7 @@ function startGame() {
   $("#pause-button").hidden = false;
   $("#shade").classList.add("playing");
   $("#banner").classList.remove("visible");
-  audio.unlock();
+  if (navigator.userActivation?.hasBeenActive) audio.unlock();
   updateHud();
   if (debug) window.__game = app.game;
 }
@@ -87,10 +87,22 @@ function frame(now) {
       else resetDemo();
     }
   }
+  const view = debug && app.screen === "game" ? params.get("view") : null;
   renderer.render(app.game, {
     demo: app.screen !== "game" && app.screen !== "result",
     skin: progress.equipped[app.game.mode],
     spectator: app.spectator ?? undefined,
+    // Screenshot camera and gate previews change presentation only.
+    focusPoint: view === "goal"
+      ? app.game.goal
+      : view === "mission"
+        ? app.game.mission.nodes.find((node) => !node.done)
+        : view === "cage"
+          ? app.game.actors.find((actor) => actor.status === "captured")
+          : undefined,
+    previewGate: view === "goal" && params.has("gate")
+      ? params.get("gate") === "open"
+      : undefined,
   });
   if (app.screen === "game" && !app.paused) {
     events();
@@ -137,6 +149,17 @@ function frame(now) {
 
 showTitle();
 wallet();
+if (debug && ["runner", "hunter"].includes(params.get("start"))) {
+  app.mode = params.get("start");
+  startGame();
+  // Advance the real simulation for reproducible screenshots, without waiting in real time.
+  const elapsed = Math.max(0, Math.min(180, Number(params.get("elapsed")) || 0));
+  for (let i = 0; i < elapsed * 30 && app.game.phase !== "result"; i++)
+    step(app.game, 1 / 30);
+  app.seenEvent = app.game.eventSeq;
+  renderer.focus(player(app.game), true);
+  updateHud();
+}
 if (debug && params.has("result")) {
   app.mode = params.get("result") === "hunter" ? "hunter" : "runner";
   startGame();

@@ -33,3 +33,23 @@ test("new-game refuses path traversal and existing game IDs without modifying or
     assert.notEqual(result.status, 0);
   }
 });
+
+test("snap rejects excessive shots and unsafe names before starting Chromium", () => {
+  const cases = [
+    {
+      args: Array.from({ length: 5 }, (_, i) => `shot${i}=/@320x240@0`),
+      message: /At most 4 shots/,
+    },
+    { args: ["../escape=/@320x240@0"], message: /Invalid shot/ },
+    { args: ["large=/@99999x240@0"], message: /viewport up to/ },
+  ];
+  for (const { args, message } of cases) {
+    const result = spawnSync(process.execPath, ["scripts/snap.mjs", "test-results/snap-invalid", ...args], {
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stdout, /Kids Game Lab|Saved/);
+  }
+});
