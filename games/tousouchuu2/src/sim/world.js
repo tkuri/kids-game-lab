@@ -9,24 +9,42 @@ export function createWorld(stageId) {
 
 export function solidShapes(world, opaqueOnly = false, airborne = false) {
   let cache = shapeCache.get(world);
-  if (!cache || cache.revision !== world.revision || cache.source !== world.stage.obstacles || cache.length !== world.stage.obstacles.length) {
-    cache = { revision: world.revision, source: world.stage.obstacles, length: world.stage.obstacles.length, lists: {} };
+  if (
+    !cache ||
+    cache.revision !== world.revision ||
+    cache.source !== world.stage.obstacles ||
+    cache.length !== world.stage.obstacles.length
+  ) {
+    cache = {
+      revision: world.revision,
+      source: world.stage.obstacles,
+      length: world.stage.obstacles.length,
+      lists: {},
+    };
     shapeCache.set(world, cache);
   }
   const key = `${opaqueOnly}:${airborne}`;
   if (cache.lists[key]) return cache.lists[key];
-  const shapes = world.stage.obstacles.flatMap((shape) => {
-    if (shape.gate && world.gateOpen) return [];
-    if (opaqueOnly && shape.opaque === false) return [];
-    if (airborne && shape.low) return [];
-    if (shape.bridge && world.bridgeT > 0) {
-      const bridge = world.stage.mechanisms.find((mechanism) => mechanism.kind === "bridge");
-      const halfGap = (bridge?.height ?? 2) / 2;
-      const bankHeight = shape.height / 2 - halfGap;
-      return [-1, 1].map((sign) => ({ ...shape, y: shape.y + sign * (halfGap + bankHeight / 2), height: bankHeight, corner: Math.min(0.4, bankHeight / 2), bridge: false }));
-    }
-    return [shape];
-  }).filter(Boolean);
+  const shapes = world.stage.obstacles
+    .flatMap((shape) => {
+      if (shape.gate && world.gateOpen) return [];
+      if (opaqueOnly && shape.opaque === false) return [];
+      if (airborne && shape.low) return [];
+      if (shape.bridge && world.bridgeT > 0) {
+        const bridge = world.stage.mechanisms.find((mechanism) => mechanism.kind === "bridge");
+        const halfGap = (bridge?.height ?? 2) / 2;
+        const bankHeight = shape.height / 2 - halfGap;
+        return [-1, 1].map((sign) => ({
+          ...shape,
+          y: shape.y + sign * (halfGap + bankHeight / 2),
+          height: bankHeight,
+          corner: Math.min(0.4, bankHeight / 2),
+          bridge: false,
+        }));
+      }
+      return [shape];
+    })
+    .filter(Boolean);
   cache.lists[key] = shapes;
   return shapes;
 }
@@ -43,13 +61,21 @@ export function lineClear(world, a, b, padding = 0, opaqueOnly = false) {
 
 export function safePoint(world, point, radius = 0.45) {
   point = {
-    x: clamp(Number.isFinite(point.x) ? point.x : world.stage.width / 2, radius + 0.01, world.stage.width - radius - 0.01),
-    y: clamp(Number.isFinite(point.y) ? point.y : world.stage.height / 2, radius + 0.01, world.stage.height - radius - 0.01),
+    x: clamp(
+      Number.isFinite(point.x) ? point.x : world.stage.width / 2,
+      radius + 0.01,
+      world.stage.width - radius - 0.01,
+    ),
+    y: clamp(
+      Number.isFinite(point.y) ? point.y : world.stage.height / 2,
+      radius + 0.01,
+      world.stage.height - radius - 0.01,
+    ),
   };
   if (isWalkable(world, point.x, point.y, radius)) return { x: point.x, y: point.y };
   for (let ring = 1; ring <= 40; ring++) {
     for (let i = 0; i < 16; i++) {
-      const angle = i * Math.PI / 8;
+      const angle = (i * Math.PI) / 8;
       const x = point.x + Math.cos(angle) * ring * 0.25;
       const y = point.y + Math.sin(angle) * ring * 0.25;
       if (isWalkable(world, x, y, radius)) return { x, y };
@@ -105,13 +131,17 @@ export function stepWorld(game, dt) {
     if (world.bridgeT === 0) {
       world.revision++;
       for (const actor of game.actors) {
-        if (!isWalkable(world, actor.x, actor.y, actor.radius)) Object.assign(actor, safePoint(world, actor, actor.radius));
+        if (!isWalkable(world, actor.x, actor.y, actor.radius))
+          Object.assign(actor, safePoint(world, actor, actor.radius));
       }
       // A cage on a temporary bridge must remain reachable when the bridge fades.
       for (const cage of game.cages) {
         if (cage.open) continue;
         Object.assign(cage, safePoint(world, cage, 0.45));
-        Object.assign(game.actors.find((actor) => actor.id === cage.actorId), { x: cage.x, y: cage.y });
+        Object.assign(
+          game.actors.find((actor) => actor.id === cage.actorId),
+          { x: cage.x, y: cage.y },
+        );
       }
     }
   }
@@ -135,7 +165,13 @@ export function beginTraversal(game, actor, link) {
     destination = { x: actor.x + Math.cos(actor.facing) * 4, y: actor.y + Math.sin(actor.facing) * 4 };
   }
   const to = safePoint(game.world, destination, actor.radius);
-  actor.travel = { from: { x: actor.x, y: actor.y }, to, elapsed: 0, duration: link.duration, kind: link.kind };
+  actor.travel = {
+    from: { x: actor.x, y: actor.y },
+    to,
+    elapsed: 0,
+    duration: link.duration,
+    kind: link.kind,
+  };
   actor.state = { tunnel: "tunnel", bounce: "jumping", slide: "sliding" }[link.kind];
   actor.vx = 0;
   actor.vy = 0;
@@ -165,8 +201,13 @@ export function stepMechanisms(game, actor, dt) {
     return true;
   }
   if (actor.mechanismCooldown <= 0 && (actor.navLink || Math.hypot(actor.vx, actor.vy) > 0.1)) {
-    const planned = actor.navLink && distance(actor, actor.navLink.from) < actor.navLink.radius ? actor.navLink : null;
-    const link = planned ?? traversalLinks(game.world, actor.role).find((candidate) => distance(actor, candidate.from) < candidate.radius);
+    const planned =
+      actor.navLink && distance(actor, actor.navLink.from) < actor.navLink.radius ? actor.navLink : null;
+    const link =
+      planned ??
+      traversalLinks(game.world, actor.role).find(
+        (candidate) => distance(actor, candidate.from) < candidate.radius,
+      );
     if (link) return beginTraversal(game, actor, link);
   }
   return false;

@@ -4,7 +4,17 @@ import { cosmetics } from "../data/cosmetics.js";
 import { normalizeConfig } from "./game.js";
 import { calculateRewards } from "./rewards.js";
 
-export const catalog = [...characters.filter((character) => character.price).map((character) => ({ id: character.id, price: character.price, slot: "character", role: character.role })), ...cosmetics];
+export const catalog = [
+  ...characters
+    .filter((character) => character.price)
+    .map((character) => ({
+      id: character.id,
+      price: character.price,
+      slot: "character",
+      role: character.role,
+    })),
+  ...cosmetics,
+];
 const initialUnlocks = characters.filter((character) => !character.price).map((character) => character.id);
 const allUnlocks = new Set([...initialUnlocks, ...catalog.map((entry) => entry.id)]);
 const counters = ["games", "wins", "rescues", "captures", "missions", "escapes", "hunterWins"];
@@ -15,10 +25,21 @@ function cleanNumber(value, max = 1_000_000_000) {
 
 export function defaultProgress() {
   return {
-    version: 1, stars: 0, unlocked: [...initialUnlocks], achievements: [],
+    version: 1,
+    stars: 0,
+    unlocked: [...initialUnlocks],
+    achievements: [],
     totals: Object.fromEntries(counters.map((key) => [key, 0])),
-    selected: { runner: "piko", hunter: "gurasan" }, looks: {},
-    settings: { sound: true, reducedMotion: false, bgmVolume: 0.4, buttonSize: 1, defaultEvents: true, lastConfig: normalizeConfig() },
+    selected: { runner: "piko", hunter: "gurasan" },
+    looks: {},
+    settings: {
+      sound: true,
+      reducedMotion: false,
+      bgmVolume: 0.4,
+      buttonSize: 1,
+      defaultEvents: true,
+      lastConfig: normalizeConfig(),
+    },
   };
 }
 
@@ -29,11 +50,18 @@ export function validateProgress(raw) {
     if (typeof raw === "string") raw = JSON.parse(raw);
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.version !== 1) return result;
     result.stars = cleanNumber(raw.stars);
-    if (Array.isArray(raw.unlocked)) result.unlocked = [...new Set([...initialUnlocks, ...raw.unlocked.filter((id) => typeof id === "string" && allUnlocks.has(id))])];
+    if (Array.isArray(raw.unlocked))
+      result.unlocked = [
+        ...new Set([
+          ...initialUnlocks,
+          ...raw.unlocked.filter((id) => typeof id === "string" && allUnlocks.has(id)),
+        ]),
+      ];
     for (const key of counters) result.totals[key] = cleanNumber(raw.totals?.[key]);
     for (const role of ["runner", "hunter"]) {
       const id = raw.selected?.[role];
-      if (typeof id === "string" && characterFor(id, role).id === id && result.unlocked.includes(id)) result.selected[role] = id;
+      if (typeof id === "string" && characterFor(id, role).id === id && result.unlocked.includes(id))
+        result.selected[role] = id;
     }
     if (raw.looks && typeof raw.looks === "object") {
       for (const character of characters) {
@@ -41,18 +69,26 @@ export function validateProgress(raw) {
         if (!saved || typeof saved !== "object") continue;
         const look = {};
         for (const cosmetic of cosmetics) {
-          if (saved[cosmetic.slot] === cosmetic.value && result.unlocked.includes(cosmetic.id)) look[cosmetic.slot] = cosmetic.value;
+          if (saved[cosmetic.slot] === cosmetic.value && result.unlocked.includes(cosmetic.id))
+            look[cosmetic.slot] = cosmetic.value;
         }
         result.looks[character.id] = look;
       }
     }
     if (typeof raw.settings?.sound === "boolean") result.settings.sound = raw.settings.sound;
-    if (typeof raw.settings?.reducedMotion === "boolean") result.settings.reducedMotion = raw.settings.reducedMotion;
-    if (Number.isFinite(raw.settings?.bgmVolume)) result.settings.bgmVolume = Math.max(0, Math.min(1, raw.settings.bgmVolume));
-    if ([1, 1.2, 1.4].includes(raw.settings?.buttonSize)) result.settings.buttonSize = raw.settings.buttonSize;
-    if (typeof raw.settings?.defaultEvents === "boolean") result.settings.defaultEvents = raw.settings.defaultEvents;
-    if (raw.settings?.lastConfig && typeof raw.settings.lastConfig === "object") result.settings.lastConfig = normalizeConfig(raw.settings.lastConfig);
-    result.achievements = achievements.filter((entry) => result.totals[entry.stat] >= entry.goal).map((entry) => entry.id);
+    if (typeof raw.settings?.reducedMotion === "boolean")
+      result.settings.reducedMotion = raw.settings.reducedMotion;
+    if (Number.isFinite(raw.settings?.bgmVolume))
+      result.settings.bgmVolume = Math.max(0, Math.min(1, raw.settings.bgmVolume));
+    if ([1, 1.2, 1.4].includes(raw.settings?.buttonSize))
+      result.settings.buttonSize = raw.settings.buttonSize;
+    if (typeof raw.settings?.defaultEvents === "boolean")
+      result.settings.defaultEvents = raw.settings.defaultEvents;
+    if (raw.settings?.lastConfig && typeof raw.settings.lastConfig === "object")
+      result.settings.lastConfig = normalizeConfig(raw.settings.lastConfig);
+    result.achievements = achievements
+      .filter((entry) => result.totals[entry.stat] >= entry.goal)
+      .map((entry) => entry.id);
     for (const achievement of achievements.filter((entry) => result.achievements.includes(entry.id))) {
       if (!result.unlocked.includes(achievement.unlock)) result.unlocked.push(achievement.unlock);
     }
@@ -90,7 +126,8 @@ export function equip(raw, characterId, cosmeticId) {
 export function applyResult(raw, summary) {
   const progress = validateProgress(raw);
   const rewards = calculateRewards(summary);
-  if (!summary.completed || summary.mode === "free") return { progress, rewards, newUnlocks: [], newAchievements: [] };
+  if (!summary.completed || summary.mode === "free")
+    return { progress, rewards, newUnlocks: [], newAchievements: [] };
   const count = (n) => cleanNumber(n, 10000);
   progress.stars += rewards.total;
   progress.totals.games++;
@@ -102,7 +139,8 @@ export function applyResult(raw, summary) {
   if (summary.role === "hunter" && summary.outcome === "hunter") progress.totals.hunterWins++;
   const next = validateProgress(progress);
   return {
-    progress: next, rewards,
+    progress: next,
+    rewards,
     newUnlocks: next.unlocked.filter((id) => !progress.unlocked.includes(id)),
     newAchievements: next.achievements.filter((id) => !progress.achievements.includes(id)),
   };

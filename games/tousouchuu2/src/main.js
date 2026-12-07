@@ -22,9 +22,15 @@ const renderer = new Renderer(canvas);
 const debug = debugOptions(location.search);
 const state = {
   progress: validateProgress(saved.load(defaultProgress())),
-  config: null, screen: "plaza", game: null, countdown: 0,
-  wardrobeRole: "runner", wardrobeSlot: "hat", collectionTab: "characters",
-  result: null, resultGame: null,
+  config: null,
+  screen: "plaza",
+  game: null,
+  countdown: 0,
+  wardrobeRole: "runner",
+  wardrobeSlot: "hat",
+  collectionTab: "characters",
+  result: null,
+  resultGame: null,
 };
 state.config = { ...state.progress.settings.lastConfig };
 let park = plazaActors(state.progress);
@@ -34,11 +40,21 @@ let lastHUD = 0;
 let toastUntil = 0;
 const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const reduced = () => systemMotion.matches || state.progress.settings.reducedMotion;
-const input = new Input(canvas, null, () => togglePause(), () => state.screen === "playing", renderer.camera);
-const hud = new HUD(hudRoot, () => togglePause(), () => {
-  void audio.unlock();
-  if (!state.game?.paused && state.countdown <= 0) input.pulse = true;
-});
+const input = new Input(
+  canvas,
+  null,
+  () => togglePause(),
+  () => state.screen === "playing",
+  renderer.camera,
+);
+const hud = new HUD(
+  hudRoot,
+  () => togglePause(),
+  () => {
+    void audio.unlock();
+    if (!state.game?.paused && state.countdown <= 0) input.pulse = true;
+  },
+);
 
 function save() {
   if (!saved.save(state.progress)) toast("ほぞんできないけれど、このまま あそべるよ。");
@@ -80,10 +96,13 @@ function show(screen) {
 
 function setupMode(mode) {
   const sameMode = state.config.mode === mode;
-  const role = mode === "hunter" ? "hunter" : mode === "runner" ? "runner" : sameMode ? state.config.role : "runner";
+  const role =
+    mode === "hunter" ? "hunter" : mode === "runner" ? "runner" : sameMode ? state.config.role : "runner";
   const sameRole = state.config.role === role;
   state.config = {
-    ...state.config, mode, role,
+    ...state.config,
+    mode,
+    role,
     runnerCount: sameRole ? state.config.runnerCount : role === "hunter" ? 6 : 5,
     hunterCount: mode === "free" ? 0 : Math.max(1, sameRole ? state.config.hunterCount : 2),
     events: sameMode ? state.config.events : state.progress.settings.defaultEvents,
@@ -94,27 +113,43 @@ function setupMode(mode) {
 
 function readSetup(form) {
   const data = new FormData(form);
-  const duration = data.get("durationChoice") === "custom" ? Math.min(15, Math.max(1, Number(data.get("customMinutes")) || 3)) * 60 : Number(data.get("durationChoice"));
+  const duration =
+    data.get("durationChoice") === "custom"
+      ? Math.min(15, Math.max(1, Number(data.get("customMinutes")) || 3)) * 60
+      : Number(data.get("durationChoice"));
   state.config = {
     ...state.config,
     role: data.get("role") ?? state.config.role,
-    stageId: data.get("stageId"), durationSec: duration,
+    stageId: data.get("stageId"),
+    durationSec: duration,
     difficulty: data.get("difficulty"),
-    runnerCount: Number(data.get("runnerCount")), hunterCount: Number(data.get("hunterCount")),
-    events: data.get("events") === "on", missions: state.config.mode !== "free" || data.get("missions") === "on",
+    runnerCount: Number(data.get("runnerCount")),
+    hunterCount: Number(data.get("hunterCount")),
+    events: data.get("events") === "on",
+    missions: state.config.mode !== "free" || data.get("missions") === "on",
   };
 }
 
 function startGame(skipCountdown = false, readyGame = null) {
   const role = state.config.mode === "hunter" ? "hunter" : state.config.role;
   const seed = debug?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0];
-  state.game = readyGame ?? createGame({ ...state.config, seed, playerCharacter: state.progress.selected[role] });
+  state.game =
+    readyGame ?? createGame({ ...state.config, seed, playerCharacter: state.progress.selected[role] });
   state.countdown = skipCountdown ? 0 : 3;
   state.game.phase = state.countdown ? "countdown" : "playing";
   state.game.mode = state.game.config.mode;
   hud.teamKey = "";
+  hud.banner = null;
   renderer.effects.particles = [];
+  renderer.effects.pops = [];
   renderer.springs.clear();
+  renderer.sceneryOpacity.clear();
+  if (readyGame?.presentationFrozen) {
+    for (const event of readyGame.events) {
+      renderer.effects.emit(event, reduced());
+      hud.announce(event, readyGame);
+    }
+  }
   show("playing");
   renderer.game(state.game, realTime, 0, state.progress, reduced(), true);
   hud.update(state.game, renderer.camera, state.progress);
@@ -125,7 +160,12 @@ function startGame(skipCountdown = false, readyGame = null) {
 
 function countdown() {
   const player = state.game.actors.find((a) => a.player);
-  overlay.innerHTML = `<div class="countdown" aria-live="polite"><img src="${portrait(player.character)}" alt=""><b>${Math.max(1, Math.ceil(state.countdown))}</b><p>${player.role === "hunter" ? "✋ ちかづいて タッチ！ ボタンで ダッシュ。" : "✦ にげよう！ おりに ちかづくと おたすけ。"}</p></div>`;
+  overlay.innerHTML = /* HTML */ `<div class="countdown" aria-live="polite">
+    <img src="${portrait(player.character)}" alt="" /><b>${Math.max(1, Math.ceil(state.countdown))}</b>
+    <p>
+      ${player.role === "hunter" ? "✋ ちかづいて タッチ！ ボタンで ダッシュ。" : "✦ にげよう！ おりに ちかづくと おたすけ。"}
+    </p>
+  </div>`;
 }
 
 function togglePause(force) {
@@ -133,7 +173,15 @@ function togglePause(force) {
   const game = state.game;
   game.paused = force ?? !game.paused;
   input.clear();
-  if (game.paused) overlay.innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-label="ポーズ"><h2>ひとやすみ ☁</h2><button class="primary" data-resume>つづける</button><button data-restart>やりなおす</button><button data-screen="plaza">ひろばへ</button><button data-sound>おと：${state.progress.settings.sound ? "ON" : "OFF"}</button></section></div>`;
+  if (game.paused)
+    overlay.innerHTML = /* HTML */ `<div class="modal-backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-label="ポーズ">
+        <h2>ひとやすみ ☁</h2>
+        <button class="primary" data-resume>つづける</button><button data-restart>やりなおす</button
+        ><button data-screen="plaza">ひろばへ</button
+        ><button data-sound>おと：${state.progress.settings.sound ? "ON" : "OFF"}</button>
+      </section>
+    </div>`;
   else if (state.countdown > 0) countdown();
   else overlay.innerHTML = "";
 }
@@ -171,6 +219,10 @@ function handleClick(event) {
   if (!button) return;
   void audio.unlock();
   const data = button.dataset;
+  if (data.minutes) {
+    const minutes = ui.querySelector('[name="customMinutes"]');
+    minutes.value = Math.max(1, Math.min(15, Number(minutes.value) + Number(data.minutes)));
+  }
   if (data.screen) show(data.screen);
   if (data.mode) setupMode(data.mode);
   if (data.character) {
@@ -206,7 +258,14 @@ function handleClick(event) {
     save();
     togglePause(true);
   }
-  if (Object.hasOwn(data, "delete")) overlay.innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-label="データを けす"><h2>データを けす？</h2><p>スターも なかまも きろくも<br>さいしょに もどるよ。</p><button data-cancel-delete>やめる</button><button data-confirm-delete>けして はじめから</button></section></div>`;
+  if (Object.hasOwn(data, "delete"))
+    overlay.innerHTML = /* HTML */ `<div class="modal-backdrop">
+      <section class="modal" role="dialog" aria-label="データを けす">
+        <h2>データを けす？</h2>
+        <p>スターも なかまも きろくも<br />さいしょに もどるよ。</p>
+        <button data-cancel-delete>やめる</button><button data-confirm-delete>けして はじめから</button>
+      </section>
+    </div>`;
   if (Object.hasOwn(data, "cancelDelete")) overlay.innerHTML = "";
   if (Object.hasOwn(data, "confirmDelete")) {
     state.progress = defaultProgress();
@@ -231,9 +290,14 @@ ui.addEventListener("submit", (event) => {
 });
 ui.addEventListener("change", (event) => {
   if (event.target.form?.id === "setup-form") {
-    if (event.target.name === "durationChoice") ui.querySelector(".custom-time").hidden = event.target.value !== "custom";
+    if (event.target.name === "durationChoice")
+      ui.querySelector(".custom-time").hidden = event.target.value !== "custom";
     if (event.target.name === "role") {
       readSetup(event.target.form);
+      const counts = state.config.role === "hunter" ? [4, 6, 8] : [4, 5, 6];
+      if (!counts.includes(state.config.runnerCount)) {
+        state.config.runnerCount = state.config.role === "hunter" ? 6 : 5;
+      }
       state.config.hunterCount = Math.max(state.config.role === "hunter" ? 1 : 0, state.config.hunterCount);
       show("setup");
     }
@@ -241,8 +305,10 @@ ui.addEventListener("change", (event) => {
   if (event.target.form?.id === "settings-form") {
     const form = new FormData(event.target.form);
     Object.assign(state.progress.settings, {
-      sound: form.get("sound") === "on", bgmVolume: Number(form.get("bgmVolume")),
-      reducedMotion: form.get("reducedMotion") === "on", buttonSize: Number(form.get("buttonSize")),
+      sound: form.get("sound") === "on",
+      bgmVolume: Number(form.get("bgmVolume")),
+      reducedMotion: form.get("reducedMotion") === "on",
+      buttonSize: Number(form.get("buttonSize")),
       defaultEvents: form.get("defaultEvents") === "on",
     });
     settings();
@@ -289,11 +355,23 @@ function frame(milliseconds) {
         stepGame(game, input.read(game.actors.find((a) => a.player)), dt);
         for (const event of game.events) {
           renderer.effects.emit(event, reduced());
-          if (event.actorId === game.playerId || ["rescue", "capture", "missionStart", "missionSuccess", "missionFail", "eventStart", "fairy"].includes(event.type)) {
+          hud.announce(event, game);
+          if (
+            event.actorId === game.playerId ||
+            [
+              "rescue",
+              "capture",
+              "missionStart",
+              "missionSuccess",
+              "missionFail",
+              "eventStart",
+              "fairy",
+            ].includes(event.type)
+          ) {
             const sound = event.type === "jump" && event.mechanism ? "bounce" : event.type;
             if (sound !== "result") audio.play(sound);
           }
-          if (["missionStart", "missionSuccess", "missionFail"].includes(event.type)) toast(event.type === "missionStart" ? "✦ ミッションが はじまったよ！" : event.type === "missionSuccess" ? "♥ ミッション できたね！" : "☁ つぎも やってみよう！");
+          if (event.type === "missionFail") toast("☁ つぎも やってみよう！");
         }
         if (game.outcome) finish();
       }
@@ -310,7 +388,11 @@ function frame(milliseconds) {
     renderer.plaza(park, realTime, state.screen, state.progress, reduced());
     if (state.screen === "result") drawResult();
   }
-  audio.update(state.game?.world.stage.id ?? "garden", state.game?.event, document.hidden || state.game?.paused);
+  audio.update(
+    state.game?.world.stage.id ?? "garden",
+    state.game?.event,
+    document.hidden || state.game?.paused,
+  );
   if (toastUntil && realTime > toastUntil) {
     document.querySelector("#toast").textContent = "";
     toastUntil = 0;
@@ -336,14 +418,38 @@ function drawResult() {
   const columns = innerWidth < 600 ? 4 : actors.length;
   const rows = Math.ceil(actors.length / columns);
   const rowHeight = box.height / rows;
-  const size = Math.min(box.width / columns * 0.78, rowHeight * 0.69);
+  // Wide ears and dancing hands need room on both sides of every cell.
+  const gutter = Math.min(14, box.width * 0.04);
+  const cellWidth = (box.width - gutter * 2) / columns;
+  const size = Math.min(cellWidth * 0.64, rowHeight * 0.46);
   actors.forEach((actor, i) => {
-    const x = box.width / columns * (i % columns + 0.5);
-    const y = rowHeight * (Math.floor(i / columns) + 1) - 5;
+    const x = gutter + cellWidth * ((i % columns) + 0.5);
+    const y = rowHeight * (Math.floor(i / columns) + 1) - size * 0.28;
     const look = state.progress.looks[actor.character.id] ?? {};
-    drawCharacter(ctx, { ...actor, player: false, state: "free", mood: "happy", jumpZ: 0, facing: 0, speed01: 0, animPhase: i, barrierT: 0, invulnT: 0 }, x, y, size, realTime, {
-      dance: true, reduced: reduced(), look: { dance: ["hop", "spin", "sway"][i % 3], ...look },
-    });
+    drawCharacter(
+      ctx,
+      {
+        ...actor,
+        player: false,
+        state: "free",
+        mood: "happy",
+        jumpZ: 0,
+        facing: 0,
+        speed01: 0,
+        animPhase: i,
+        barrierT: 0,
+        invulnT: 0,
+      },
+      x,
+      y,
+      size,
+      realTime,
+      {
+        dance: true,
+        reduced: reduced(),
+        look: { dance: ["hop", "spin", "sway"][i % 3], ...look },
+      },
+    );
   });
 }
 
@@ -352,7 +458,10 @@ show("plaza");
 if (debug) {
   const screens = ["plaza", "modes", "setup", "wardrobe", "collection", "settings", "help"];
   if (debug.start || debug.view || debug.result || debug.screen === "result") {
-    const game = debugGame(debug, { ...state.config, playerCharacter: state.progress.selected[debug.start === "hunter" ? "hunter" : "runner"] });
+    const game = debugGame(debug, {
+      ...state.config,
+      playerCharacter: state.progress.selected[debug.start === "hunter" ? "hunter" : "runner"],
+    });
     startGame(true, game);
     if (debug.result || debug.screen === "result") {
       const role = debug.result === "hunter" ? "hunter" : "runner";
@@ -361,7 +470,7 @@ if (debug) {
       const p = game.actors.find((a) => a.player);
       p.role = role;
       p.character = characters.find((c) => c.id === state.progress.selected[role]);
-      game.outcome = debug.outcome === "lose" ? role === "runner" ? "hunter" : "runner" : role;
+      game.outcome = debug.outcome === "lose" ? (role === "runner" ? "hunter" : "runner") : role;
       finish(true);
     }
     if (debug.view === "thumbnail") {

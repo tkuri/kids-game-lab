@@ -4,7 +4,8 @@ import { canSee } from "./vision.js";
 import { moveActor, lineClear } from "./world.js";
 
 export function captureActor(game, hunter, runner) {
-  if (runner.state === "caged" || runner.invulnT > 0 || runner.state === "tunnel" || runner.jumpZ > 0.3) return false;
+  if (runner.state === "caged" || runner.invulnT > 0 || runner.state === "tunnel" || runner.jumpZ > 0.3)
+    return false;
   if (runner.barrierT > 0) {
     runner.barrierT = 0;
     runner.invulnT = 0.8;
@@ -24,13 +25,27 @@ export function captureActor(game, hunter, runner) {
   runner.vy = 0;
   runner.jumpZ = 0;
   const cage = {
-    id: `cage${++game.cageSeq}`, actorId: runner.id, x: runner.x, y: runner.y,
-    progress: 0, age: 0, open: false, helpers: [], camp: {}, flowerT: 0,
+    id: `cage${++game.cageSeq}`,
+    actorId: runner.id,
+    x: runner.x,
+    y: runner.y,
+    progress: 0,
+    age: 0,
+    open: false,
+    helpers: [],
+    camp: {},
+    flowerT: 0,
   };
   game.cages.push(cage);
   hunter.stats.captures++;
   game.stats.captures++;
-  game.stats.captureLog.push({ hunterId: hunter.id, runnerId: runner.id, time: game.time, x: runner.x, y: runner.y });
+  game.stats.captureLog.push({
+    hunterId: hunter.id,
+    runnerId: runner.id,
+    time: game.time,
+    x: runner.x,
+    y: runner.y,
+  });
   hunter.emote = "やった！";
   hunter.emoteT = 1.2;
   game.emit("capture", runner, { hunterId: hunter.id, cageId: cage.id });
@@ -46,7 +61,13 @@ export function stepCapture(game, dt) {
       hunter.reachTarget = null;
       continue;
     }
-    const target = runners.find((runner) => runner.state !== "caged" && runner.invulnT <= 0 && distance(hunter, runner) <= radius && canSee(game, hunter, runner));
+    const target = runners.find(
+      (runner) =>
+        runner.state !== "caged" &&
+        runner.invulnT <= 0 &&
+        distance(hunter, runner) <= radius &&
+        canSee(game, hunter, runner),
+    );
     if (!target) {
       hunter.reachT = 0;
       hunter.reachTarget = null;
@@ -86,7 +107,10 @@ export function rescueCage(game, cage, helpers = [], fairy = false) {
     helper.aiState.nextThink = 0;
     if (helper.item === "hammer") helper.item = null;
   }
-  game.emit(fairy ? "fairy" : "rescue", runner, { cageId: cage.id, helpers: helpers.map((helper) => helper.id) });
+  game.emit(fairy ? "fairy" : "rescue", runner, {
+    cageId: cage.id,
+    helpers: helpers.map((helper) => helper.id),
+  });
   return true;
 }
 
@@ -116,16 +140,26 @@ export function stepRescue(game, dt) {
     cage.age += dt;
     const runner = game.actors.find((actor) => actor.id === cage.actorId);
     runner.stats.cagedSec += dt;
-    const helpers = game.actors.filter((actor) => actor.role === "runner" && actor.state !== "caged" && !actor.travel && distance(actor, cage) <= rules.rescueRadius && lineClear(game.world, actor, cage, 0, true));
+    const helpers = game.actors.filter(
+      (actor) =>
+        actor.role === "runner" &&
+        actor.state !== "caged" &&
+        !actor.travel &&
+        distance(actor, cage) <= rules.rescueRadius &&
+        lineClear(game.world, actor, cage, 0, true),
+    );
     cage.helpers = helpers.map((actor) => actor.id);
     if (helpers.some((actor) => actor.item === "hammer")) {
       rescueCage(game, cage, helpers);
       continue;
     }
     const rate = helpers.length >= 3 ? 2 : helpers.length === 2 ? 1.6 : 1;
-    cage.progress = helpers.length ? Math.min(1, cage.progress + dt * rate / rules.rescueSec) : Math.max(0, cage.progress - dt * 0.25);
+    cage.progress = helpers.length
+      ? Math.min(1, cage.progress + (dt * rate) / rules.rescueSec)
+      : Math.max(0, cage.progress - dt * 0.25);
     if (cage.progress >= 1 - 1e-8) rescueCage(game, cage, helpers);
-    else if (game.difficulty.fairy > 0 && cage.age + 1e-8 >= game.difficulty.fairy) rescueCage(game, cage, [], true);
+    else if (game.difficulty.fairy > 0 && cage.age + 1e-8 >= game.difficulty.fairy)
+      rescueCage(game, cage, [], true);
     if (!cage.open) discourageCamping(game, cage, dt);
   }
   game.cages = game.cages.filter((cage) => !cage.open || cage.openT > 0);

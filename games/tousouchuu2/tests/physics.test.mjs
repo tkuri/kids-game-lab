@@ -2,7 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRng, random } from "../src/sim/rng.js";
 import { createGame, stepGame, DT } from "../src/sim/game.js";
-import { moveActor, isWalkable, traversalLinks, beginTraversal, stepMechanisms, showBridge, stepWorld, safePoint } from "../src/sim/world.js";
+import {
+  moveActor,
+  isWalkable,
+  traversalLinks,
+  beginTraversal,
+  stepMechanisms,
+  showBridge,
+  stepWorld,
+  safePoint,
+} from "../src/sim/world.js";
 import { findPath, navigationMap } from "../src/sim/nav.js";
 import { shapeDistance, segmentHits } from "../src/sim/geometry.js";
 import { stages } from "../src/data/stages.js";
@@ -13,7 +22,10 @@ test("seeded RNG reproduces string, zero and numeric seeds", () => {
     const a = createRng(seed);
     const b = createRng(seed);
     const values = Array.from({ length: 100 }, () => random(a));
-    assert.deepEqual(values, Array.from({ length: 100 }, () => random(b)));
+    assert.deepEqual(
+      values,
+      Array.from({ length: 100 }, () => random(b)),
+    );
     assert.ok(values.every((n) => n >= 0 && n < 1));
     assert.equal(new Set(values).size, 100);
   }
@@ -24,7 +36,10 @@ test("fixed step is independent of caller frame size; subframe action is retaine
   const b = fixture();
   for (let i = 0; i < 120; i++) stepGame(a, { moveX: 0.4, moveY: -0.3 });
   for (let i = 0; i < 60; i++) stepGame(b, { moveX: 0.4, moveY: -0.3 }, DT * 2);
-  assert.deepEqual(a.actors.map(({ x, y, vx, vy }) => ({ x, y, vx, vy })), b.actors.map(({ x, y, vx, vy }) => ({ x, y, vx, vy })));
+  assert.deepEqual(
+    a.actors.map(({ x, y, vx, vy }) => ({ x, y, vx, vy })),
+    b.actors.map(({ x, y, vx, vy }) => ({ x, y, vx, vy })),
+  );
   stepGame(a, { action: true }, DT / 2);
   assert.equal(a.actors[0].hopT, 0);
   stepGame(a, { action: false }, DT / 2);
@@ -78,7 +93,10 @@ test("only runners traverse tunnels; bounce and slide land safely for both roles
   const game = fixture();
   const { runner, hunter } = pair(game);
   const tunnel = traversalLinks(game.world, "runner").find((link) => link.kind === "tunnel");
-  assert.equal(traversalLinks(game.world, "hunter").some((link) => link.kind === "tunnel"), false);
+  assert.equal(
+    traversalLinks(game.world, "hunter").some((link) => link.kind === "tunnel"),
+    false,
+  );
   assert.equal(beginTraversal(game, hunter, tunnel), false);
   assert.equal(beginTraversal(game, runner, tunnel), true);
   stepMechanisms(game, runner, 0.5);

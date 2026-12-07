@@ -10,7 +10,10 @@ test("simulation modules are independent of rendering, clock, random globals and
   const modules = (await readdir(directory)).filter((name) => name.endsWith(".js"));
   for (const name of modules) {
     const source = await readFile(new URL(name, directory), "utf8");
-    assert.doesNotMatch(source, /\bMath\.random\s*\(|\b(?:Date|performance)\s*[.(]|\b(?:window|document|Canvas)\b/);
+    assert.doesNotMatch(
+      source,
+      /\bMath\.random\s*\(|\b(?:Date|performance)\s*[.(]|\b(?:window|document|Canvas)\b/,
+    );
     assert.doesNotMatch(source, /(?:from|import)\s*["'][^"']*(?:tousouchuu\/|keisan-race\/|shared\/storage)/);
   }
 });
@@ -18,7 +21,27 @@ test("simulation modules are independent of rendering, clock, random globals and
 test("public actors and events expose animation, identity, HUD and coordinate fields", () => {
   const game = createGame();
   for (const actor of game.actors) {
-    for (const key of ["id", "role", "character", "x", "y", "vx", "vy", "facing", "state", "timer", "speed01", "jumpZ", "reachT", "mood", "emote", "item", "barrierT", "invulnT"]) assert.ok(Object.hasOwn(actor, key), key);
+    for (const key of [
+      "id",
+      "role",
+      "character",
+      "x",
+      "y",
+      "vx",
+      "vy",
+      "facing",
+      "state",
+      "timer",
+      "speed01",
+      "jumpZ",
+      "reachT",
+      "mood",
+      "emote",
+      "item",
+      "barrierT",
+      "invulnT",
+    ])
+      assert.ok(Object.hasOwn(actor, key), key);
   }
   stepGame(game, { action: true });
   const jump = game.events.find((event) => event.type === "jump");
@@ -41,7 +64,7 @@ test("manual actions affect one player, held action does not repeat, invalid dt 
 test("candy stage uses common engine and chocolate slows both roles", () => {
   const game = fixture({ stageId: "candy", mode: "party", role: "hunter" });
   const player = game.actors.find((actor) => actor.player);
-  Object.assign(player, { x: 20, y: 27 });
+  Object.assign(player, { x: 17, y: 17 });
   for (let i = 0; i < 60; i++) stepGame(game, { moveX: 1 });
   assert.ok(Math.abs(player.vx - 4.6 * 1.08 * 0.65) < 0.01);
   assert.equal(game.world.stage.id, "candy");

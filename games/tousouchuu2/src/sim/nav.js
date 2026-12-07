@@ -16,7 +16,8 @@ export function navigationMap(world, role) {
   const height = world.stage.height * 2 + 1;
   const walkable = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) walkable[y * width + x] = Number(isWalkable(world, x * CELL, y * CELL, radius + 0.035));
+    for (let x = 0; x < width; x++)
+      walkable[y * width + x] = Number(isWalkable(world, x * CELL, y * CELL, radius + 0.035));
   }
   const map = { width, height, walkable, radius, links: traversalLinks(world, role), edges: new Map() };
   for (const link of map.links) {
@@ -31,7 +32,7 @@ export function navigationMap(world, role) {
 }
 
 function cellPoint(map, index) {
-  return { x: index % map.width * CELL, y: Math.floor(index / map.width) * CELL };
+  return { x: (index % map.width) * CELL, y: Math.floor(index / map.width) * CELL };
 }
 
 function nearestCell(map, point) {
@@ -81,7 +82,8 @@ class MinHeap {
       let i = 0;
       while (i * 2 + 1 < this.entries.length) {
         let child = i * 2 + 1;
-        if (child + 1 < this.entries.length && this.entries[child + 1].score < this.entries[child].score) child++;
+        if (child + 1 < this.entries.length && this.entries[child + 1].score < this.entries[child].score)
+          child++;
         if (this.entries[child].score >= last.score) break;
         this.entries[i] = this.entries[child];
         i = child;
@@ -102,7 +104,8 @@ function heuristicFor(map, goal) {
       });
     });
   }
-  return (point) => Math.min(distance(point, goal), ...map.links.map((link, i) => distance(point, link.from) + costs[i]));
+  return (point) =>
+    Math.min(distance(point, goal), ...map.links.map((link, i) => distance(point, link.from) + costs[i]));
 }
 
 export function findPath(world, role, from, destination) {
@@ -166,7 +169,12 @@ export function findPath(world, role, from, destination) {
       continue;
     }
     let last = i;
-    while (last + 1 < raw.length && !raw[last + 1].link && lineClear(world, anchor, raw[last + 1], map.radius + 0.025)) last++;
+    while (
+      last + 1 < raw.length &&
+      !raw[last + 1].link &&
+      lineClear(world, anchor, raw[last + 1], map.radius + 0.025)
+    )
+      last++;
     path.push(raw[last]);
     anchor = raw[last];
     i = last + 1;
@@ -191,7 +199,12 @@ export function steerTo(game, actor, target, dt) {
     return { moveX: direction.x * throttle, moveY: direction.y * throttle };
   }
   nav.replanT -= dt;
-  if (!nav.goal || distance(nav.goal, target) > 1.2 || nav.revision !== game.world.revision || (!nav.path.length && nav.replanT <= 0)) {
+  if (
+    !nav.goal ||
+    distance(nav.goal, target) > 1.2 ||
+    nav.revision !== game.world.revision ||
+    (!nav.path.length && nav.replanT <= 0)
+  ) {
     nav.path = findPath(game.world, actor.role, actor, target);
     nav.goal = { x: target.x, y: target.y };
     nav.revision = game.world.revision;
@@ -213,15 +226,34 @@ export function detectStall(game, actor, intended, dt) {
   if (nav.checkT < 1) return;
   const moved = actor.stats.distance - (nav.lastDistance ?? 0);
   const farFromGoal = actor.aiState.target && distance(actor, actor.aiState.target) > 0.8;
-  if (nav.intentT >= 0.9 && farFromGoal && moved < 0.2 && !actor.travel && actor.state !== "caged" && actor.stunT <= 0) {
+  if (
+    nav.intentT >= 0.9 &&
+    farFromGoal &&
+    moved < 0.2 &&
+    !actor.travel &&
+    actor.state !== "caged" &&
+    actor.stunT <= 0
+  ) {
     nav.stuckT += nav.checkT;
     if (nav.stuckT >= 1) {
       game.stats.stalls++;
-      game.stats.stallLog.push({ time: game.time, actorId: actor.id, x: actor.x, y: actor.y, task: actor.aiState.task, target: actor.aiState.target, waypoint: nav.path[0] });
+      game.stats.stallLog.push({
+        time: game.time,
+        actorId: actor.id,
+        x: actor.x,
+        y: actor.y,
+        task: actor.aiState.task,
+        target: actor.aiState.target,
+        waypoint: nav.path[0],
+      });
       actor.stats.stalls++;
       nav.path = [];
       nav.goal = null;
-      actor.aiState.target = safePoint(game.world, { x: actor.x + Math.cos(actor.facing + 1.8) * 2, y: actor.y + Math.sin(actor.facing + 1.8) * 2 }, actor.radius);
+      actor.aiState.target = safePoint(
+        game.world,
+        { x: actor.x + Math.cos(actor.facing + 1.8) * 2, y: actor.y + Math.sin(actor.facing + 1.8) * 2 },
+        actor.radius,
+      );
       actor.aiState.nextThink = game.time + 0.6;
       nav.stuckT = 0;
     }

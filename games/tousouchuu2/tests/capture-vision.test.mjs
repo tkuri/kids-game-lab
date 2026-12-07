@@ -19,7 +19,14 @@ test("capture requires range, uninterrupted windup and unobstructed sight", () =
   assert.equal(hunter.stats.captures, 1);
   const blocked = fixture();
   const p = pair(blocked);
-  blocked.world.stage.obstacles.push({ shape: "roundRect", x: 5.35, y: 20, width: 0.1, height: 2, corner: 0 });
+  blocked.world.stage.obstacles.push({
+    shape: "roundRect",
+    x: 5.35,
+    y: 20,
+    width: 0.1,
+    height: 2,
+    corner: 0,
+  });
   stepCapture(blocked, 1);
   assert.equal(p.runner.state, "free");
 });
@@ -31,12 +38,18 @@ function rescueFixture(count) {
   captureActor(game, hunter, runner);
   hunter.x = 40;
   const helpers = game.actors.filter((actor) => actor.role === "runner" && actor !== runner);
-  helpers.forEach((actor, index) => Object.assign(actor, { x: index < count ? runner.x + 1 : 20, y: runner.y }));
+  helpers.forEach((actor, index) =>
+    Object.assign(actor, { x: index < count ? runner.x + 1 : 20, y: runner.y }),
+  );
   return { game, runner, hunter, helpers, cage: game.cages[0] };
 }
 
 test("one helper takes 2.6s, two take 1.625s; departure decays progress", () => {
-  for (const [count, duration] of [[1, 2.6], [2, 2.6 / 1.6], [3, 1.3]]) {
+  for (const [count, duration] of [
+    [1, 2.6],
+    [2, 2.6 / 1.6],
+    [3, 1.3],
+  ]) {
     const { game, runner, cage } = rescueFixture(count);
     stepRescue(game, duration - 0.01);
     assert.equal(runner.state, "caged");
@@ -73,7 +86,12 @@ test("cage flower pushes camping hunter out after 6s; fairy obeys difficulty", (
   stepRescue(game, 0.1);
   assert.ok(cage.flowerT > 0);
   assert.ok(Math.hypot(hunter.x - cage.x, hunter.y - cage.y) > 2.5);
-  for (const [difficulty, seconds] of [["nonbiri", 20], ["kantan", 28], ["futsuu", 40], ["mechamuzu", 100]]) {
+  for (const [difficulty, seconds] of [
+    ["nonbiri", 20],
+    ["kantan", 28],
+    ["futsuu", 40],
+    ["mechamuzu", 100],
+  ]) {
     const sample = rescueFixture(0);
     const reference = createGame({ difficulty });
     sample.game.difficulty = reference.difficulty;

@@ -47,14 +47,26 @@ test("wand covers the full circle, while a wall still blocks its wave", () => {
     const game = fixture();
     const { runner, hunter } = pair(game, 3);
     runner.facing = Math.PI;
-    if (blocked) game.world.stage.obstacles.push({ shape: "roundRect", x: 6.5, y: 20, width: 0.2, height: 3, corner: 0 });
+    if (blocked)
+      game.world.stage.obstacles.push({
+        shape: "roundRect",
+        x: 6.5,
+        y: 20,
+        width: 0.2,
+        height: 3,
+        corner: 0,
+      });
     runner.item = "wand";
     useItem(game, runner);
     assert.equal(hunter.stunT > 0, !blocked);
   }
 });
 
-for (const [kind, timer, seconds] of [["shoes", "boostT", 5], ["barrier", "barrierT", 20], ["cookie", "transformT", 6]]) {
+for (const [kind, timer, seconds] of [
+  ["shoes", "boostT", 5],
+  ["barrier", "barrierT", 20],
+  ["cookie", "transformT", 6],
+]) {
   test(`${kind} consumes one item, sets its timer and expires`, () => {
     const game = fixture();
     const runner = game.actors[0];
@@ -141,7 +153,8 @@ test("flower and gather accumulate the specified team time and confer rewards", 
   for (const id of ["flower", "gather"]) {
     startMission(game, id);
     const target = game.runnerMission.targets[0];
-    for (const runner of game.actors.filter((actor) => actor.role === "runner")) Object.assign(runner, { x: target.x, y: target.y });
+    for (const runner of game.actors.filter((actor) => actor.role === "runner"))
+      Object.assign(runner, { x: target.x, y: target.y });
     stepMissions(game, id === "flower" ? 2 : 3);
     assert.equal(game.runnerMission.status, "success");
     if (id === "gather") assert.equal(game.actors[0].barrierT, 20);
@@ -181,7 +194,10 @@ test("hunter missions track capture, dodge, cooperation and prevention separatel
   stepMissions(game, 0.1);
   assert.equal(game.mission.status, "success");
   startHunterMission(game, "together");
-  game.stats.captureLog.push({ hunterId: "hunter0", time: game.time }, { hunterId: "hunter1", time: game.time });
+  game.stats.captureLog.push(
+    { hunterId: "hunter0", time: game.time },
+    { hunterId: "hunter1", time: game.time },
+  );
   stepMissions(game, 0.1);
   assert.equal(game.mission.status, "success");
   startHunterMission(game, "stop");

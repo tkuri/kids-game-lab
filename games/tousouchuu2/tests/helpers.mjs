@@ -1,7 +1,14 @@
 import { createGame, stepGame, DT } from "../src/sim/game.js";
 
 export function fixture(options = {}) {
-  const game = createGame({ mode: "free", runnerCount: 3, hunterCount: 1, events: false, missions: false, ...options });
+  const game = createGame({
+    mode: "free",
+    runnerCount: 3,
+    hunterCount: 1,
+    events: false,
+    missions: false,
+    ...options,
+  });
   for (const actor of game.actors) {
     actor.ai = false;
     actor.x = actor.role === "hunter" ? 40 : 3 + Number(actor.id.slice(6)) * 2;

@@ -14,7 +14,8 @@ export class Input {
     document.body.append(this.joystick);
     window.addEventListener("keydown", (e) => {
       if (!active() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Escape"].includes(e.key)) e.preventDefault();
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Escape"].includes(e.key))
+        e.preventDefault();
       if (e.key === "Escape" && !e.repeat) onPause();
       if (e.code === "Space" && !e.repeat) this.pulse = true;
       this.keys.add(e.key.toLowerCase());
@@ -50,7 +51,7 @@ export class Input {
     if (Math.hypot(dx, dy) > 6) this.dragged = true;
     const distance = Math.max(42, Math.hypot(dx, dy));
     this.vector = { x: dx / distance, y: dy / distance };
-    this.joystick.firstChild.style.transform = `translate(${dx / distance * 32}px, ${dy / distance * 32}px)`;
+    this.joystick.firstChild.style.transform = `translate(${(dx / distance) * 32}px, ${(dy / distance) * 32}px)`;
   }
 
   pointerEnd(e) {
@@ -73,8 +74,12 @@ export class Input {
   }
 
   read(player) {
-    let x = Number(this.keys.has("d") || this.keys.has("arrowright")) - Number(this.keys.has("a") || this.keys.has("arrowleft"));
-    let y = Number(this.keys.has("s") || this.keys.has("arrowdown")) - Number(this.keys.has("w") || this.keys.has("arrowup"));
+    let x =
+      Number(this.keys.has("d") || this.keys.has("arrowright")) -
+      Number(this.keys.has("a") || this.keys.has("arrowleft"));
+    let y =
+      Number(this.keys.has("s") || this.keys.has("arrowdown")) -
+      Number(this.keys.has("w") || this.keys.has("arrowup"));
     if (x || y) this.target = null;
     else if (this.vector.x || this.vector.y) {
       x = this.vector.x;

@@ -1,12 +1,25 @@
 const notes = [0, 4, 7, 9, 7, 4, 2, 4, 7, 12, 9, 7, 4, 2, 0, 2];
 const sounds = {
-  jump: [660, 880], bounce: [330, 660, 990], pickup: [784, 1047], itemUse: [523, 784],
-  itemHit: [440, 330, 554], capture: [392, 523, 330], rescue: [523, 659, 784, 1047],
-  fairy: [659, 784, 1047], missionStart: [523, 659, 784], missionSuccess: [659, 784, 1047],
-  missionFail: [440, 392, 349], eventStart: [523, 784, 1047, 1319],
-  result: [523, 659, 784, 1047], countdown: [660], dash: [330, 523], help: [659, 784],
-  resultWin: [523, 659, 784, 1047, 1319], resultLose: [659, 587, 523, 659],
-  tunnel: [523, 392, 784], slide: [880, 784, 659, 523],
+  jump: [660, 880],
+  bounce: [330, 660, 990],
+  pickup: [784, 1047],
+  itemUse: [523, 784],
+  itemHit: [440, 330, 554],
+  capture: [392, 523, 330],
+  rescue: [523, 659, 784, 1047],
+  fairy: [659, 784, 1047],
+  missionStart: [523, 659, 784],
+  missionSuccess: [659, 784, 1047],
+  missionFail: [440, 392, 349],
+  eventStart: [523, 784, 1047, 1319],
+  result: [523, 659, 784, 1047],
+  countdown: [660],
+  dash: [330, 523],
+  help: [659, 784],
+  resultWin: [523, 659, 784, 1047, 1319],
+  resultLose: [659, 587, 523, 659],
+  tunnel: [523, 392, 784],
+  slide: [880, 784, 659, 523],
 };
 
 export class Audio {
@@ -60,7 +73,8 @@ export class Audio {
     const step = event ? 0.21 : 0.29;
     const frequency = root * 2 ** (notes[this.beat % notes.length] / 12);
     this.note(frequency, this.nextBeat, step * 0.85, this.volume * 0.065, "triangle");
-    if (this.beat % 2 === 0) this.note(root / (this.beat % 4 ? 1.5 : 2), this.nextBeat, step * 1.5, this.volume * 0.04);
+    if (this.beat % 2 === 0)
+      this.note(root / (this.beat % 4 ? 1.5 : 2), this.nextBeat, step * 1.5, this.volume * 0.04);
     this.nextBeat += step;
     this.beat++;
   }

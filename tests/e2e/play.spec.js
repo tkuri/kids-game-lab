@@ -17,13 +17,17 @@ test("portal → runner movement, pause / resume, hunter; responsive screenshots
   ).toBeVisible();
   await expect(page.locator(".game-card")).toHaveCount(3);
   await expect(page.locator(".coming-card")).toBeVisible();
-  await page.locator(".game-card img").evaluate((img) => img.decode());
+  // The portal lists several games; this spec covers the first one, とうそうちゅう.
+  const card = page.locator(".game-card").filter({
+    has: page.locator('a[href="games/tousouchuu/index.html"]'),
+  });
+  await card.locator("img").evaluate((img) => img.decode());
   await page.screenshot({
     path: screenshots + "/portal-desktop.png",
     fullPage: true,
     animations: "disabled",
   });
-  await page.getByRole("link", { name: "あそぶ！" }).click();
+  await card.getByRole("link", { name: "あそぶ！" }).click();
   await expect(page.locator(".game-logo")).toBeVisible();
   await page.screenshot({ path: screenshots + "/title-desktop.png" });
   await page.goto("/games/tousouchuu/?debug=1&seed=8");

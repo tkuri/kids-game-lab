@@ -5,14 +5,24 @@ import { choose, random, range } from "./rng.js";
 import { showBridge } from "./world.js";
 
 export function scheduleEvent(game) {
-  game.nextEventT = game.time + (game.config.mode === "party" ? range(game.rng, 35, 50) : range(game.rng, 70, 100));
+  game.nextEventT =
+    game.time + (game.config.mode === "party" ? range(game.rng, 35, 50) : range(game.rng, 70, 100));
 }
 
 export function startEvent(game, id = null) {
   if (game.event) endEvent(game);
-  const candidates = events.filter((event) => (!event.partyOnly || game.config.mode === "party") && event.id !== game.lastEventId);
-  const definition = events.find((event) => event.id === id && (!event.partyOnly || game.config.mode === "party")) ?? choose(game.rng, candidates);
-  game.event = { ...definition, timeLeft: range(game.rng, 10, 12), direction: range(game.rng, -Math.PI, Math.PI), affected: [] };
+  const candidates = events.filter(
+    (event) => (!event.partyOnly || game.config.mode === "party") && event.id !== game.lastEventId,
+  );
+  const definition =
+    events.find((event) => event.id === id && (!event.partyOnly || game.config.mode === "party")) ??
+    choose(game.rng, candidates);
+  game.event = {
+    ...definition,
+    timeLeft: range(game.rng, 10, 12),
+    direction: range(game.rng, -Math.PI, Math.PI),
+    affected: [],
+  };
   game.lastEventId = definition.id;
   if (definition.id === "items") itemRain(game, 12);
   if (definition.id === "rainbow") showBridge(game.world, game.event.timeLeft);
@@ -24,7 +34,9 @@ export function startEvent(game, id = null) {
     game.event.affected.push(hunter.id);
   }
   if (definition.id === "lessHunters") {
-    const hunter = game.actors.findLast((actor) => actor.role === "hunter" && !actor.player && !actor.inactive);
+    const hunter = game.actors.findLast(
+      (actor) => actor.role === "hunter" && !actor.player && !actor.inactive,
+    );
     if (hunter) {
       hunter.inactive = true;
       game.event.affected.push(hunter.id);

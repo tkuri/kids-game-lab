@@ -8,6 +8,8 @@
 
 第2弾は **けいさんレース**。ドリフトとふうせんで走る3Dカートレースです。計算ゲートで正しい答えの道を選ぶと、にじの近道を通れます。計算なしのノーマルレースや、グランプリ・タイムアタックもあります。
 
+第3弾は **とうそうちゅう2 〜ふわふわワールドのおにごっこ〜**。子どもが描いたふわふわの逃走者と、サングラスのおばけハンターが追いかけっこをします。捕まっても友達が助けてくれて、ハンターになって追いかけることもできます。
+
 ## すぐ遊ぶ
 Node.js 22以上で、ルートから:
 ```sh
@@ -21,4 +23,4 @@ npm run check        # 一覧整合性 + ロジック / 短いAI対戦
 npm run test:e2e     # Chromiumで操作・スクショ
 ```
 
-[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md)
+[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md)

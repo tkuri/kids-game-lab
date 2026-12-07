@@ -23,16 +23,31 @@ function integer(value, fallback, min, max) {
 export function normalizeConfig(options = {}) {
   if (!options || typeof options !== "object") options = {};
   const mode = ["runner", "hunter", "party", "free"].includes(options.mode) ? options.mode : "runner";
-  const role = mode === "hunter" ? "hunter" : mode === "runner" ? "runner" : options.role === "hunter" ? "hunter" : "runner";
+  const role =
+    mode === "hunter"
+      ? "hunter"
+      : mode === "runner"
+        ? "runner"
+        : options.role === "hunter"
+          ? "hunter"
+          : "runner";
   return {
-    mode, role, stageId: getStage(options.stageId).id,
+    mode,
+    role,
+    stageId: getStage(options.stageId).id,
     durationSec: mode === "free" ? 0 : integer(options.durationSec, 180, 0, 900),
     difficulty: Object.hasOwn(difficulties, options.difficulty) ? options.difficulty : "futsuu",
     runnerCount: integer(options.runnerCount, role === "runner" ? 5 : 6, role === "runner" ? 1 : 1, 12),
-    hunterCount: integer(options.hunterCount, mode === "free" && role === "runner" ? 0 : 2, role === "hunter" ? 1 : 0, 6),
+    hunterCount: integer(
+      options.hunterCount,
+      mode === "free" && role === "runner" ? 0 : 2,
+      role === "hunter" ? 1 : 0,
+      6,
+    ),
     events: typeof options.events === "boolean" ? options.events : true,
     missions: typeof options.missions === "boolean" ? options.missions : mode !== "free",
-    seed: options.seed ?? 1, playerCharacter: characterFor(options.playerCharacter, role).id,
+    seed: options.seed ?? 1,
+    playerCharacter: characterFor(options.playerCharacter, role).id,
     autoplay: options.autoplay === true,
   };
 }
@@ -40,24 +55,73 @@ export function normalizeConfig(options = {}) {
 export function createGame(options = {}) {
   const config = normalizeConfig(options);
   const game = {
-    config, world: createWorld(config.stageId), rng: createRng(config.seed), difficulty: { ...difficulties[config.difficulty] },
-    time: 0, tick: 0, timeLeft: config.durationSec === 0 ? null : config.durationSec,
-    outcome: null, paused: false, accumulator: 0, actionHeld: false, helpHeld: false, pendingAction: false,
-    actors: [], cages: [], items: [], projectiles: [], buds: [],
-    mission: null, runnerMission: null, hunterMission: null, event: null,
-    nextMissionT: 15, nextHunterMissionT: 15, nextEventT: 0, hunterBoostT: 0, teamMemory: {},
-    events: [], eventSeq: 0, cageSeq: 0, itemSeq: 0, projectileSeq: 0, missionSeq: 0,
+    config,
+    world: createWorld(config.stageId),
+    rng: createRng(config.seed),
+    difficulty: { ...difficulties[config.difficulty] },
+    time: 0,
+    tick: 0,
+    timeLeft: config.durationSec === 0 ? null : config.durationSec,
+    outcome: null,
+    paused: false,
+    accumulator: 0,
+    actionHeld: false,
+    helpHeld: false,
+    pendingAction: false,
+    actors: [],
+    cages: [],
+    items: [],
+    projectiles: [],
+    buds: [],
+    mission: null,
+    runnerMission: null,
+    hunterMission: null,
+    event: null,
+    nextMissionT: 15,
+    nextHunterMissionT: 15,
+    nextEventT: 0,
+    hunterBoostT: 0,
+    teamMemory: {},
+    events: [],
+    eventSeq: 0,
+    cageSeq: 0,
+    itemSeq: 0,
+    projectileSeq: 0,
+    missionSeq: 0,
     stats: {
-      captures: 0, rescues: 0, fairyRescues: 0, stalls: 0, itemHits: 0, dodges: 0,
-      missionsStarted: 0, missionsFinished: 0, missionsSucceeded: 0,
-      hunterMissionsStarted: 0, hunterMissionsFinished: 0, hunterMissionsSucceeded: 0, captureLog: [], missionLog: [], stallLog: [],
+      captures: 0,
+      rescues: 0,
+      fairyRescues: 0,
+      stalls: 0,
+      itemHits: 0,
+      dodges: 0,
+      missionsStarted: 0,
+      missionsFinished: 0,
+      missionsSucceeded: 0,
+      hunterMissionsStarted: 0,
+      hunterMissionsFinished: 0,
+      hunterMissionsSucceeded: 0,
+      captureLog: [],
+      missionLog: [],
+      stallLog: [],
     },
   };
   game.emit = (type, source, detail = {}) => {
-    game.events.push({ seq: ++game.eventSeq, tick: game.tick, time: game.time, type, actorId: source?.id ?? null, x: source?.x ?? 0, y: source?.y ?? 0, ...detail });
+    game.events.push({
+      seq: ++game.eventSeq,
+      tick: game.tick,
+      time: game.time,
+      type,
+      actorId: source?.id ?? null,
+      x: source?.x ?? 0,
+      y: source?.y ?? 0,
+      ...detail,
+    });
   };
-  for (let i = 0; i < config.runnerCount; i++) game.actors.push(createActor(game, "runner", i, config.role === "runner" && i === 0));
-  for (let i = 0; i < config.hunterCount; i++) game.actors.push(createActor(game, "hunter", i, config.role === "hunter" && i === 0));
+  for (let i = 0; i < config.runnerCount; i++)
+    game.actors.push(createActor(game, "runner", i, config.role === "runner" && i === 0));
+  for (let i = 0; i < config.hunterCount; i++)
+    game.actors.push(createActor(game, "hunter", i, config.role === "hunter" && i === 0));
   game.playerId = game.actors.find((actor) => actor.player).id;
   initItems(game);
   scheduleEvent(game);
@@ -67,9 +131,15 @@ export function createGame(options = {}) {
 
 export function checkOutcome(game) {
   if (game.config.mode === "free" || game.outcome) return game.outcome;
-  if (game.actors.filter((actor) => actor.role === "runner").every((actor) => actor.state === "caged")) game.outcome = "hunter";
+  if (game.actors.filter((actor) => actor.role === "runner").every((actor) => actor.state === "caged"))
+    game.outcome = "hunter";
   else if (game.timeLeft !== null && game.timeLeft <= 0) game.outcome = "runner";
-  if (game.outcome) game.emit("result", game.actors.find((actor) => actor.player), { winner: game.outcome });
+  if (game.outcome)
+    game.emit(
+      "result",
+      game.actors.find((actor) => actor.player),
+      { winner: game.outcome },
+    );
   return game.outcome;
 }
 
@@ -96,7 +166,13 @@ function fixedStep(game, inputs, playerAction) {
   updateObservations(game);
   for (const actor of game.actors) {
     if (actor.inactive) continue;
-    const input = actor.ai ? (actor.role === "runner" ? runnerInput(game, actor, DT) : hunterInput(game, actor, DT)) : actor.player ? inputs : {};
+    const input = actor.ai
+      ? actor.role === "runner"
+        ? runnerInput(game, actor, DT)
+        : hunterInput(game, actor, DT)
+      : actor.player
+        ? inputs
+        : {};
     applyAction(game, actor, actor.ai ? input.action : actor.player && playerAction);
     stepActor(game, actor, input, DT);
     if (actor.ai) detectStall(game, actor, input, DT);
@@ -104,7 +180,9 @@ function fixedStep(game, inputs, playerAction) {
   stepItems(game, DT);
   stepCapture(game, DT);
   // All-caught wins immediately, before a rescue/fairy could undo the last capture.
-  const allCaged = game.actors.filter((actor) => actor.role === "runner").every((actor) => actor.state === "caged");
+  const allCaged = game.actors
+    .filter((actor) => actor.role === "runner")
+    .every((actor) => actor.state === "caged");
   if (allCaged && game.config.mode !== "free") {
     checkOutcome(game);
     return;
