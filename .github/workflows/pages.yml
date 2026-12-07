@@ -29,6 +29,8 @@ jobs:
           cp index.html _site/
           cp -r portal games shared _site/
           rm -rf _site/games/_template
+          # Ship only what the games need at runtime: no design notes, reference art or tests.
+          rm -rf _site/games/*/design _site/games/*/tests
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

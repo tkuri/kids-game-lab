@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 30000,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: process.env.KGL_BASE_URL || "http://127.0.0.1:5173",
     browserName: "chromium",
     headless: true,
     launchOptions: { executablePath },

@@ -3,7 +3,8 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { startServer } from "./serve.mjs";
 // Keep the server in this process, so cleanup uses http.close rather than OS process-tree killing.
-const server = startServer(5173);
+const port = process.env.KGL_TEST_PORT === undefined ? 5173 : Number(process.env.KGL_TEST_PORT);
+const server = startServer(port);
 await once(server, "listening");
 try {
   const cli = fileURLToPath(
@@ -12,7 +13,7 @@ try {
   const child = spawn(
     process.execPath,
     [cli, "test", ...process.argv.slice(2)],
-    { stdio: "inherit", env: { ...process.env, KGL_EXTERNAL_SERVER: "1" } },
+    { stdio: "inherit", env: { ...process.env, KGL_EXTERNAL_SERVER: "1", KGL_BASE_URL: `http://127.0.0.1:${server.address().port}` } },
   );
   process.on("SIGINT", () => {
     server.closeAllConnections();

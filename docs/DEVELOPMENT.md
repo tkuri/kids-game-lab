@@ -18,6 +18,8 @@ Node.js 22以上。`npm run dev` で http://127.0.0.1:5173 。ポート変更は
 
 Chromiumがなければ `npx playwright install chromium`。Windowsでは既存の%LOCALAPPDATA%/ms-playwright内のChromiumも利用できます。明示指定はPLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH環境変数。E2E時は別のサーバー・テストを停止。`npm run test:e2e`のラッパーが同一プロセス内にHTTPサーバーを持ち、試験後にcloseします（Windowsのプロセスツリー終了待ちを回避）。スクショはtest-results/screenshotsに保存。必ず実際に開き、はみ出し・HUD重なり・黒画面を確認。
 
+既存の開発サーバーで5173番が使われている場合は、PowerShellで `$env:KGL_TEST_PORT="0"` を設定してからE2Eを実行すると空きポートを使います。接続先はラッパーが `KGL_BASE_URL` でPlaywrightへ渡します。新しいspecで追加のBrowserContextを作る際も `test.info().project.use.baseURL` を使用します。
+
 ゲームの `?debug=1&seed=42` は再現用。`&duration=20` で試合短縮、`&result=runner` / `hunter` で保存しない結果プレビュー。`&autoplay=1` はプレイヤーもAI。通常URLではデバッグ無効。
 
 スクショは `node scripts/snap.mjs <outDir> [name=url@WxH@waitMs ...]`（省略時は既定4枚）。Chromiumと内蔵の空きポートサーバーを終了まで共有し、1ページずつ撮影。別ブラウザ・サーバー・重い処理は同時起動しない。

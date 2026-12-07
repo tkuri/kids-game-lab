@@ -1,0 +1,13 @@
+{
+  "title": "とうそうちゅう2",
+  "titleKana": "とうそうちゅう2",
+  "description": "にげて、たすけて、ぴょん！ ふわふわの なかまと おにごっこ。ハンターも きせかえも あそべるよ。",
+  "tags": ["おにごっこ", "かわいい", "なかまと きょうりょく"],
+  "author": "原案: こどもチーム",
+  "status": "playable",
+  "version": "1.0.0",
+  "themeColor": "#db91a8",
+  "entry": "index.html",
+  "thumbnail": "assets/thumbnail.webp",
+  "addedAt": "2026-12-07"
+}

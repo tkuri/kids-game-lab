@@ -15,7 +15,7 @@ test("portal → runner movement, pause / resume, hunter; responsive screenshots
   await expect(
     page.getByRole("heading", { name: "Kids Game Lab" }),
   ).toBeVisible();
-  await expect(page.locator(".game-card")).toHaveCount(1);
+  await expect(page.locator(".game-card")).toHaveCount(3);
   await expect(page.locator(".coming-card")).toBeVisible();
   await page.locator(".game-card img").evaluate((img) => img.decode());
   await page.screenshot({
