@@ -21,4 +21,4 @@
 4. 意味のあるロジックテスト・AI対戦、ブラウザ操作、各サイズのスクショを検証。画像は自分で見る。
 5. registry生成・整合性チェック。結果と課題をspecへ記録。
 
-[ゲーム追加手順](docs/ADDING_A_GAME.md) · [開発・配信](docs/DEVELOPMENT.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md)
+[ゲーム追加手順](docs/ADDING_A_GAME.md) · [開発・配信](docs/DEVELOPMENT.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md) · [異世界ライフクリエイター仕様](games/isekai-life/design/spec.md)

@@ -1,0 +1,345 @@
+import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES } from '../data/content.js';
+import { nextRandom } from './random.js';
+
+export const VERSION = 2;
+export const LAND_W = 12;
+export const LAND_H = 10;
+export const key = (x, y) => `${x},${y}`;
+export const inLand = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < LAND_W && y < LAND_H;
+export const rankIndex = (earned) => RANKS.findLastIndex((rank) => earned >= rank[1]);
+export const rank = (state) => RANKS[rankIndex(state.earned)];
+
+export function createLife(seed = 123456) {
+  return {
+    version: VERSION,
+    seed: seed >>> 0,
+    money: 0,
+    earned: 0,
+    land: [],
+    buildings: [],
+    chest: {},
+    pending: [],
+    pets: [],
+    activePet: null,
+    food: {},
+    treasures: [],
+    collection: [],
+    jobs: 0,
+    adventures: 0,
+    deepest: 0,
+    equipment: 'stick',
+    hp: 100,
+    nextId: 1,
+    walk: 0,
+    settings: { muted: false, reduced: false },
+  };
+}
+
+function requireRule(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function quantity(value, max = 9999) {
+  requireRule(Number.isSafeInteger(value) && value > 0 && value <= max, '数をたしかめてね');
+}
+
+function pay(state, price) {
+  requireRule(Number.isSafeInteger(price) && price >= 0 && state.money >= price, 'お金がたりないよ。仕事や冒険に行こう！');
+  state.money -= price;
+}
+
+function remember(state, id) {
+  if (!state.collection.includes(id)) state.collection.push(id);
+}
+
+export function connected(cells) {
+  if (!cells.length) return false;
+  const remaining = new Set(cells);
+  const visit = [cells[0]];
+  remaining.delete(cells[0]);
+  for (let i = 0; i < visit.length; i++) {
+    const [x, y] = visit[i].split(',').map(Number);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const neighbor = key(x + dx, y + dy);
+      if (remaining.delete(neighbor)) visit.push(neighbor);
+    }
+  }
+  return remaining.size === 0;
+}
+
+export function landSign(state, selection = []) {
+  return {
+    area: selection.length,
+    price: selection.length * 20000,
+    owner: 'あなた専用の予約地（未購入）',
+    surroundings: '広場・森・星のゲート。南には小川。',
+    directions: '東西南北の空きマスへ',
+    maximum: LAND_W * LAND_H,
+    remaining: LAND_W * LAND_H - state.land.length,
+  };
+}
+
+export function suggestLand(state, amount = 20) {
+  const selected = [];
+  const owned = new Set(state.land);
+  // Breadth-first growth keeps every suggested purchase attached to the town.
+  const queue = state.land.length ? [...state.land] : ['0,0'];
+  const seen = new Set(queue);
+  for (let i = 0; i < queue.length && selected.length < amount; i++) {
+    const cell = queue[i];
+    if (!owned.has(cell)) selected.push(cell);
+    const [x, y] = cell.split(',').map(Number);
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const neighbor = key(x + dx, y + dy);
+      if (inLand(x + dx, y + dy) && !seen.has(neighbor)) {
+        seen.add(neighbor);
+        queue.push(neighbor);
+      }
+    }
+  }
+  return selected;
+}
+
+export function buildingCells(building) {
+  const w = building.rotation % 2 ? building.h : building.w;
+  const h = building.rotation % 2 ? building.w : building.h;
+  const cells = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) cells.push(key(building.x + x, building.y + y));
+  }
+  return cells;
+}
+
+export function customRecipe(options) {
+  const { w = 2, h = 2, wall = 'wood', roof = 'triangle', windows = 2, door = 'round' } = options;
+  requireRule([1, 2, 3].includes(w) && [1, 2, 3].includes(h), '大きさは1〜3マスだよ');
+  requireRule(Object.hasOwn(MATERIALS, wall), '壁の材料が見つからないよ');
+  requireRule(['triangle', 'flat', 'dome'].includes(roof) && ['round', 'square'].includes(door), '形を選んでね');
+  requireRule(Number.isInteger(windows) && windows >= 0 && windows <= 4, '窓は0〜4こだよ');
+  const cost = { [wall]: Math.max(2, w * h * (wall === 'crystal' ? 1 : 8)) };
+  if (windows) cost.glass = (cost.glass || 0) + windows;
+  return { name: 'じぶんの家', kind: 'home', w, h, wall, roof, windows, door, cost, unlock: 0 };
+}
+
+export function canPlace(state, building, ignoreId = null) {
+  if (!Number.isInteger(building.x) || !Number.isInteger(building.y) || !Number.isInteger(building.rotation) || building.rotation < 0 || building.rotation > 3) return false;
+  const occupied = new Set(state.buildings.filter((b) => b.id !== ignoreId).flatMap(buildingCells));
+  return buildingCells(building).every((cell) => state.land.includes(cell) && !occupied.has(cell) && cell !== state.land[0]);
+}
+
+export function evaluation(state) {
+  const buildings = state.buildings;
+  const count = buildings.length;
+  const kinds = new Set(buildings.map((b) => b.recipe));
+  const nature = buildings.filter((b) => b.kind === 'nature').length;
+  const homes = buildings.filter((b) => b.kind === 'home').length;
+  const shops = buildings.filter((b) => b.kind === 'shop' || b.kind === 'public').length;
+  const density = count / Math.max(1, state.land.length);
+  const harmony = buildings.filter((b) => buildings.some((other) => other.id !== b.id && Math.hypot(other.x - b.x, other.y - b.y) <= 3)).length;
+  const values = [
+    Math.min(100, homes * 18 + shops * 8 + harmony * 3),
+    Math.min(100, kinds.size * 7 + harmony * 3 + density * 30),
+    Math.min(100, nature * 18 + nature / Math.max(1, count) * 20),
+    Math.min(100, shops * 18 + count * 3),
+    Math.min(100, kinds.size * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12),
+  ].map(Math.round);
+  const score = Math.round(values.reduce((a, b) => a + b, 0) / 5);
+  let stage = homes ? 1 : 0;
+  if (homes && count >= 3 && score >= 12) stage = 2;
+  if (stage >= 2 && count >= 5 && shops + nature >= 2) stage = 3;
+  if (stage >= 3 && count >= 8 && shops >= 2 && score >= 35) stage = 4;
+  if (stage >= 4 && count >= 15 && score >= 50) stage = 5;
+  if (stage >= 5 && count >= 25 && score >= 65) stage = 6;
+  if (stage >= 6 && count >= 35 && score >= 80) stage = 7;
+  return { values, score, stage: STAGES[stage], visitors: Math.min(3, shops + nature) };
+}
+
+export function petBonus(state, job) {
+  const pet = state.pets.find((p) => p.id === state.activePet);
+  if (!pet) return 0;
+  const species = PETS.find((p) => p.id === pet.species);
+  const affinity = species.skill === job || species.skill === 'all';
+  return Math.min(0.15, 0.03 + Math.floor(pet.xp / 3) * 0.01 + (affinity ? 0.05 : 0));
+}
+
+function bond(state, amount = 1) {
+  const pet = state.pets.find((p) => p.id === state.activePet);
+  if (pet) pet.xp = Math.min(300, pet.xp + amount);
+}
+
+export function settlePending(state) {
+  const next = structuredClone(state);
+  const refund = next.pending.reduce((sum, item) => sum + item.paid, 0);
+  next.money += refund;
+  next.pending = [];
+  return { state: next, refund };
+}
+
+export function transact(state, action) {
+  const next = structuredClone(state);
+  switch (action.type) {
+    case 'land': {
+      const cells = action.cells;
+      quantity(cells.length, 20);
+      requireRule(new Set(cells).size === cells.length && cells.every((cell) => {
+        const [x, y] = cell.split(',').map(Number);
+        return key(x, y) === cell && inLand(x, y) && !next.land.includes(cell);
+      }), '空いているマスを選んでね');
+      requireRule(connected(cells) && connected([...next.land, ...cells]), '土地はとなり同士につなげよう');
+      pay(next, cells.length * 20000);
+      next.land.push(...cells);
+      remember(next, 'first-land');
+      break;
+    }
+    case 'buyMaterial': {
+      const item = MATERIALS[action.item];
+      requireRule(item, '材料が見つからないよ');
+      quantity(action.count, 999);
+      const paid = item.price * action.count;
+      pay(next, paid);
+      next.pending.push({ item: action.item, count: action.count, paid });
+      break;
+    }
+    case 'deposit':
+      requireRule(next.land.length, 'まず土地を買うと宝箱がもらえるよ');
+      for (const item of next.pending) {
+        next.chest[item.item] = (next.chest[item.item] || 0) + item.count;
+        remember(next, `material:${item.item}`);
+      }
+      next.pending = [];
+      break;
+    case 'sellMaterial':
+      quantity(action.count);
+      requireRule(MATERIALS[action.item] && (next.chest[action.item] || 0) >= action.count, '材料がたりないよ');
+      next.chest[action.item] -= action.count;
+      next.money += Math.floor(MATERIALS[action.item].price * 0.4) * action.count;
+      break;
+    case 'build': {
+      const recipe = action.recipe === 'custom' ? customRecipe(action.options) : RECIPES[action.recipe];
+      requireRule(recipe && evaluation(next).score >= recipe.unlock, '街を育てると作れるよ');
+      const building = { ...recipe, cost: { ...recipe.cost }, recipe: action.recipe, id: next.nextId++, x: action.x, y: action.y, rotation: action.rotation || 0, color: action.color || '#548eae' };
+      requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
+      requireRule(canPlace(next, building), '宝箱以外の、自分の空き地に置こう');
+      for (const [id, count] of Object.entries(recipe.cost)) {
+        requireRule((next.chest[id] || 0) >= count, `${MATERIALS[id].name}がたりないよ。宝箱もたしかめてね`);
+        next.chest[id] -= count;
+      }
+      next.buildings.push(building);
+      remember(next, `build:${action.recipe}`);
+      break;
+    }
+    case 'editBuilding': {
+      const building = next.buildings.find((b) => b.id === action.id);
+      requireRule(building, '建物を選んでね');
+      for (const field of ['x', 'y', 'rotation', 'color']) {
+        if (action[field] !== undefined) building[field] = action[field];
+      }
+      requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
+      requireRule(canPlace(next, building, building.id), 'その場所には置けないよ');
+      break;
+    }
+    case 'remove': {
+      const building = next.buildings.find((b) => b.id === action.id);
+      requireRule(building, '建物を選んでね');
+      for (const [id, count] of Object.entries(building.cost)) next.chest[id] = (next.chest[id] || 0) + count;
+      next.buildings = next.buildings.filter((b) => b.id !== action.id);
+      break;
+    }
+    case 'job': {
+      requireRule(['bakery', 'flowers', 'farm'].includes(action.job), '仕事を選んでね');
+      requireRule(action.job !== 'farm' || rankIndex(next.earned) >= 1, '火星はブロンズで行けるよ');
+      requireRule(Number.isFinite(action.quality) && action.quality >= 0 && action.quality <= 1.2, '仕事の結果をたしかめてね');
+      const reward = Math.round(rank(next)[2] * Math.min(1.35, Math.max(0.5, action.quality) + petBonus(next, action.job)));
+      next.money += reward;
+      next.earned += reward;
+      next.jobs++;
+      bond(next);
+      if (action.job === 'farm') next.chest.space = (next.chest.space || 0) + 1;
+      remember(next, `job:${action.job}`);
+      break;
+    }
+    case 'gacha': {
+      pay(next, 100000);
+      const [seed, random] = nextRandom(next.seed);
+      next.seed = seed;
+      let cumulative = 0;
+      const species = PETS.find((p) => (cumulative += p.chance) > random * 100) || PETS.at(-1);
+      const duplicate = next.pets.find((p) => p.species === species.id);
+      if (duplicate) duplicate.xp = Math.min(300, duplicate.xp + 3);
+      else {
+        const pet = { id: next.nextId++, species: species.id, name: species.name, xp: 0 };
+        next.pets.push(pet);
+        next.activePet ??= pet.id;
+      }
+      remember(next, `pet:${species.id}`);
+      break;
+    }
+    case 'pet': {
+      const pet = next.pets.find((p) => p.id === action.id);
+      requireRule(pet, 'ペットを選んでね');
+      if (action.name !== undefined) {
+        requireRule(typeof action.name === 'string' && action.name.trim().length > 0 && action.name.length <= 16, '名前は1〜16文字だよ');
+        pet.name = action.name.trim();
+      }
+      next.activePet = pet.id;
+      break;
+    }
+    case 'buyFood': {
+      const item = FOODS[action.item];
+      quantity(action.count, 99);
+      requireRule(item, '食べものを選んでね');
+      pay(next, (action.market ? item.market : item.price) * action.count);
+      next.food[action.item] = (next.food[action.item] || 0) + action.count;
+      remember(next, `food:${action.item}`);
+      break;
+    }
+    case 'eat':
+      requireRule(FOODS[action.item] && (next.food[action.item] || 0) > 0, 'もちものにないよ');
+      next.food[action.item]--;
+      next.hp = Math.min(100, next.hp + FOODS[action.item].heal);
+      bond(next);
+      break;
+    case 'equipment':
+      requireRule(['stick', 'wand', 'sword'].includes(action.item), 'そうびを選んでね');
+      if (!next.collection.includes(`equip:${action.item}`) && action.item !== 'stick') pay(next, action.item === 'wand' ? 120000 : 80000);
+      next.equipment = action.item;
+      remember(next, `equip:${action.item}`);
+      break;
+    case 'adventure': {
+      requireRule(Array.isArray(action.loot) && action.loot.every((l) => TREASURES.some((t) => t.id === l)), 'お宝をたしかめてね');
+      const loot = action.failed ? action.loot.slice(0, Math.ceil(action.loot.length / 2)) : action.loot;
+      next.treasures.push(...loot);
+      for (const id of loot) remember(next, `treasure:${id}`);
+      next.adventures++;
+      next.deepest = Math.max(next.deepest, action.floor);
+      next.hp = action.failed ? 50 : Math.max(1, Math.round(action.hp));
+      bond(next, 2);
+      break;
+    }
+    case 'sellTreasure': {
+      const index = next.treasures.indexOf(action.item);
+      requireRule(index >= 0, 'お宝を選んでね');
+      const value = TREASURES.find((t) => t.id === action.item).value;
+      next.treasures.splice(index, 1);
+      if (action.craft) next.chest.crystal = (next.chest.crystal || 0) + Math.max(1, Math.floor(value / 200000));
+      else {
+        next.money += value;
+        next.earned += value;
+      }
+      break;
+    }
+    case 'rest':
+      next.hp = 100;
+      break;
+    case 'walk':
+      next.walk++;
+      bond(next);
+      break;
+    case 'settings':
+      next.settings = { ...next.settings, ...action.settings };
+      break;
+    default:
+      throw new Error('その操作はできないよ');
+  }
+  return next;
+}

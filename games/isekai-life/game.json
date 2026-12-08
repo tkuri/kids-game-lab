@@ -1,0 +1,13 @@
+{
+  "title": "異世界ライフクリエイター",
+  "titleKana": "いせかいらいふくりえいたー",
+  "description": "ほしをめぐって おしごと、なかまと ぼうけん。じぶんでかせいで、いえや おみせを つくろう。あなただけの まちが まっているよ。",
+  "tags": ["まちづくり", "ぼうけん", "ペット"],
+  "author": "原案: こどもチーム",
+  "status": "playable",
+  "version": "1.0.0",
+  "themeColor": "#699b8a",
+  "entry": "index.html",
+  "thumbnail": "assets/thumbnail.webp",
+  "addedAt": "2026-12-08"
+}

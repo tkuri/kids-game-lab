@@ -1,0 +1,89 @@
+export const RANKS = [
+  ['ビギナー', 0, 400000],
+  ['ブロンズ', 2000000, 500000],
+  ['シルバー', 5000000, 600000],
+  ['ゴールド', 10000000, 800000],
+  ['プラチナ', 30000000, 1000000],
+  ['ダイヤモンド', 100000000, 1500000],
+  ['マスター', 300000000, 2000000],
+  ['レジェンド', 1000000000, 3000000],
+  ['ワールドクリエイター', 3000000000, 5000000],
+];
+
+export const MATERIALS = {
+  wood: { name: 'ふつうの木材', price: 5000, shop: 'basic', quality: 'ふつう・小', color: '#b77e4b' },
+  stone: { name: '石材セット', price: 30000, shop: 'basic', quality: '丈夫・大', color: '#a5afbf' },
+  brick: { name: 'レンガ', price: 10000, shop: 'basic', quality: 'ふつう・小', color: '#cf816a' },
+  timber: { name: '高級木材', price: 20000, shop: 'luxury', quality: '上質・小', color: '#775848' },
+  glass: { name: '大きなガラス', price: 50000, shop: 'luxury', quality: '透明・大', color: '#a0e1e9' },
+  marble: { name: '高級大理石', price: 100000, shop: 'luxury', quality: '上質・大', color: '#f3e9d3' },
+  plant: { name: '花と苗セット', price: 5000, shop: 'garden', quality: '元気・小', color: '#88b969' },
+  crystal: { name: '光るクリスタル', price: 200000, shop: 'magic', quality: '魔法・大', color: '#ab8ee8' },
+  space: { name: '宇宙金属', price: 80000, shop: 'magic', quality: '火星・小', color: '#7fc6d4' },
+};
+
+export const RECIPES = {
+  house: { name: '小さな家', w: 2, h: 2, cost: { wood: 44, stone: 6 }, kind: 'home', unlock: 0 },
+  bakery: { name: 'パン屋', w: 2, h: 2, cost: { wood: 30, brick: 12 }, kind: 'shop', unlock: 0 },
+  cafe: { name: 'カフェ', w: 2, h: 2, cost: { wood: 30, glass: 3 }, kind: 'shop', unlock: 0 },
+  florist: { name: '花屋', w: 2, h: 1, cost: { wood: 20, plant: 8 }, kind: 'shop', unlock: 0 },
+  park: { name: '公園', w: 3, h: 3, cost: { plant: 15, wood: 10 }, kind: 'nature', unlock: 12 },
+  hall: { name: '星の図書館', w: 3, h: 2, cost: { stone: 10, glass: 4, wood: 30 }, kind: 'public', unlock: 25 },
+  path: { name: 'こみち', w: 1, h: 1, cost: { stone: 1 }, kind: 'path', unlock: 0 },
+  flower: { name: '花畑', w: 1, h: 1, cost: { plant: 2 }, kind: 'nature', unlock: 0 },
+  tree: { name: '木', w: 1, h: 1, cost: { plant: 3 }, kind: 'nature', unlock: 0 },
+  pond: { name: '池', w: 2, h: 1, cost: { stone: 2, plant: 2 }, kind: 'nature', unlock: 0 },
+  fence: { name: 'さく', w: 1, h: 1, cost: { wood: 2 }, kind: 'decor', unlock: 0 },
+  lamp: { name: '街灯', w: 1, h: 1, cost: { stone: 1, glass: 1 }, kind: 'decor', unlock: 0 },
+  bench: { name: 'ベンチ', w: 1, h: 1, cost: { wood: 4 }, kind: 'decor', unlock: 0 },
+  star: { name: '水晶の庭', w: 1, h: 1, cost: { crystal: 1 }, kind: 'special', unlock: 12 },
+  rocket: { name: '星見の塔', w: 2, h: 2, cost: { space: 3, glass: 2, stone: 3 }, kind: 'special', unlock: 12 },
+};
+
+export const PETS = [
+  { id: 'dog', name: 'こいぬ', rarity: 'コモン', chance: 55, skill: 'bakery', color: '#e1ba7d', help: '注文の時間が少し長くなる' },
+  { id: 'rabbit', name: '月うさぎ', rarity: 'レア', chance: 28, skill: 'flowers', color: '#eee5f5', help: '花束のヒント・おさんぽが速くなる' },
+  { id: 'cat', name: '宇宙ねこ', rarity: 'SR', chance: 12, skill: 'farm', color: '#8cb8d5', help: '宇宙農園の収穫時間が長くなる' },
+  { id: 'dragon', name: 'ちびドラゴン', rarity: 'UR', chance: 4, skill: 'dungeon', color: '#a3c6a1', help: '冒険で少し強い援護' },
+  { id: 'starbird', name: '星のことり', rarity: 'レジェンド', chance: 1, skill: 'all', color: '#f8d77c', help: 'どの仕事も少しお手伝い' },
+];
+
+export const FOODS = {
+  bread: { name: 'パン', market: 2000, price: 1000, heal: 15 },
+  rice: { name: 'おにぎり', market: 3000, price: 2000, heal: 22 },
+  juice: { name: '回復ジュース', market: 10000, price: 7000, heal: 35 },
+  potion: { name: '回復薬', market: 20000, price: 15000, heal: 55 },
+  super: { name: '高級回復薬', market: 60000, price: 45000, heal: 100 },
+};
+
+export const TREASURES = [
+  { id: 'ruby', name: 'ルビー', value: 150000, color: '#ef9bba' },
+  { id: 'sapphire', name: 'サファイア', value: 200000, color: '#78d7e5' },
+  { id: 'diamond', name: 'ダイヤモンド', value: 500000, color: '#c1daf7' },
+  { id: 'crown', name: '古代の王冠', value: 1000000, color: '#f9ce74' },
+  { id: 'orb', name: '星の宝玉', value: 1500000, color: '#c8a5eb' },
+];
+
+export const JOBS = {
+  bakery: { name: 'パン屋さん', planet: '地球', seconds: 60, target: 7, text: '注文の順にパンを選んで、焼き色のよいところでお届け！', color: '#cf895f' },
+  flowers: { name: 'お花屋さん', planet: '地球', seconds: 60, target: 6, text: '色と本数を見て花束を作ろう。余分な花はタップで戻せるよ。', color: '#c982a7' },
+  farm: { name: '宇宙農園', planet: '火星', seconds: 75, target: 10, text: '植える → 青いしずくで水やり → 金色になったら収穫！', color: '#bc725d' },
+};
+
+export const PLACES = [
+  { id: 'work', name: '星のゲート', x: 3, y: 4, color: '#859cdd', type: 'gate' },
+  { id: 'basic', name: '基本建材', x: 7, y: 2, color: '#568ca9' },
+  { id: 'luxury', name: '高級建材', x: 11, y: 2, color: '#ae91bc' },
+  { id: 'garden', name: '花と植物', x: 15, y: 2, color: '#c6889d' },
+  { id: 'magic', name: '魔法素材', x: 19, y: 3, color: '#9487c7' },
+  { id: 'market', name: 'マーケット', x: 22, y: 6, color: '#d2a768' },
+  { id: 'food', name: '食べもの屋', x: 24, y: 9, color: '#c38e65' },
+  { id: 'medicine', name: 'くすり屋', x: 24, y: 12, color: '#7eaaa8' },
+  { id: 'pets', name: 'ペットの家', x: 22, y: 16, color: '#c88eaa' },
+  { id: 'treasure', name: 'お宝かいとり', x: 19, y: 20, color: '#c3a157' },
+  { id: 'equipment', name: 'そうび屋', x: 15, y: 22, color: '#858dae' },
+  { id: 'dungeon', name: 'ほしあかりの洞窟', x: 3, y: 18, color: '#817d9a', type: 'cave' },
+  { id: 'land', name: '土地の看板', x: 8, y: 9, color: '#d4ab6d', type: 'sign' },
+];
+
+export const STAGES = ['はじまりの土地', '小さな家', '小さな村', 'にぎやかな村', '小さな街', '大きな街', '夢の都市', '異世界の楽園'];

@@ -1,0 +1,203 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → 火星 → リロード', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/games/isekai-life/?debug=1&seed=42&duration=20');
+  await page.clock.install();
+  const action = (name) => page.locator(`[data-action="${name}"]`);
+  const tab = async (id) => {
+    await page.locator(`[data-action="tab"][data-id="${id}"]`).click();
+  };
+  const snapshot = () => page.evaluate(() => window.__isekai);
+  async function flowerJob() {
+    await tab('work');
+    await page.locator('[data-action="jobStart"][data-id="flowers"]').click();
+    for (let round = 0; round < 6; round++) {
+      const job = (await snapshot()).job;
+      for (let color = 0; color < 3; color++) {
+        for (let i = 0; i < job.order[color]; i++) await page.locator(`[data-action="jobChoose"][data-id="${color}"]`).click();
+      }
+      await action('jobServe').click();
+    }
+    await page.clock.runFor(20500);
+    await expect(page.getByRole('heading', { name: 'お仕事、おつかれさま！' })).toBeVisible();
+    await page.locator('#close-modal').click();
+  }
+
+  await action('new').click();
+  await flowerJob();
+  expect((await snapshot()).state.money).toBe(400000);
+  await tab('land');
+  await action('buyLand').click();
+  expect((await snapshot()).state.land).toHaveLength(20);
+  expect((await snapshot()).state.money).toBe(0);
+
+  // Play the second job through its distinct order-and-baking controls.
+  await tab('work');
+  await page.locator('[data-action="jobStart"][data-id="bakery"]').click();
+  for (let round = 0; round < 7; round++) {
+    const job = (await snapshot()).job;
+    for (const bread of job.order) await page.locator(`[data-action="jobChoose"][data-id="${bread}"]`).click();
+    await page.clock.runFor(1100);
+    await action('jobServe').click();
+  }
+  await page.clock.runFor(20500);
+  await page.locator('#close-modal').click();
+  expect((await snapshot()).state.money).toBe(400000);
+
+  await tab('shops');
+  await page.locator('#qty-wood').fill('44');
+  await page.locator('[data-action="buyMaterial"][data-id="wood"]').click();
+  await page.locator('[data-action="buyMaterial"][data-id="stone"]').click();
+  expect((await snapshot()).state.pending).toHaveLength(2);
+  expect((await snapshot()).state.money).toBe(0);
+  await tab('chest');
+  await action('deposit').click();
+  expect((await snapshot()).state.chest.wood).toBe(44);
+  await tab('build');
+  await action('preview').click();
+  await action('place').click();
+  expect((await snapshot()).state.buildings).toHaveLength(1);
+  await flowerJob();
+  await tab('pets');
+  await action('gacha').click();
+  const petId = (await snapshot()).state.pets[0].id;
+  await page.locator(`#pet-name-${petId}`).fill('ほしもち');
+  await action('rename').click();
+  await flowerJob();
+  expect((await snapshot()).state.pets[0].xp).toBeGreaterThan(0);
+
+  // The dungeon is driven with movement and attack keys, without changing simulation state.
+  await tab('dungeon');
+  await action('dungeonStart').click();
+  await page.keyboard.down('KeyD');
+  await page.keyboard.down('Space');
+  await page.clock.runFor(1700);
+  await page.keyboard.up('KeyD');
+  for (let i = 0; i < 90; i++) {
+    const run = (await snapshot()).dungeon;
+    if (run.ended || run.rooms[0].enemies.every((e) => e.hp <= 0)) break;
+    const target = run.rooms[0].enemies.find((e) => e.hp > 0);
+    const dx = target.x - run.player.x;
+    const dy = target.y - run.player.y;
+    const codes = [];
+    if (Math.abs(dx) > .4) codes.push(dx > 0 ? 'KeyD' : 'KeyA');
+    if (Math.abs(dy) > .4) codes.push(dy > 0 ? 'KeyS' : 'KeyW');
+    for (const code of codes) await page.keyboard.down(code);
+    await page.clock.runFor(150);
+    for (const code of codes) await page.keyboard.up(code);
+  }
+  await page.keyboard.up('Space');
+  expect((await snapshot()).scene).toBe('dungeon');
+  const run = (await snapshot()).dungeon;
+  const chest = run.rooms[0].chests.find((c) => !c.open);
+  expect(chest).toBeTruthy();
+  for (let i = 0; i < 50; i++) {
+    const player = (await snapshot()).dungeon.player;
+    const dx = chest.x - player.x;
+    const dy = chest.y - player.y;
+    if (Math.hypot(dx, dy) < 1.5) break;
+    const codes = [];
+    if (Math.abs(dx) > .4) codes.push(dx > 0 ? 'KeyD' : 'KeyA');
+    if (Math.abs(dy) > .4) codes.push(dy > 0 ? 'KeyS' : 'KeyW');
+    for (const code of codes) await page.keyboard.down(code);
+    await page.clock.runFor(100);
+    for (const code of codes) await page.keyboard.up(code);
+  }
+  await page.keyboard.press('KeyE');
+  await page.clock.runFor(100);
+  expect((await snapshot()).dungeon.loot.length).toBeGreaterThan(0);
+  await action('dungeonReturn').click();
+  await page.clock.runFor(100);
+  await page.locator('#close-modal').click();
+  await tab('shops');
+  await page.locator('#shop-select').selectOption('treasure');
+  const earnedBefore = (await snapshot()).state.earned;
+  await action('sellTreasure').first().click();
+  expect((await snapshot()).state.earned).toBeGreaterThan(earnedBefore);
+
+  while ((await snapshot()).state.earned < 2000000) await flowerJob();
+  await tab('land');
+  await action('buyLand').click();
+  expect((await snapshot()).state.land).toHaveLength(40);
+  await tab('shops');
+  await page.locator('#shop-select').selectOption('garden');
+  await page.locator('#qty-plant').fill('3');
+  await action('buyMaterial').click();
+  await tab('chest');
+  await action('deposit').click();
+  await tab('build');
+  await page.locator('#recipe-select').selectOption('tree');
+  await page.locator('#build-x').fill('0');
+  await page.locator('#build-y').fill('1');
+  await action('preview').click();
+  await action('place').click();
+  expect((await snapshot()).state.buildings).toHaveLength(2);
+  await tab('work');
+  await page.locator('[data-action="jobStart"][data-id="farm"]').click();
+  for (const i of [0, 1, 2, 3, 4, 5]) await page.locator(`[data-action="jobPlot"][data-id="${i}"]`).click();
+  await page.clock.runFor(2200);
+  for (const i of [0, 1, 2, 3, 4, 5]) await page.locator(`[data-action="jobPlot"][data-id="${i}"]`).click();
+  await page.clock.runFor(5700);
+  for (const i of [0, 1, 2, 3, 4, 5]) await page.locator(`[data-action="jobPlot"][data-id="${i}"]`).click();
+  await page.clock.runFor(20500);
+  await page.locator('#close-modal').click();
+  expect((await snapshot()).state.chest.space).toBe(1);
+  const before = (await snapshot()).state;
+  await page.reload();
+  await action('continue').click();
+  expect((await snapshot()).state).toEqual(before);
+  expect(errors).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('タッチ移動・横向きのメニュー・保存不能でも遊べる・壊れた読込を拒否', async ({ page }) => {
+  test.setTimeout(45000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = function () { throw new DOMException('Test quota', 'QuotaExceededError'); };
+  });
+  await page.goto('/games/isekai-life/?debug=1&duration=5');
+  await page.locator('[data-action="new"]').click();
+  const before = await page.evaluate(() => window.__isekai.player);
+  const stick = await page.locator('#stick').boundingBox();
+  await page.mouse.move(stick.x + stick.width / 2, stick.y + stick.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stick.x + stick.width * .85, stick.y + stick.height / 2);
+  await page.clock.runFor(500);
+  await page.mouse.up();
+  const after = await page.evaluate(() => window.__isekai.player);
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(.3);
+  await page.locator('[data-action="tab"][data-id="work"]').click();
+  await page.locator('[data-action="jobStart"][data-id="flowers"]').click();
+  await page.clock.runFor(5500);
+  await page.locator('#close-modal').click();
+  expect(await page.evaluate(() => window.__isekai.state.money)).toBe(200000);
+  await page.locator('#settings').click();
+  await expect(page.locator('#modal-content')).toContainText('端末への保存ができていません');
+  const downloading = page.waitForEvent('download');
+  await page.locator('[data-action="export"]').click();
+  const download = await downloading;
+  const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+  expect(exported.money).toBe(200000);
+  await page.locator('#import-file').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"version":999}') });
+  await expect(page.locator('#toast')).toContainText('今の街は変えていません');
+  expect(await page.evaluate(() => window.__isekai.state.money)).toBe(200000);
+  await page.locator('#close-modal').click();
+  await page.locator('[data-action="tab"][data-id="dungeon"]').click();
+  await page.locator('[data-action="dungeonStart"]').click();
+  await expect(page.locator('#escape-run')).toBeInViewport();
+  await page.locator('#escape-run').click();
+  await page.clock.runFor(100);
+  await page.locator('#close-modal').click();
+  expect(await page.evaluate(() => window.__isekai.state.adventures)).toBe(1);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.locator('[data-action="tab"][data-id="build"]').click();
+  await expect(page.locator('#nav')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

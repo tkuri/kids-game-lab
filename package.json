@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "dev:lan": "node scripts/serve.mjs --lan",
-    "test": "node --test --test-concurrency=1 tests/*.test.mjs games/tousouchuu/tests/*.test.mjs games/keisan-race/tests/*.test.mjs games/tousouchuu2/tests/*.test.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs games/tousouchuu/tests/*.test.mjs games/keisan-race/tests/*.test.mjs games/tousouchuu2/tests/*.test.mjs games/isekai-life/tests/*.test.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",
     "registry": "node scripts/build-registry.mjs",
     "check": "node scripts/build-registry.mjs --check && npm test",
     "new-game": "node scripts/new-game.mjs",
     "balance": "node scripts/balance.mjs",
-    "balance:t2": "node scripts/balance-t2.mjs"
+    "balance:t2": "node scripts/balance-t2.mjs",
+    "balance:isekai": "node scripts/balance-isekai.mjs",
+    "thumbnail:isekai": "node scripts/thumbnail-isekai.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0"
