@@ -124,7 +124,7 @@ export function customRecipe(options) {
   requireRule(Object.hasOwn(MATERIALS, wall), '壁の材料が見つからないよ');
   requireRule(['triangle', 'flat', 'dome'].includes(roof) && ['round', 'square'].includes(door), '形を選んでね');
   requireRule(Number.isInteger(windows) && windows >= 0 && windows <= 4, '窓は0〜4こだよ');
-  const cost = { [wall]: Math.max(2, w * h * (['crystal', 'rainbow'].includes(wall) ? 1 : 8)) };
+  const cost = { [wall]: Math.max(2, w * h * (['crystal', 'rainbow', 'seaGlass'].includes(wall) ? 1 : 8)) };
   if (windows) cost.glass = (cost.glass || 0) + windows;
   return { name: 'じぶんの家', kind: 'home', w, h, wall, roof, windows, door, cost, unlock: 0 };
 }

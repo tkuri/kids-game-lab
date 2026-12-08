@@ -3,6 +3,66 @@ import { readFile } from 'node:fs/promises';
 import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 
+test('海底星：タップとキーで泳ぎ、生き物を記録し、海の素材を持ち帰って保存する', async ({ browser }) => {
+  test.setTimeout(180000);
+  for (const [device, viewport] of [['pc', { width: 1280, height: 800 }], ['mobile', { width: 390, height: 844 }]]) {
+    const context = await browser.newContext({ viewport, hasTouch: device === 'mobile' });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript((save) => {
+      const key = 'kids-game-lab:isekai-life:v1';
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+    }, { ...createLife(42), earned: 5000000 });
+    await page.goto('/games/isekai-life/?debug=1&duration=45');
+    await page.clock.install();
+    const activate = async (locator) => device === 'mobile' ? locator.tap() : locator.click();
+    await activate(page.locator('[data-action="continue"]'));
+    await activate(page.locator('#nav [data-id="work"]'));
+    await activate(page.locator('[data-action="jobStart"][data-id="ocean"]'));
+    await page.clock.runFor(100);
+    await activate(page.locator('[data-action="jobRecord"]'));
+    expect(await page.evaluate(() => window.__isekai.job.success)).toBe(0);
+    if (device === 'pc') {
+      const x = await page.evaluate(() => window.__isekai.job.diver.x);
+      await page.keyboard.down('KeyD');
+      await page.clock.runFor(200);
+      await page.keyboard.up('KeyD');
+      expect(await page.evaluate(() => window.__isekai.job.diver.x)).toBeGreaterThan(x);
+    }
+    for (let i = 0; i < 8; i++) {
+      const job = await page.evaluate(() => window.__isekai.job);
+      const target = job.creatures.find((c) => !c.recorded && c.species === job.targetSpecies);
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      const rect = await page.locator('#world').boundingBox();
+      const size = Math.min((rect.width - 36) / 10, (rect.height - 110) / 6);
+      const position = { x: (rect.width - size * 10) / 2 + target.x * size, y: 85 + target.y * size };
+      if (device === 'mobile') await page.locator('#world').tap({ position });
+      else await page.locator('#world').click({ position });
+      await page.clock.runFor(3600);
+      await activate(page.locator('[data-action="jobRecord"]'));
+      expect(await page.evaluate(() => window.__isekai.job.success)).toBe(i + 1);
+      if (i === 1) {
+        await page.locator('#world').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `test-results/isekai-phase3/${device}-ocean.png` });
+      }
+    }
+    const remaining = await page.evaluate(() => window.__isekai.job.remaining);
+    await page.clock.runFor(Math.ceil(remaining * 1000) + 200);
+    await expect(page.locator('#modal-content')).toContainText('海のガラス');
+    await page.locator('#close-modal').click();
+    const before = await page.evaluate(() => window.__isekai.state);
+    expect(before.chest.seaGlass).toBe(1);
+    expect(before.money).toBe(750000);
+    await page.reload();
+    await page.locator('[data-action="continue"]').click();
+    expect(await page.evaluate(() => window.__isekai.state)).toEqual(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  }
+});
+
 test('街づくり2c：3サイズで無料編集・宝箱配送・祭り・保存の確認', async ({ browser }) => {
   test.setTimeout(150000);
   let town = createLife(42);
@@ -202,8 +262,10 @@ test('解放した星で発掘・修理をタッチし、素材を宝箱へ持�
   expect(errors).toEqual([]);
 });
 
-test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → 火星 → リロード', async ({ page }) => {
+for (const [device, viewport] of [['pc', { width: 1280, height: 800 }], ['mobile', { width: 390, height: 844 }]]) {
+test(`${device}: 仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → 火星 → リロード`, async ({ page }) => {
   test.setTimeout(240000);
+  await page.setViewportSize(viewport);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/games/isekai-life/?debug=1&seed=42&duration=20');
@@ -229,12 +291,18 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   }
 
   await action('new').click();
+  await expect(page.locator('#panel [data-action="nextTab"][data-id="work"]')).toBeVisible();
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-new.png` });
   await flowerJob();
   expect((await snapshot()).state.money).toBe(400000);
   await tab('land');
   await action('buyLand').click();
   expect((await snapshot()).state.land).toHaveLength(20);
   expect((await snapshot()).state.money).toBe(0);
+  await expect(page.locator('#panel')).toContainText('おしごとは無料');
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-land-zero.png` });
 
   // Play the second job through its distinct order-and-baking controls.
   await tab('work');
@@ -262,6 +330,8 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await action('preview').click();
   await action('place').click();
   expect((await snapshot()).state.buildings).toHaveLength(1);
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-house.png` });
   await flowerJob();
   await tab('pets');
   await action('gacha').click();
@@ -270,6 +340,8 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await action('rename').click();
   await flowerJob();
   expect((await snapshot()).state.pets[0].xp).toBeGreaterThan(0);
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-pet-work.png` });
 
   // The dungeon is driven with movement and attack keys, without changing simulation state.
   await tab('dungeon');
@@ -311,6 +383,8 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await page.keyboard.press('KeyE');
   await page.clock.runFor(100);
   expect((await snapshot()).dungeon.loot.length).toBeGreaterThan(0);
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-dungeon-loot.png` });
   await action('dungeonReturn').click();
   await page.clock.runFor(100);
   await page.locator('#close-modal').click();
@@ -337,6 +411,8 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await action('preview').click();
   await action('place').click();
   expect((await snapshot()).state.buildings).toHaveLength(2);
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-expanded.png` });
   await tab('work');
   await page.locator('[data-action="jobStart"][data-id="farm"]').click();
   for (const i of [0, 1, 2, 3, 4, 5]) await page.locator(`[data-action="jobPlot"][data-id="${i}"]`).click();
@@ -347,6 +423,8 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await page.clock.runFor(20500);
   await page.locator('#close-modal').click();
   expect((await snapshot()).state.chest.space).toBe(1);
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-mars.png` });
   const before = (await snapshot()).state;
   // A paid, unconfirmed purchase is refunded on restart while the entire town survives.
   await tab('shops');
@@ -357,9 +435,12 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await page.reload();
   await action('continue').click();
   expect((await snapshot()).state).toEqual(before);
+  await page.clock.runFor(100);
+  await page.screenshot({ path: `test-results/isekai-phase3/${device}-reload.png` });
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+}
 
 test('森のスイッチ・図鑑・ペットの反応・住民・称号をPCとスマホで遊ぶ', async ({ page }) => {
   test.setTimeout(120000);

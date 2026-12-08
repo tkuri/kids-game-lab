@@ -191,6 +191,9 @@ a: focus-visible {
 .game-card:hover img {
   transform: scale(1.04);
 }
+.game-card[data-game="isekai-life"] h3 {
+  text-wrap: balance;
+}
 .card-badge {
   position: absolute;
   left: 14px;

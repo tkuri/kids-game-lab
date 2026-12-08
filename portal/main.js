@@ -1,6 +1,7 @@
 function createGameCard(game, index) {
   const article = document.createElement("article");
   article.className = "game-card";
+  article.dataset.game = game.id;
   article.style.setProperty("--accent", game.themeColor);
   const link = document.createElement("a");
   link.className = "art-link";

@@ -3,13 +3,15 @@ import { key, buildingCells, chestProgress } from './sim/life.js';
 import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
+import { SEA_LIFE } from './sim/ocean.js';
 
 const TAU = Math.PI * 2;
 
 export function createRenderer(canvas) {
   let chestState = null;
   let chestLook = CHESTS[0];
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
+  const houseSprites = new Map();
   const camera = { x: 13, y: 12, zoom: 1, hw: 26, hh: 13 };
   let width = 1;
   let height = 1;
@@ -18,6 +20,7 @@ export function createRenderer(canvas) {
   let sceneryKey = '';
   let dungeonLayout = { ox: 0, oy: 0, scale: 1 };
   let deliveryLayout = { ox: 0, oy: 0, size: 1 };
+  let oceanLayout = { ox: 0, oy: 0, size: 1 };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -180,6 +183,33 @@ export function createRenderer(canvas) {
   }
 
   function house(x, y, w = 2, h = 2, options = {}) {
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const spriteKey = JSON.stringify([w, h, options, camera.zoom, dpr]);
+    const [sx, sy] = project(x, y);
+    const z = (options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0);
+    const left = sx - h * camera.hw * camera.zoom - 30;
+    const top = sy - (z + 65) * camera.zoom - 30;
+    let sprite = houseSprites.get(spriteKey);
+    if (!sprite) {
+      const image = canvas.ownerDocument.createElement('canvas');
+      const spriteWidth = (w + h) * camera.hw * camera.zoom + 60;
+      const spriteHeight = ((w + h) * camera.hh + z + 65) * camera.zoom + 60;
+      image.width = Math.ceil(spriteWidth * dpr);
+      image.height = Math.ceil(spriteHeight * dpr);
+      const destination = ctx;
+      ctx = image.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
+      paintHouse(x, y, w, h, options);
+      ctx = destination;
+      sprite = { image, width: image.width / dpr, height: image.height / dpr };
+      // Camera zoom and edits can create variants; bound memory during long play.
+      if (houseSprites.size >= 64) houseSprites.clear();
+      houseSprites.set(spriteKey, sprite);
+    }
+    ctx.drawImage(sprite.image, left, top, sprite.width, sprite.height);
+  }
+
+  function paintHouse(x, y, w = 2, h = 2, options = {}) {
     const s = camera.zoom;
     const z = (options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0);
     const a = project(x, y);
@@ -190,7 +220,7 @@ export function createRenderer(canvas) {
     const bz = project(x + w, y, z);
     const cz = project(x + w, y + h, z);
     const dz = project(x, y + h, z);
-    const wall = { crystal: '#a4c7df', brick: '#cc9c87', stone: '#bcc6be', space: '#9baec3', wood: '#d6b585', timber: '#98704f', glass: '#8bd9e0', marble: '#eee9df', plant: '#c3d7a7', rainbow: '#d9a3e8' }[options.wall] || '#efe2c0';
+    const wall = { seaGlass: '#81d9cd', crystal: '#a4c7df', brick: '#cc9c87', stone: '#bcc6be', space: '#9baec3', wood: '#d6b585', timber: '#98704f', glass: '#8bd9e0', marble: '#eee9df', plant: '#c3d7a7', rainbow: '#d9a3e8' }[options.wall] || '#efe2c0';
     polygon([[a[0] + 10, a[1] + 7], [b[0] + 10, b[1] + 7], [c[0] + 10, c[1] + 7], [d[0] + 10, d[1] + 7]], '#3a543522');
     const plaster = ctx.createLinearGradient(dz[0], dz[1], c[0], c[1]);
     plaster.addColorStop(0, options.wall === 'rainbow' ? '#f8b3bd' : wall);
@@ -242,7 +272,7 @@ export function createRenderer(canvas) {
       for (let i = 0; i < 3; i++) line([project(x + w * i / 3, y + h, 3), project(x + w * (i + .3) / 3, y + h, z * .4), project(x + w * (i + .8) / 3, y + h, z)], '#b6afc188', 1.5 * s);
       for (let i = 0; i < 3; i++) line([project(x + w, y + h * i / 3, 3), project(x + w, y + h * (i + .3) / 3, z * .4), project(x + w, y + h * (i + .8) / 3, z)], '#b6afc188', 1.5 * s);
     }
-    if (['glass', 'space', 'crystal'].includes(options.wall)) {
+    if (['glass', 'space', 'crystal', 'seaGlass'].includes(options.wall)) {
       for (let i = 1; i <= 3; i++) line([project(x + w * i / 4, y + h, 3), project(x + w * i / 4, y + h, z - 3)], options.wall === 'space' ? '#b3ffff' : '#e8ffffaa', 2 * s);
       for (let i = 1; i <= 3; i++) line([project(x + w, y + h * i / 4, 3), project(x + w, y + h * i / 4, z - 3)], options.wall === 'space' ? '#b3ffff' : '#e8ffffaa', 2 * s);
       line([project(x + w * .15, y + h, z * .2), project(x + w * .7, y + h, z * .85)], '#edffffbb', 3 * s);
@@ -512,6 +542,11 @@ export function createRenderer(canvas) {
         line([[sx - 12 * s, sy - 18 * s], [sx + 12 * s, sy - 7 * s]], '#cdac7a', 7 * s);
         break;
       case 'star': crystal(x + .5, y + .5, 1.2); break;
+      case 'seaLight':
+        ellipse(sx, sy + 3 * s, 17 * s, 7 * s, '#9fc8bb');
+        crystal(x + .5, y + .5, .85, '#81d9cd');
+        line([[sx - 9 * s, sy - 17 * s], [sx + 7 * s, sy - 25 * s]], '#effff5', 2 * s);
+        break;
       default: break;
     }
   }
@@ -677,9 +712,9 @@ export function createRenderer(canvas) {
       const [cx, cy] = state.land[0].split(',').map(Number);
       objects.push({ depth: cx + cy + 19, draw: () => chest(cx + 8.5, cy + 10.5, false, chestLook) });
     }
-    for (const resident of residentScene(state, time, view.festivalElapsed ?? null)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
+    for (const resident of residentScene(state, time, view.festivalElapsed ?? null, view.residentCount ?? 3)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
       character(resident.x, resident.y, resident.color, false, time);
-      character(resident.x - .5, resident.y + .6, resident.pet, true, time + 1);
+      character(resident.companion.x, resident.companion.y, resident.pet, true, time + 1);
       if (resident.visiting) {
         const [rx, ry] = project(resident.x, resident.y, 1.2);
         label(resident.use || '♪', rx, ry - 35 * s, '#597c60', '#fff9e8e0', 10);
@@ -1006,6 +1041,10 @@ export function createRenderer(canvas) {
 
   function drawJob(game, state, reduced = false) {
     resize();
+    if (game.id === 'ocean') {
+      drawOcean(game, reduced);
+      return;
+    }
     if (['delivery', 'excavation', 'repair'].includes(game.id)) {
       drawPlanetJob(game, reduced);
       return;
@@ -1233,6 +1272,77 @@ export function createRenderer(canvas) {
     label(game.id === 'excavation' ? `見つけた宝石 ${game.success}こ` : `なおしたロボット ${game.success}たい`, width / 2, height - 15, '#eee8ff', '#3a365a', compact ? 11 : 13);
   }
 
+  function drawOcean(game, reduced) {
+    const sea = ctx.createLinearGradient(0, 0, 0, height);
+    sea.addColorStop(0, '#91dfdb');
+    sea.addColorStop(.5, '#398eac');
+    sea.addColorStop(1, '#20465f');
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, 0, width, height);
+    const size = Math.min((width - 36) / 10, (height - 110) / 6);
+    oceanLayout = { ox: (width - size * 10) / 2, oy: 85, size };
+    for (let i = 0; i < 6; i++) {
+      const x = width * i / 5;
+      polygon([[x, 0], [x + 15, 0], [x + 100, height], [x + 30, height]], '#e4fff21a');
+    }
+    const point = (x, y) => [oceanLayout.ox + x * size, oceanLayout.oy + y * size];
+    for (let i = 0; i < 20; i++) {
+      const [x, y] = point(i * 1.7 % 10, 5.6 + i % 3 * .1);
+      line([[x, y], [x - 4, y - 10 - i % 4 * 6], [x + 2, y - 27 - i % 3 * 4]], i % 2 ? '#8bcdb6' : '#dfacbf', 4);
+    }
+    for (let i = 0; i < 12; i++) {
+      const rise = reduced ? i * 13 : (game.time * 14 + i * 29) % Math.max(1, height - 100);
+      const x = i * 127 % width;
+      ctx.strokeStyle = '#d6fff84d';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, height - rise, 3 + i % 3, 0, TAU);
+      ctx.stroke();
+    }
+    for (const creature of game.creatures) {
+      const species = SEA_LIFE[creature.species];
+      const [x, baseY] = point(creature.x, creature.y);
+      const y = baseY + (reduced ? 0 : Math.sin(game.time * 2 + creature.x) * 2);
+      ctx.save();
+      ctx.globalAlpha = creature.recorded ? .35 : 1;
+      if (species.shape === 'fish') {
+        polygon([[x - 11, y], [x - 24, y - 10], [x - 24, y + 10]], species.color);
+        ellipse(x, y, 17, 10, species.color);
+        line([[x - 3, y - 7], [x + 2, y + 4]], '#bc8e5c', 2);
+      } else if (species.shape === 'turtle') {
+        ellipse(x, y, 16, 12, species.color);
+        ellipse(x + 20, y, 7, 6, '#bde2b2');
+        for (const dx of [-8, 8]) {
+          ellipse(x + dx, y - 13, 5, 7, '#9acb9e');
+          ellipse(x + dx, y + 13, 5, 7, '#9acb9e');
+        }
+        ellipse(x, y, 9, 8, '#679e8e');
+      } else {
+        ellipse(x, y - 3, 16, 13, species.color);
+        for (let i = -1; i <= 1; i++) line([[x + i * 9, y + 4], [x + i * 11 + 3, y + 19]], '#e9cff2', 3);
+      }
+      ellipse(x + (species.shape === 'turtle' ? 22 : 8), y - 2, 2, 2, '#304e62');
+      ctx.restore();
+      label(creature.recorded ? '記録ずみ' : species.name, x, y + 32, '#e6fff2', '#24576bc9', 11);
+    }
+    const [x, y] = point(game.diver.x, game.diver.y);
+    ctx.beginPath();
+    ctx.arc(x, y, size * (1 + game.help * 2), 0, TAU);
+    ctx.strokeStyle = '#e9fff7aa';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    line([[x - 7, y + 4], [x - 19, y + 12]], '#f0ce6d', 6);
+    line([[x - 7, y - 4], [x - 19, y - 12]], '#f0ce6d', 6);
+    ellipse(x, y, 14, 8, '#e9c269');
+    ellipse(x + 13, y, 9, 9, '#efd6b4');
+    ellipse(x + 17, y - 2, 7, 5, '#a6e4df');
+    label(`さがす：${SEA_LIFE[game.targetSpecies].name}`, width / 2, height - 16, '#f4ffe7', '#24576be6', 14);
+  }
+
+  function oceanPoint(x, y) {
+    return { x: (x - oceanLayout.ox) / oceanLayout.size, y: (y - oceanLayout.oy) / oceanLayout.size };
+  }
+
   function dungeonPoint(x, y) {
     return { x: (x - dungeonLayout.ox) / dungeonLayout.scale, y: (y - dungeonLayout.oy) / dungeonLayout.scale };
   }
@@ -1241,5 +1351,5 @@ export function createRenderer(canvas) {
     return { x: Math.floor((x - deliveryLayout.ox) / deliveryLayout.size), y: Math.floor((y - deliveryLayout.oy) / deliveryLayout.size) };
   }
 
-  return { camera, project, unproject, resize, drawTown, drawDungeon, drawJob, dungeonPoint, deliveryPoint };
+  return { camera, project, unproject, resize, drawTown, drawDungeon, drawJob, dungeonPoint, deliveryPoint, oceanPoint };
 }

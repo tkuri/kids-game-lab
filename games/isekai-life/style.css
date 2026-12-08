@@ -135,6 +135,7 @@ dialog button { margin: 5px 0; }
 .destinations button { min-height: 46px; padding: 7px 2px; font-size: 12px; }
 .direction-pad { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
 .direction-pad button { min-width: 48px; min-height: 48px; }
+.planet.ocean::before { background: radial-gradient(circle at 30% 30%, #c8f2d9, #469cae 60%, #18486c); }
 .rock-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .rock-grid button { min-width: 0; min-height: 43px; padding: 5px 0; font-size: 12px; background: #d9d1e5; border: 2px solid #b0a4c3; }
 .rock-grid .fragile { background: repeating-linear-gradient(115deg, #a79fbc 0 12px, #cdc4dc 12px 15px); color: #34304a; }
@@ -182,7 +183,7 @@ dialog button { margin: 5px 0; }
   .brand small { font-size: 8px; letter-spacing: .1em; }
   #wallet { font-size: 10px; }
   #wallet strong { font-size: 17px; }
-  #wallet small { max-width: 110px; font-size: 9px; }
+  #wallet small { max-width: 125px; font-size: 11px; }
   header > button { padding: 6px 10px; }
   main { grid-template-columns: minmax(0, 1fr) 300px; height: calc(100dvh - 135px); min-height: 0; }
   #panel { padding: 20px 18px; }
@@ -201,6 +202,8 @@ dialog button { margin: 5px 0; }
   #scene[data-mode="dungeon"] { height: 62dvh; min-height: 420px; }
   #scene[data-mode="job"] { height: 26dvh; min-height: 200px; }
   #scene[data-mode="job"][data-job="delivery"] { height: 40dvh; min-height: 310px; }
+  #scene[data-mode="job"][data-job="ocean"] { height: 38dvh; min-height: 300px; }
+  #scene[data-mode="job"][data-job="ocean"] + #panel > p:first-of-type { display: none; }
   #scene[data-mode="job"][data-job="excavation"], #scene[data-mode="job"][data-job="repair"] { height: 170px; min-height: 170px; }
   #scene[data-mode="job"][data-job="delivery"] + #panel > p:first-of-type,
   #scene[data-mode="job"][data-job="excavation"] + #panel > p:first-of-type,
@@ -211,7 +214,7 @@ dialog button { margin: 5px 0; }
   #panel h2 { font-size: 22px; }
   nav { position: fixed; bottom: 0; left: 0; width: 100%; z-index: 5; padding-bottom: env(safe-area-inset-bottom); }
   nav button { flex: 1; padding: 5px 2px; min-width: 0; }
-  #guide { bottom: 92px; padding: 7px 10px; max-width: calc(100% - 24px); font-size: 10px; }
+  #guide { bottom: 92px; padding: 7px 10px; max-width: calc(100% - 24px); font-size: 12px; }
   #controls { bottom: 10px; left: 12px; right: 12px; }
   #stick { width: 76px; height: 76px; }
   #stick span { inset: 23px; }

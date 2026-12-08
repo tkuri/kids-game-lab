@@ -6,7 +6,7 @@ export const ACHIEVEMENTS = [
   { id: 'home', name: 'マイホーム完成', title: 'おうちの設計士', hint: '家を建ててみる', test: (s) => s.buildings.some((b) => b.kind === 'home') },
   { id: 'land100', name: '100㎡の土地', title: '街の開拓者', hint: '土地を少しずつ広げてみる', test: (s) => s.land.length >= 100 },
   { id: 'pets', name: 'ペットマスター', title: 'なかまの友', hint: '5種のペットに出会う', test: (s) => PETS.every((p) => s.collection.includes(`pet:${p.id}`)) },
-  { id: 'planets', name: '全惑星のお仕事', title: '星めぐり', hint: '4つの星で仕事を体験する', test: (s) => Object.values(PLANETS).every((p) => Object.entries(JOBS).some(([id, j]) => j.planet === p.name && s.collection.includes(`job:${id}`))) },
+  { id: 'planets', name: '全惑星のお仕事', title: '星めぐり', hint: `${Object.keys(PLANETS).length}つの星で仕事を体験する`, test: (s) => Object.values(PLANETS).every((p) => Object.entries(JOBS).some(([id, j]) => j.planet === p.name && s.collection.includes(`job:${id}`))) },
   { id: 'dungeon', name: 'ダンジョンマスター', title: '星の冒険家', hint: 'どちらかのLv10で地下5階の出口へ', test: (s) => s.collection.some((id) => /^clear:(cave|forest):10$/.test(id)) },
   { id: 'earn100m', name: '1億円を稼いだ', title: '夢をかなえる人', hint: '好きな遊びで累計1億円', test: (s) => s.earned >= 100000000 },
   { id: 'town', name: '夢の街', title: '夢の建築家', hint: '8種類の建物で街を彩る', test: (s) => new Set(s.buildings.map((b) => b.recipe)).size >= 8 },

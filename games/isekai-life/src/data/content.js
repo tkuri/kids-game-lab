@@ -21,6 +21,7 @@ export const MATERIALS = {
   crystal: { name: '光るクリスタル', price: 200000, shop: 'magic', quality: '魔法・大', color: '#ab8ee8' },
   space: { name: '宇宙金属', price: 80000, shop: 'magic', quality: '火星・小', color: '#7fc6d4' },
   rainbow: { name: 'にじのクリスタル', price: 200000, shop: 'magic', quality: 'にじ色・大', color: '#df9ed0', rank: 2 },
+  seaGlass: { name: '海のガラス', price: 80000, shop: 'magic', quality: '海底星・透明', color: '#81d9cd', rank: 2 },
 };
 
 export const RECIPES = {
@@ -39,6 +40,7 @@ export const RECIPES = {
   bench: { name: 'ベンチ', w: 1, h: 1, cost: { wood: 4 }, kind: 'decor', unlock: 0 },
   star: { name: '水晶の庭', w: 1, h: 1, cost: { crystal: 1 }, kind: 'special', unlock: 12 },
   beacon: { name: '星のあかり', w: 1, h: 1, cost: { crystal: 1, space: 1 }, kind: 'decor', unlock: 0 },
+  seaLight: { name: '海のあかり', w: 1, h: 1, cost: { seaGlass: 1 }, kind: 'decor', unlock: 0 },
   petHouse: { name: 'ペットのおうち', w: 1, h: 1, cost: { wood: 8, plant: 2 }, kind: 'decor', unlock: 0 },
   gem: { name: '宝石のかざり', w: 1, h: 1, cost: { crystal: 1 }, kind: 'decor', unlock: 0 },
   rocket: { name: '星見の塔', w: 2, h: 2, cost: { space: 3, glass: 2, stone: 3 }, kind: 'special', unlock: 12 },
@@ -114,6 +116,7 @@ export const JOBS = {
   delivery: { name: '配達員', planet: '地球', seconds: 75, target: 16, text: '道をえらんで番号の家へ。とちゅうの家にも自動でお届け！ 家をまとめて回ろう。', color: '#679a85' },
   excavation: { name: '宝石の発掘', planet: 'クリスタル星', seconds: 75, target: 8, text: '光をしらべて宝石をさがそう。ひびの岩はさけてね。光3は宝石まで1マス以内！', color: '#9e87c6' },
   repair: { name: 'ロボット修理', planet: 'ロボット星', seconds: 75, target: 4, text: '部品をタップで回して、左の電池から右の星までつなごう。つないだら「通電」！', color: '#70a8b6' },
+  ocean: { name: '海洋調査（うみのしらべ）', planet: '海底星', seconds: 75, target: 8, text: '海をタップして泳ごう。指定の生き物の近くで「記録」！ 矢印・WASDでも泳げるよ。', color: '#5ab6b8' },
 };
 
 export const PLANETS = {
@@ -121,6 +124,7 @@ export const PLANETS = {
   mars: { name: '火星', unlock: 1, color: '#c48b73', text: '赤い大地のドーム農園。育つ速さを見きわめよう。', material: 'space', discovery: '赤い大地に、緑のドーム農園を発見！' },
   crystal: { name: 'クリスタル星', unlock: 1, color: '#ac93d0', text: '岩の下に光る宝石。光のヒントを重ねて推理しよう。', material: 'crystal', discovery: '足もとできらり。光る宝石の谷を発見！' },
   robot: { name: 'ロボット星', unlock: 2, color: '#79b4c3', text: 'やさしいロボットの工房。回路をつなぐと目がかがやく。', material: 'space', discovery: '小さな工房で、ロボットが手をふった！' },
+  ocean: { name: '海底星', unlock: 2, color: '#65c7c7', text: '光のゆれる海。泳いで生き物を見つけ、記録しよう。', material: 'seaGlass', discovery: 'さんごの海に、ふしぎな生き物がいっぱい！' },
 };
 
 export function jobPlanet(id) {
