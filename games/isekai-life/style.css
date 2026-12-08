@@ -91,6 +91,7 @@ label { font-size: 12px; display: block; margin: 10px 0; }
 label select { width: 100%; margin-top: 6px; }
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .grid button { padding: 10px 6px; font-size: 12px; }
+#serve-button { margin-top: 10px; }
 nav { height: 71px; display: flex; justify-content: center; align-items: center; gap: 6px; background: #fbfaf4; border-top: 1px solid #d6dfd5; padding: 8px 12px; }
 nav button { border: 0; background: transparent; padding: 8px 20px; min-height: 50px; font-size: 12px; }
 nav button span { display: block; font-size: 17px; margin-bottom: 2px; }

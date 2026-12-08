@@ -9,12 +9,19 @@ export function createRenderer(canvas) {
   const camera = { x: 13, y: 12, zoom: 1, hw: 26, hh: 13 };
   let width = 1;
   let height = 1;
+  let sized = false;
+  const scenery = canvas.ownerDocument.createElement('canvas');
+  let sceneryKey = '';
   let dungeonLayout = { ox: 0, oy: 0, scale: 1 };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
     width = rect.width;
     height = rect.height;
+    if (!sized) {
+      camera.zoom = width < 600 ? .62 : .86;
+      sized = true;
+    }
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);
@@ -76,20 +83,74 @@ export function createRenderer(canvas) {
     ctx.fillText(text, x, y + 2);
   }
 
-  function tile(x, y, color, stroke = '#ffffff12', z = 0) {
+  function tile(x, y, color, stroke, z = 0) {
     polygon([project(x, y, z), project(x + 1, y, z), project(x + 1, y + 1, z), project(x, y + 1, z)], color, stroke);
+  }
+
+  // Coordinate noise keeps decoration stable across frames, saves, and reduced motion.
+  function grain(x, y, salt = 0) {
+    const value = Math.sin(x * 127.1 + y * 311.7 + salt * 74.7) * 43758.5453;
+    return value - Math.floor(value);
+  }
+
+  function groundDetail(x, y, road, water, time) {
+    const s = camera.zoom;
+    if (road) {
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 2; col++) {
+          const px = x + col * .5 + .035;
+          const py = y + row * .5 + .035;
+          const tint = grain(x * 2 + col, y * 2 + row);
+          polygon([project(px, py), project(px + .43, py), project(px + .43, py + .43), project(px, py + .43)], tint > .55 ? '#e9dfbe' : '#d5cbb1', '#b7ae9444');
+          line([project(px, py), project(px + .43, py)], '#fff7de99', s * .6);
+        }
+      }
+    } else if (water) {
+      const [sx, sy] = project(x + .5, y + .5);
+      line([[sx - 10 * s, sy], [sx + 7 * s, sy - Math.sin(time * 2 + x) * s]], '#d8ffed88', s);
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const [sx, sy] = project(x + grain(x, y, i) * .9, y + grain(y, x, i + 7) * .9);
+        const tint = i % 2 ? '#d5e89b77' : '#527b5155';
+        line([[sx - 2 * s, sy - 2 * s], [sx, sy], [sx + s, sy - 3 * s]], tint, .8 * s);
+        if (grain(x, y, i + 3) > .94) ellipse(sx + 3 * s, sy - 2 * s, 1.4 * s, s, '#fff0b7');
+      }
+    }
+  }
+
+  function lamp(x, y, night) {
+    const [sx, sy] = project(x, y);
+    const s = camera.zoom;
+    ellipse(sx + 6 * s, sy + 2 * s, 12 * s, 4 * s, '#244e3b24');
+    line([[sx, sy], [sx, sy - 50 * s]], '#3e6363', 3 * s);
+    ellipse(sx, sy, 6 * s, 2 * s, '#426763');
+    if (night) {
+      const glow = ctx.createRadialGradient(sx, sy - 47 * s, 0, sx, sy - 47 * s, 43 * s);
+      glow.addColorStop(0, '#ffe6a66b');
+      glow.addColorStop(1, '#ffe6a600');
+      ellipse(sx, sy - 47 * s, 43 * s, 43 * s, glow);
+    }
+    polygon([[sx - 6 * s, sy - 54 * s], [sx + 6 * s, sy - 54 * s], [sx + 4 * s, sy - 39 * s], [sx - 4 * s, sy - 39 * s]], '#ffdf94', '#536d67');
+    polygon([[sx - 9 * s, sy - 54 * s], [sx, sy - 61 * s], [sx + 9 * s, sy - 54 * s]], '#385c61');
+    line([[sx, sy - 52 * s], [sx, sy - 41 * s]], '#fff6c5', s);
   }
 
   function tree(x, y, size = 1, tint = '#64976a') {
     const [sx, sy] = project(x, y);
     const s = camera.zoom * size;
     ellipse(sx, sy + 1, 20 * s, 8 * s, '#365a4024');
-    line([[sx, sy], [sx, sy - 34 * s]], '#8b7351', 6 * s);
+    line([[sx, sy], [sx, sy - 34 * s]], '#82694f', 7 * s);
+    line([[sx - 2 * s, sy - 2 * s], [sx - 2 * s, sy - 30 * s]], '#b79b69', 2 * s);
+    line([[sx, sy - 20 * s], [sx + 17 * s, sy - 40 * s]], '#82694f', 4 * s);
     ellipse(sx - 10 * s, sy - 35 * s, 18 * s, 21 * s, '#4e815c');
     ellipse(sx + 12 * s, sy - 35 * s, 17 * s, 19 * s, tint);
     ellipse(sx - 2 * s, sy - 49 * s, 21 * s, 22 * s, tint);
     ellipse(sx - 8 * s, sy - 55 * s, 10 * s, 8 * s, '#b4c67a55');
-    for (let i = 0; i < 4; i++) ellipse(sx + (i % 2 ? 11 : -7) * s, sy - (32 + i * 6) * s, 2 * s, 2 * s, '#e8d99a');
+    for (let i = 0; i < 19; i++) {
+      const px = sx + Math.sin(i * 2.4) * (9 + i * .6) * s;
+      const py = sy - (35 + grain(x, y, i) * 32) * s;
+      ellipse(px, py, (5 + i % 3) * s, (3 + i % 2) * s, ['#c9dc8944', '#a8c87b88', '#38765a33'][i % 3]);
+    }
   }
 
   function crystal(x, y, size = 1, tint = '#a4cadd') {
@@ -108,7 +169,7 @@ export function createRenderer(canvas) {
       const px = sx + Math.cos(i * 2.4) * (5 + i) * s;
       const py = sy + Math.sin(i * 2.4) * 4 * s;
       line([[px, py], [px, py - 7 * s]], '#507b51', s);
-      ellipse(px, py - 8 * s, 3 * s, 3 * s, i % 3 === 0 ? '#f3dda2' : color);
+      for (let petal = 0; petal < 5; petal++) ellipse(px + Math.cos(petal * TAU / 5) * 2 * s, py - 8 * s + Math.sin(petal * TAU / 5) * 2 * s, 2 * s, 2 * s, i % 3 === 0 ? '#fff0b7' : color);
       ellipse(px, py - 8 * s, s, s, '#fff3cd');
     }
   }
@@ -126,8 +187,11 @@ export function createRenderer(canvas) {
     const dz = project(x, y + h, z);
     const wall = { crystal: '#a4c7df', brick: '#cc9c87', stone: '#bcc6be', space: '#9baec3', wood: '#efe2c0', timber: '#b9a180', glass: '#bfdcdb', marble: '#eee9df', plant: '#c3d7a7' }[options.wall] || '#efe2c0';
     polygon([[a[0] + 10, a[1] + 7], [b[0] + 10, b[1] + 7], [c[0] + 10, c[1] + 7], [d[0] + 10, d[1] + 7]], '#3a543522');
-    polygon([b, c, cz, bz], options.wall === 'crystal' ? '#8eb8d9' : '#d5cba9', '#9ba489');
-    polygon([c, d, dz, cz], wall, '#b4b697');
+    const plaster = ctx.createLinearGradient(dz[0], dz[1], c[0], c[1]);
+    plaster.addColorStop(0, '#fff2d2');
+    plaster.addColorStop(1, wall);
+    polygon([b, c, cz, bz], options.wall === 'crystal' ? '#75b4d7' : '#c2b18c', '#9ba489');
+    polygon([c, d, dz, cz], plaster, '#a99c7d');
     line([dz, d, c, cz], '#9b805c', 3 * s);
     line([d, c], '#c3b191', 5 * s);
     const beam = options.wall === 'glass' || options.wall === 'space' ? '#9cbbbc' : '#ad956c';
@@ -158,24 +222,52 @@ export function createRenderer(canvas) {
       polygon([e2, e3, r2], wall, '#947e59');
       polygon([e1, r1, r2, e2], roof, '#446574');
       polygon([r1, e4, e3, r2], roof, '#446574');
+      polygon([e1, r1, r2, e2], '#102d5030');
       for (let i = 1; i < 5; i++) {
         const t = i / 5;
         line([[r1[0] + (e4[0] - r1[0]) * t, r1[1] + (e4[1] - r1[1]) * t], [r2[0] + (e3[0] - r2[0]) * t, r2[1] + (e3[1] - r2[1]) * t]], '#ffffff28', s);
       }
       line([e2, r2, e3], '#e0d8b8', 3 * s);
       line([r1, r2], '#d7dfd1', 2 * s);
+      // Short staggered seams read as roof tiles rather than a single flat plane.
+      for (let row = 1; row < 6; row++) {
+        const t = row / 6;
+        for (let col = 0; col < Math.ceil(h * 3); col++) {
+          const u = (col + (row % 2) * .5) / (h * 3);
+          if (u >= 1) continue;
+          const px = r1[0] + (r2[0] - r1[0]) * u + (e4[0] - r1[0]) * t;
+          const py = r1[1] + (r2[1] - r1[1]) * u + (e4[1] - r1[1]) * t;
+          line([[px, py], [px + (e4[0] - r1[0]) / 7, py + (e4[1] - r1[1]) / 7]], '#224c6840', s);
+        }
+      }
+      const chimney = project(x + w * .78, y + .35, z + 21);
+      ctx.fillStyle = '#e5d8bc';
+      ctx.fillRect(chimney[0] - 5 * s, chimney[1] - 21 * s, 11 * s, 25 * s);
+      ctx.fillStyle = '#ac9e8c';
+      ctx.fillRect(chimney[0] - 7 * s, chimney[1] - 23 * s, 15 * s, 5 * s);
+      for (let i = 0; i < 3; i++) line([[chimney[0] - 5 * s, chimney[1] - (3 + i * 6) * s], [chimney[0] + 5 * s, chimney[1] - (3 + i * 6) * s]], '#bbac9699', s);
     }
     // Timbers and lit windows give the small houses a readable village silhouette.
-    const win = options.night ? '#ffdc87' : '#9bbfc7';
+    const win = options.night ? '#ffdc87' : '#91c9d7';
     const n = options.windows ?? 2;
     for (let i = 0; i < n; i++) {
       const t = (i + 1) / (n + 1);
       const px = d[0] + (c[0] - d[0]) * t;
       const py = d[1] + (c[1] - d[1]) * t - z * s * 0.6;
+      if (options.night) {
+        const glow = ctx.createRadialGradient(px, py, 0, px, py, 19 * s);
+        glow.addColorStop(0, '#ffdf9344');
+        glow.addColorStop(1, '#ffdf9300');
+        ellipse(px, py, 19 * s, 19 * s, glow);
+      }
       ctx.fillStyle = '#a78c68';
       ctx.fillRect(px - 7 * s, py - 8 * s, 14 * s, 17 * s);
       ctx.fillStyle = win;
       ctx.fillRect(px - 5 * s, py - 6 * s, 10 * s, 13 * s);
+      line([[px - 4 * s, py + 4 * s], [px + 2 * s, py - 5 * s]], '#f3fbdf99', 2 * s);
+      ctx.fillStyle = '#688f89';
+      ctx.fillRect(px - 11 * s, py - 7 * s, 3 * s, 16 * s);
+      ctx.fillRect(px + 8 * s, py - 7 * s, 3 * s, 16 * s);
       line([[px, py - 6 * s], [px, py + 7 * s]], '#e8d5a7', s);
       line([[px - 5 * s, py], [px + 5 * s, py]], '#e8d5a7', s);
     }
@@ -206,11 +298,16 @@ export function createRenderer(canvas) {
     const bob = Math.sin(time * 4) * 1.2 * s;
     ellipse(sx, sy + 2, 9 * s, 4 * s, '#354d4126');
     if (pet) {
+      const wag = Math.sin(time * 6) * 3 * s;
+      line([[sx - 9 * s, sy - 8 * s], [sx - 17 * s, sy - 17 * s + wag]], color, 5 * s);
       ellipse(sx, sy - 7 * s + bob, 12 * s, 9 * s, color);
       ellipse(sx + 5 * s, sy - 17 * s + bob, 10 * s, 9 * s, color);
       if (species === 'rabbit') {
         ellipse(sx, sy - 30 * s + bob, 3 * s, 10 * s, color);
         ellipse(sx + 8 * s, sy - 30 * s + bob, 3 * s, 10 * s, color);
+      } else if (species === 'dog') {
+        ellipse(sx - 4 * s, sy - 18 * s + bob, 4 * s, 8 * s, '#b7895f');
+        ellipse(sx + 14 * s, sy - 18 * s + bob, 4 * s, 8 * s, '#b7895f');
       } else {
         polygon([[sx - 3 * s, sy - 19 * s], [sx - 5 * s, sy - 31 * s], [sx + 4 * s, sy - 23 * s]], color);
         polygon([[sx + 7 * s, sy - 23 * s], [sx + 15 * s, sy - 30 * s], [sx + 14 * s, sy - 18 * s]], color);
@@ -218,6 +315,11 @@ export function createRenderer(canvas) {
       ellipse(sx + 8 * s, sy - 17 * s + bob, 1.4 * s, 1.8 * s, '#3c4d51');
       ellipse(sx + 1 * s, sy - 17 * s + bob, 1.4 * s, 1.8 * s, '#3c4d51');
       ellipse(sx + 5 * s, sy - 12 * s + bob, 1.3 * s, s, '#b48383');
+      ellipse(sx + 5 * s, sy - 10 * s + bob, 3 * s, 2 * s, '#fff2d1');
+      line([[sx - 5 * s, sy - 6 * s], [sx + 6 * s, sy - 6 * s]], '#d28e7f', 2 * s);
+      if (species === 'dragon' || species === 'starbird') {
+        polygon([[sx - 3 * s, sy - 10 * s], [sx - 22 * s, sy - 25 * s], [sx - 18 * s, sy - 9 * s]], '#d5e8cb');
+      }
       return;
     }
     line([[sx - 4 * s, sy], [sx - 4 * s, sy - 10 * s]], '#4d5c65', 4 * s);
@@ -251,6 +353,10 @@ export function createRenderer(canvas) {
     const [sx, sy] = project(x + .5, y + .5);
     const s = camera.zoom;
     switch (building.recipe) {
+      case 'path':
+        tile(x, y, '#cabd9f');
+        groundDetail(x, y, true, false, 0);
+        break;
       case 'tree': tree(x + .5, y + .5); break;
       case 'flower': flowers(x + .5, y + .5, building.color); break;
       case 'park':
@@ -267,10 +373,7 @@ export function createRenderer(canvas) {
         for (let i = 0; i < 4; i++) line([[sx - 15 * s + i * 10 * s, sy - 10 * s + i * 4 * s], [sx - 15 * s + i * 10 * s, sy - 25 * s + i * 4 * s]], '#e7dfba', 4 * s);
         line([[sx - 15 * s, sy - 20 * s], [sx + 15 * s, sy - 8 * s]], '#cabb91', 3 * s);
         break;
-      case 'lamp':
-        line([[sx, sy], [sx, sy - 42 * s]], '#697a6a', 3 * s);
-        ellipse(sx, sy - 43 * s, 7 * s, 9 * s, '#f8db8f');
-        break;
+      case 'lamp': lamp(x + .5, y + .5, building.night); break;
       case 'bench':
         line([[sx - 14 * s, sy - 11 * s], [sx + 14 * s, sy + 1 * s]], '#ad8655', 8 * s);
         line([[sx - 12 * s, sy - 18 * s], [sx + 12 * s, sy - 7 * s]], '#cdac7a', 7 * s);
@@ -284,42 +387,81 @@ export function createRenderer(canvas) {
     resize();
     const time = view.reduced ? 0 : view.time;
     const night = view.night ?? Math.floor(view.time / 180) % 2 === 1;
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, night ? '#263b5c' : '#c0dde0');
-    sky.addColorStop(1, night ? '#6a8491' : '#e9efcf');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, width, height);
-    for (let i = 0; i < 5; i++) {
-      const px = i * width / 4 - 60;
-      polygon([[px - 130, height * .46], [px + 50, height * .16 + i % 2 * 40], [px + 260, height * .46]], night ? '#526679' : '#a9c5bd');
-      polygon([[px + 20, height * .22 + i % 2 * 40], [px + 50, height * .16 + i % 2 * 40], [px + 95, height * .23 + i % 2 * 40]], '#dce6ce77');
-    }
-    for (let i = 0; i < 3; i++) {
-      ellipse((i * 317 + 170 + time * 2) % (width + 200) - 100, 60 + i * 34, 70, 13, '#fff9df55');
-    }
-    const edge = [project(0, 0), project(28, 0), project(28, 28), project(0, 28)];
-    polygon([edge[1], edge[2], [edge[2][0], edge[2][1] + 65], [edge[1][0], edge[1][1] + 65]], '#7c8e71');
-    polygon([edge[2], edge[3], [edge[3][0], edge[3][1] + 65], [edge[2][0], edge[2][1] + 65]], '#98a57b');
-    for (let y = 0; y < 28; y++) {
-      for (let x = 0; x < 28; x++) {
-        const road = x === 6 || x === 21 || y === 6 || y === 21 || (x >= 11 && x <= 16 && y >= 6 && y <= 9);
-        const water = y >= 26 && x > 5 && x < 25;
-        const reserve = x >= 8 && x < 20 && y >= 10 && y < 20;
-        const local = key(x - 8, y - 10);
-        const owned = reserve && state.land.includes(local);
-        const noise = (x * 17 + y * 31) % 4;
-        tile(x, y, water ? ['#8bbfc0', '#92c7c4'][noise % 2] : road ? ['#d6d0b0', '#dcd5b8'][noise % 2] : owned ? '#afc786' : reserve ? '#bcd397' : ['#9fbf87', '#a5c48c', '#acc893', '#a4c18a'][noise]);
-        if (water && noise === 1) {
-          const [sx, sy] = project(x + .3, y + .5);
-          line([[sx - 7, sy], [sx + 7, sy]], '#d3e8d799');
+    // Cache the landscape; actors, fountain jets and lamps still animate every frame.
+    const nextSceneryKey = JSON.stringify([width, height, canvas.width, canvas.height, camera, night, view.showGrid, state.land, view.landSelection, Math.floor(time * 2)]);
+    if (sceneryKey === nextSceneryKey) {
+      ctx.drawImage(scenery, 0, 0, width, height);
+    } else {
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, night ? '#23385d' : '#80c9e9');
+      sky.addColorStop(.65, night ? '#6a8491' : '#d2ebe2');
+      sky.addColorStop(1, night ? '#8e9d9b' : '#fff1ce');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+      for (let i = 0; i < 5; i++) {
+        const px = i * width / 4 - 60;
+        polygon([[px - 130, height * .46], [px + 50, height * .16 + i % 2 * 40], [px + 260, height * .46]], night ? '#526679' : '#a9c5bd');
+        polygon([[px + 20, height * .22 + i % 2 * 40], [px + 50, height * .16 + i % 2 * 40], [px + 95, height * .23 + i % 2 * 40]], '#dce6ce77');
+      }
+      for (let i = 0; i < 3; i++) {
+        ellipse((i * 317 + 170 + time * 2) % (width + 200) - 100, 60 + i * 34, 70, 13, '#fff9df55');
+      }
+      // Faraway floating gardens make the sky feel like another place to explore.
+      for (let i = 0; i < 3; i++) {
+        const ix = width * (.17 + i * .32);
+        const iy = 37 + i % 2 * 26;
+        polygon([[ix - 50, iy], [ix + 49, iy], [ix + 15, iy + 45], [ix - 6, iy + 57]], night ? '#64758c' : '#8cacc2');
+        polygon([[ix - 50, iy], [ix - 10, iy + 5], [ix - 6, iy + 57], [ix - 26, iy + 29]], '#5c839e88');
+        polygon([[ix + 49, iy], [ix + 19, iy + 8], [ix + 15, iy + 45], [ix + 32, iy + 24]], '#d1e7df66');
+        ellipse(ix, iy - 2, 50, 12, night ? '#799786' : '#a9c88d');
+        for (let j = 0; j < 3; j++) {
+          const tx = ix - 20 + j * 18;
+          ctx.fillStyle = '#f2e5cb';
+          ctx.fillRect(tx - 4, iy - 21 - j % 2 * 14, 8, 22 + j % 2 * 14);
+          ctx.fillStyle = '#8badbd';
+          ctx.fillRect(tx - 1, iy - 16 - j % 2 * 14, 2, 6);
+          polygon([[tx - 7, iy - 21 - j % 2 * 14], [tx, iy - 32 - j % 2 * 14], [tx + 7, iy - 21 - j % 2 * 14]], '#638eb2');
         }
-        if (reserve) {
-          if (owned) tile(x, y, '#d8e3ad22', '#eff2d08c');
-          if (view.landSelection?.includes(local)) tile(x, y, '#f5dea28f', '#fff4b9');
+        line([[ix + 25, iy + 5], [ix + 25, iy + 62]], '#dcf9f080', 5);
+        line([[ix + 24, iy + 5], [ix + 24, iy + 62]], '#ffffffaa', 1);
+      }
+      const edge = [project(0, 0), project(28, 0), project(28, 28), project(0, 28)];
+      polygon([edge[1], edge[2], [edge[2][0], edge[2][1] + 65], [edge[1][0], edge[1][1] + 65]], '#7c8e71');
+      polygon([edge[2], edge[3], [edge[3][0], edge[3][1] + 65], [edge[2][0], edge[2][1] + 65]], '#98a57b');
+      for (let y = 0; y < 28; y++) {
+        for (let x = 0; x < 28; x++) {
+          const road = x === 6 || x === 21 || y === 6 || y === 21 || (x >= 11 && x <= 16 && y >= 6 && y <= 9);
+          const water = y >= 26 && x > 5 && x < 25;
+          const reserve = x >= 8 && x < 20 && y >= 10 && y < 20;
+          const local = key(x - 8, y - 10);
+          const owned = reserve && state.land.includes(local);
+          const noise = Math.floor(grain(x, y) * 4);
+          tile(x, y, water ? ['#68b8c2', '#75c3c7'][noise % 2] : road ? '#b8b297' : owned ? '#a6c579' : reserve ? '#b3ce8e' : ['#91b978', '#9bc17f', '#a6c887', '#96ba7b'][noise]);
+          groundDetail(x, y, road, water, time);
+          if (water && noise === 1) {
+            const [sx, sy] = project(x + .3, y + .5);
+            line([[sx - 7, sy], [sx + 7, sy]], '#d3e8d799');
+          }
+          if (reserve) {
+            if (owned || view.showGrid) tile(x, y, '#d8e3ad0a', view.showGrid ? '#f4f4c666' : undefined);
+            if (view.landSelection?.includes(local)) tile(x, y, '#f5dea28f', '#fff4b9');
+          }
         }
       }
+      scenery.width = canvas.width;
+      scenery.height = canvas.height;
+      scenery.getContext('2d').drawImage(canvas, 0, 0);
+      sceneryKey = nextSceneryKey;
     }
     const objects = [];
+    for (const [x, y] of [[7, 7], [19.7, 7], [7, 20.5], [21.7, 14], [10, 22]]) {
+      objects.push({ depth: x + y, draw: () => lamp(x, y, night) });
+    }
+    for (let i = 0; i < 20; i++) {
+      const x = i < 10 ? 7.3 + i * 1.25 : 7.3 + (i - 10) * 1.25;
+      const y = i < 10 ? 9.5 : 20.5;
+      objects.push({ depth: x + y, draw: () => flowers(x, y, ['#e7a8bc', '#ae9cdb', '#fff0bb'][i % 3], 6) });
+    }
     for (let i = 0; i < 40; i++) {
       const x = (i * 7 + 1) % 28;
       const y = (i * 11 + 1) % 26;
@@ -332,9 +474,21 @@ export function createRenderer(canvas) {
       ellipse(fx, fy, 44 * s, 19 * s, '#c2c5b0');
       ellipse(fx, fy - 4 * s, 36 * s, 14 * s, '#85b8b7');
       ellipse(fx, fy - 7 * s, 29 * s, 9 * s, '#b1d7cc');
+      for (let i = 0; i < 12; i++) {
+        const angle = i * TAU / 12;
+        const px = fx + Math.cos(angle) * 40 * s;
+        const py = fy + Math.sin(angle) * 16 * s;
+        line([[px, py - 3 * s], [px, py + 2 * s]], '#919c9c', s);
+      }
       line([[fx, fy - 8 * s], [fx, fy - 32 * s]], '#dbdfc5', 9 * s);
       ellipse(fx, fy - 31 * s, 20 * s, 6 * s, '#dfe6cc');
+      polygon(Array.from({ length: 10 }, (_, i) => {
+        const angle = -Math.PI / 2 + i * Math.PI / 5;
+        const radius = (i % 2 ? 5 : 11) * s;
+        return [fx + Math.cos(angle) * radius, fy - 45 * s + Math.sin(angle) * radius];
+      }), '#ffe49a', '#d5b366');
       for (let i = 0; i < 4; i++) line([[fx + Math.cos(i * 1.6 + time) * 14 * s, fy - 30 * s], [fx + Math.cos(i * 1.6 + time) * 22 * s, fy - 8 * s]], '#c8e8de', 1.4 * s);
+      ellipse(fx + Math.sin(time) * 3 * s, fy - 7 * s, 22 * s, 6 * s, '#e5fff133');
       label('星の広場', fx, fy + 29 * s);
     } });
     for (const place of PLACES) objects.push({ depth: place.x + place.y + 2, draw: () => {
@@ -379,7 +533,7 @@ export function createRenderer(canvas) {
         const x = building.x + 8;
         const y = building.y + 10;
         if (['home', 'shop', 'public', 'special'].includes(building.kind) && building.recipe !== 'star') house(x, y, w, h, { ...building, night });
-        else decor(building, x, y);
+        else decor({ ...building, night }, x, y);
       } });
     }
     if (state.land.length) {
@@ -409,16 +563,18 @@ export function createRenderer(canvas) {
       }
       ctx.save();
       ctx.globalAlpha = .6;
-      house(b.x + 8, b.y + 10, b.rotation % 2 ? b.h : b.w, b.rotation % 2 ? b.w : b.h, b);
+      if (['home', 'shop', 'public', 'special'].includes(b.kind) && b.recipe !== 'star') {
+        house(b.x + 8, b.y + 10, b.rotation % 2 ? b.h : b.w, b.rotation % 2 ? b.w : b.h, b);
+      } else decor({ ...b, night }, b.x + 8, b.y + 10);
       ctx.restore();
     }
     if (night) {
-      ctx.fillStyle = '#233d672a';
+      ctx.fillStyle = '#233d6755';
       ctx.fillRect(0, 0, width, height);
       for (let i = 0; i < 28; i++) ellipse((i * 137) % width, (i * 47) % (height * .4), 1, 1, '#fff3b8');
     }
     // A compact map keeps the reserved town and world destinations easy to locate.
-    if (height < 350) return;
+    if (height < 350 || (height < 400 && width < 500)) return;
     const mapX = width - 95;
     const mapY = height - (view.hasControls ? 215 : 107);
     ctx.fillStyle = '#f9f7e6d9';
@@ -445,14 +601,21 @@ export function createRenderer(canvas) {
     const ox = (width - 16 * scale) / 2;
     const oy = top + (available - 12 * scale) / 2;
     dungeonLayout = { ox, oy, scale };
-    ctx.fillStyle = '#203642';
+    const cavern = ctx.createLinearGradient(0, 0, width, height);
+    cavern.addColorStop(0, '#162f48');
+    cavern.addColorStop(.5, '#32565c');
+    cavern.addColorStop(1, '#243953');
+    ctx.fillStyle = cavern;
     ctx.fillRect(0, 0, width, height);
     for (let y = 0; y < 12; y++) {
       for (let x = 0; x < 16; x++) {
         const wall = x === 0 || y === 0 || x === 15 || y === 11;
         const noise = (x * 17 + y * 31 + game.floor * 7) % 5;
-        ctx.fillStyle = wall ? '#5c7774' : ['#435e60', '#466364', '#4b6866', '#486664', '#405e61'][noise];
+        ctx.fillStyle = wall ? '#5c7774' : ['#456668', '#476b6e', '#4c706e', '#496b69', '#426368'][noise];
         ctx.fillRect(ox + x * scale, oy + y * scale, scale - 1, scale - 1);
+        if (!wall) {
+          line([[ox + x * scale + 2, oy + (y + 1) * scale - 3], [ox + x * scale + 2, oy + y * scale + 2], [ox + (x + 1) * scale - 3, oy + y * scale + 2]], '#a0c0ab20', 1);
+        }
         if (wall) {
           ctx.fillStyle = '#88a29a';
           ctx.fillRect(ox + x * scale + 2, oy + y * scale + 2, scale - 4, 5);
@@ -469,6 +632,13 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
+    // Light falls from openings above the ruins without masking combat warnings.
+    for (const x of [3, 12]) {
+      const beam = ctx.createLinearGradient(x, 0, x + 2, 10);
+      beam.addColorStop(0, '#c5edda1f');
+      beam.addColorStop(1, '#c5edda00');
+      polygon([[x, .8], [x + .8, .8], [x + 4, 10.7], [x + 1, 10.7]], beam);
+    }
     // Moss, carved rings, and luminous stone clusters give the ruins a quiet, living character.
     for (let i = 0; i < 24; i++) {
       const x = 1.2 + (i * 37 % 134) / 10;
@@ -494,15 +664,16 @@ export function createRenderer(canvas) {
       const x = i < 4 ? .65 : 15.25;
       const y = 2 + i % 4 * 2.4;
       const glow = ctx.createRadialGradient(x, y, .05, x, y, 1.6);
-      glow.addColorStop(0, '#abd8d526');
+      glow.addColorStop(0, i % 2 ? '#c9afff69' : '#7ff1e778');
       glow.addColorStop(1, '#8fcdd400');
       ctx.fillStyle = glow;
       ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);
-      polygon([[x - .23, y + .15], [x - .18, y - .4], [x + .02, y - .7], [x + .24, y - .2], [x + .2, y + .12]], '#9ac3cd', '#cee4d6');
+      polygon([[x - .23, y + .15], [x - .18, y - .4], [x + .02, y - .7], [x + .24, y - .2], [x + .2, y + .12]], '#a4e4e9', '#e5ffe6');
       polygon([[x + .02, y - .7], [x + .24, y - .2], [x + .2, y + .12], [x + .03, y - .04]], '#7894b6');
       polygon([[x - .43, y + .2], [x - .49, y - .1], [x - .35, y - .3], [x - .22, y + .1]], '#b7acd0');
     }
     for (const pillar of room.pillars) {
+      ellipse(pillar.x + .25, pillar.y + .45, .8, .25, '#142f4144');
       ctx.fillStyle = '#76958d';
       ctx.fillRect(pillar.x - .5, pillar.y - .7, 1, 1.1);
       ctx.fillStyle = '#a6b6a0';
@@ -512,6 +683,13 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = '#c3d4b788';
       ctx.lineWidth = .035;
       ctx.strokeRect(pillar.x - .23, pillar.y - .38, .3, .3);
+      line([[pillar.x - .5, pillar.y + .05], [pillar.x + .5, pillar.y + .05]], '#3d625c', .04);
+      line([[pillar.x, pillar.y - .45], [pillar.x, pillar.y + .05]], '#3d625c', .025);
+    }
+    for (const x of [3.3, 12.2]) {
+      line([[x - .6, 1.15], [x + .6, 1.15]], '#c8b788', .07);
+      polygon([[x - .45, 1.2], [x + .45, 1.2], [x + .45, 2.2], [x, 2.55], [x - .45, 2.2]], '#8175a7');
+      polygon([[x, 1.4], [x + .2, 1.8], [x, 2.2], [x - .2, 1.8]], '#e1d5a2');
     }
     const clear = room.enemies.every((e) => e.hp <= 0);
     ctx.fillStyle = clear ? '#c1cdae' : '#718580';
@@ -673,12 +851,28 @@ export function createRenderer(canvas) {
       });
     } else {
       polygon([[-220, -80], [-220, -240], [170, -240], [170, -80]], '#efe0bc', '#b9b58d');
-      ctx.fillStyle = '#b3c9b9';
+      for (let i = 0; i < 5; i++) {
+        line([[-215, -225 + i * 28], [165, -225 + i * 28]], '#d3bf992e', 1);
+      }
+      for (const x of [-218, -45, 168]) line([[x, -235], [x, -78]], '#a3845a', 6);
+      ctx.fillStyle = '#8baea7';
       ctx.fillRect(-155, -212, 85, 79);
-      ctx.fillStyle = '#d6e3ce';
+      const glass = ctx.createLinearGradient(-150, -207, -75, -138);
+      glass.addColorStop(0, '#8ec9d7');
+      glass.addColorStop(1, '#ebf7d8');
+      ctx.fillStyle = glass;
       ctx.fillRect(-150, -207, 75, 69);
+      line([[-145, -148], [-100, -203]], '#ffffff88', 7);
+      line([[-122, -145], [-80, -196]], '#ffffff66', 3);
       line([[-112, -207], [-112, -138]], '#a5b393', 4);
       line([[-150, -173], [-75, -173]], '#a5b393', 4);
+      ctx.fillStyle = '#a48d65';
+      ctx.fillRect(-163, -131, 100, 9);
+      for (let i = 0; i < 7; i++) {
+        const px = -151 + i * 12;
+        ellipse(px, -132, 9, 6, '#6a9b6f');
+        ellipse(px, -138, 4, 4, i % 2 ? '#f6d779' : '#d898b2');
+      }
       const awning = flower ? '#b68c9f' : '#b18568';
       polygon([[-240, -242], [190, -242], [220, -200], [-270, -200]], awning);
       for (let i = 0; i < 11; i++) polygon([[-230 + i * 38, -242], [-210 + i * 38, -242], [-200 + i * 42, -200], [-224 + i * 42, -200]], '#f6e6c5');
@@ -693,6 +887,11 @@ export function createRenderer(canvas) {
       polygon([[-160, -10], [220, -10], [220, 70], [-160, 70]], '#bb9c72', '#9d8866');
       polygon([[-230, -50], [-160, -10], [-160, 70], [-230, 30]], '#a58c66');
       for (let i = 0; i < 7; i++) line([[-140 + i * 50, 3], [-140 + i * 50, 63]], '#e5c99c', 3);
+      for (let i = 0; i < 7; i++) {
+        const px = -138 + i * 50;
+        line([[px + 8, 13], [px + 4, 37], [px + 9, 56]], '#9e7d533b', 1);
+        ellipse(px + 20, 34, 3, 6, '#a2845c44');
+      }
       if (flower) {
         for (let i = 0; i < 5; i++) {
           const x = -170 + i * 70;
@@ -701,7 +900,8 @@ export function createRenderer(canvas) {
             const px = x + Math.sin(j * 3.5) * 20;
             const py = -83 - j % 2 * 16;
             line([[x, -40], [px, py]], '#78966d', 3);
-            ellipse(px, py, 9, 9, ['#cf91a9', '#e4c76c', '#a5a2d4'][i % 3]);
+            ellipse(px - 5, py + 13, 8, 3, '#6b986a');
+            for (let petal = 0; petal < 5; petal++) ellipse(px + Math.cos(petal * TAU / 5) * 7, py + Math.sin(petal * TAU / 5) * 7, 6, 6, ['#df8eae', '#f2cb65', '#ad9fdf'][i % 3]);
             ellipse(px, py, 3, 3, '#f5dfad');
           }
         }
@@ -730,6 +930,11 @@ export function createRenderer(canvas) {
       ellipse(155, 119, 22, 14, '#decba3');
       ellipse(169, 108, 15, 14, '#decba3');
       ellipse(173, 106, 2, 2, '#526351');
+      ellipse(162, 106, 2, 2, '#526351');
+      ellipse(156, 103, 4, 10, '#b69070');
+      ellipse(181, 103, 4, 10, '#b69070');
+      ellipse(168, 113, 2, 1.5, '#a47a6c');
+      line([[138, 118], [129, 107]], '#decba3', 7);
     }
     ctx.restore();
     label(game.id === 'farm' ? '赤い星で、小さな命を育てる。' : flower ? '気持ちを束ねて、花束に。' : '焼きたてのしあわせ、お届け。', width / 2, height - (height < 350 ? 18 : 135), '#58745f', '#f9f6e4e6', 13);

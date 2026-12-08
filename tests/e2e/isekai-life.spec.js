@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
 
 test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → 火星 → リロード', async ({ page }) => {
   test.setTimeout(240000);
@@ -147,11 +148,55 @@ test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → �
   await page.locator('#close-modal').click();
   expect((await snapshot()).state.chest.space).toBe(1);
   const before = (await snapshot()).state;
+  // A paid, unconfirmed purchase is refunded on restart while the entire town survives.
+  await tab('shops');
+  await page.locator('#shop-select').selectOption('basic');
+  await page.locator('#qty-wood').fill('2');
+  await page.locator('[data-action="buyMaterial"][data-id="wood"]').click();
+  expect((await snapshot()).state.money).toBe(before.money - 10000);
   await page.reload();
   await action('continue').click();
   expect((await snapshot()).state).toEqual(before);
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('バックアップ・ファイル復元で進行中の冒険や仕事を破棄し、読込後の街だけを続ける', async ({ page }) => {
+  test.setTimeout(60000);
+  let town = createLife(42);
+  for (let i = 0; i < 6; i++) town = transact(town, { type: 'job', job: 'flowers', quality: 1 });
+  town = transact(town, { type: 'land', cells: suggestLand(town, 20) });
+  town = transact(town, { type: 'gacha' });
+  const pending = transact(town, { type: 'buyMaterial', item: 'wood', count: 2 });
+  await page.addInitScript((save) => {
+    localStorage.setItem('kids-game-lab:isekai-life:v1', JSON.stringify(save));
+    localStorage.setItem('kids-game-lab:isekai-life:v1:backup', JSON.stringify(save));
+  }, pending);
+  await page.goto('/games/isekai-life/?debug=1&duration=5');
+  await page.clock.install();
+  await page.locator('[data-action="continue"]').click();
+  for (const mode of ['work', 'dungeon']) {
+    await page.locator(`[data-action="tab"][data-id="${mode}"]`).click();
+    await page.locator(mode === 'work' ? '[data-action="jobStart"][data-id="flowers"]' : '[data-action="dungeonStart"]').click();
+    await page.locator('#settings').click();
+    await page.locator('[data-action="backup"]').click();
+    await page.locator('[data-action="restore"]').click();
+    await page.clock.runFor(6000);
+    const restored = await page.evaluate(() => window.__isekai);
+    expect(restored.scene).toBe('town');
+    expect(restored.job).toBeNull();
+    expect(restored.dungeon).toBeNull();
+    expect(restored.state).toEqual(town);
+    await expect(page.locator('#wallet')).toContainText('ブロンズ');
+  }
+  await page.locator('[data-action="tab"][data-id="dungeon"]').click();
+  await page.locator('[data-action="dungeonStart"]').click();
+  await page.locator('#settings').click();
+  await page.locator('#import-file').setInputFiles({ name: 'town.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pending)) });
+  await page.locator('#confirm-import').click();
+  await page.clock.runFor(6000);
+  expect(await page.evaluate(() => window.__isekai.state)).toEqual(town);
+  expect(await page.evaluate(() => window.__isekai.scene)).toBe('town');
 });
 
 test('タッチ移動・横向きのメニュー・保存不能でも遊べる・壊れた読込を拒否', async ({ page }) => {

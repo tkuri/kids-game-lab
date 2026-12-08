@@ -24,16 +24,16 @@ export function writeSave(storage, state, { protect = false } = {}) {
 export function loadSave(storage) {
   try {
     const text = storage.getItem(SAVE_KEY);
-    if (!text) return { state: createLife(), exists: false, protect: false, message: '' };
+    if (!text) return { state: createLife(), exists: false, protect: false, saved: true, message: '' };
     try {
       const { state, refund } = settlePending(importSave(text));
       const result = refund ? writeSave(storage, state) : { ok: true };
-      return { state, exists: true, protect: false, message: refund ? `未確定の材料を返品し、${refund.toLocaleString('ja-JP')}円を返金したよ。${result.ok ? '' : result.message}` : '' };
+      return { state, exists: true, protect: false, saved: result.ok, message: refund ? `未確定の材料を返品し、${refund.toLocaleString('ja-JP')}円を返金したよ。${result.ok ? '' : result.message}` : '' };
     } catch {
-      return { state: createLife(), exists: true, protect: true, message: 'セーブを読みこめません。元のデータは残しています。せっていからバックアップを復元するかファイルを読みこんでね。' };
+      return { state: createLife(), exists: true, protect: true, saved: false, message: 'セーブを読みこめません。元のデータは残しています。せっていからバックアップを復元するかファイルを読みこんでね。' };
     }
   } catch {
-    return { state: createLife(), exists: false, protect: false, message: '保存が使えません。ファイルに書き出しながら遊べるよ。' };
+    return { state: createLife(), exists: false, protect: false, saved: false, message: '保存が使えません。ファイルに書き出しながら遊べるよ。' };
   }
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createLife, transact, suggestLand, landSign, settlePending, rank, rankIndex, evaluation, customRecipe, petBonus } from '../src/sim/life.js';
 import { validateSave, importSave } from '../src/sim/save.js';
-import { loadSave, writeSave, restoreBackup, SAVE_KEY, BACKUP_KEY } from '../src/storage.js';
+import { loadSave, writeSave, restoreBackup, replaceSave, SAVE_KEY, BACKUP_KEY } from '../src/storage.js';
 import { PETS, MATERIALS, FOODS, RANKS } from '../src/data/content.js';
 import { residentLand } from '../src/sim/residents.js';
 import { generateFloor, createDungeon, stepDungeon } from '../src/sim/dungeon.js';
@@ -166,6 +166,74 @@ test('reload refunds exactly once, backup restores previous transaction, disk fa
   assert.equal(writeSave(store, createLife(), { protect: true }).ok, false);
   assert.equal(store.getItem(SAVE_KEY), 'broken');
   assert.ok(store.getItem(BACKUP_KEY));
+});
+
+function developedTown() {
+  let state = createLife(42);
+  for (let i = 0; i < 8; i++) state = transact(state, { type: 'job', job: 'flowers', quality: 1 });
+  state = transact(state, { type: 'land', cells: suggestLand(state, 20) });
+  state = transact(state, { type: 'buyMaterial', item: 'wood', count: 48 });
+  state = transact(state, { type: 'buyMaterial', item: 'stone', count: 8 });
+  state = transact(state, { type: 'deposit' });
+  state = transact(state, { type: 'build', recipe: 'house', x: 1, y: 1, color: '#5588aa', rotation: 1 });
+  state = transact(state, { type: 'gacha' });
+  state = transact(state, { type: 'pet', id: state.activePet, name: 'ほしもち' });
+  state = transact(state, { type: 'equipment', item: 'wand' });
+  state = transact(state, { type: 'buyFood', item: 'potion', count: 2 });
+  state = transact(state, { type: 'job', job: 'farm', quality: 1 });
+  state = transact(state, { type: 'adventure', loot: ['ruby', 'diamond'], floor: 3, hp: 61 });
+  state = transact(state, { type: 'settings', settings: { muted: true, reduced: true } });
+  return state;
+}
+
+test('reload, backup and file restoration preserve all town assets and derived unlocks', () => {
+  const original = developedTown();
+  const pending = transact(transact(original, { type: 'buyMaterial', item: 'glass', count: 2 }), { type: 'buyMaterial', item: 'wood', count: 3 });
+  const expected = { ...structuredClone(pending), money: original.money, pending: [] };
+  const store = memoryStorage();
+  assert.equal(writeSave(store, pending).ok, true);
+  const loaded = loadSave(store);
+  assert.equal(loaded.saved, true);
+  assert.deepEqual(loaded.state, expected);
+  assert.deepEqual(loadSave(store).state, expected);
+  assert.equal(rank(loaded.state)[0], 'ブロンズ');
+  assert.deepEqual(evaluation(loaded.state), evaluation(original));
+  assert.doesNotThrow(() => transact(loaded.state, { type: 'job', job: 'farm', quality: 1 }));
+  store.setItem(BACKUP_KEY, JSON.stringify(pending));
+  store.setItem(SAVE_KEY, 'broken');
+  assert.deepEqual(restoreBackup(store), expected);
+  assert.deepEqual(loadSave(store).state, expected);
+  assert.equal(store.getItem(BACKUP_KEY), JSON.stringify(pending));
+  const file = settlePending(importSave(JSON.stringify(pending))).state;
+  replaceSave(store, file);
+  assert.deepEqual(loadSave(store).state, expected);
+  assert.equal(expected.chest.glass, undefined);
+  assert.equal(expected.chest.wood, 4);
+  assert.equal(expected.earned, original.earned);
+});
+
+test('failed refund writes never duplicate refunds or lose confirmed assets on retry', () => {
+  const original = developedTown();
+  const pending = transact(original, { type: 'buyMaterial', item: 'glass', count: 2 });
+  for (const failedKey of [BACKUP_KEY, SAVE_KEY]) {
+    const store = memoryStorage();
+    writeSave(store, pending);
+    const failing = {
+      getItem: store.getItem,
+      setItem(key, value) {
+        if (key === failedKey) throw new Error('Quota');
+        store.setItem(key, value);
+      },
+    };
+    for (let retry = 0; retry < 2; retry++) {
+      const loaded = loadSave(failing);
+      assert.equal(loaded.saved, false);
+      assert.deepEqual(loaded.state, { ...pending, money: original.money, pending: [] });
+      assert.deepEqual(importSave(store.getItem(SAVE_KEY)), pending);
+    }
+    assert.deepEqual(loadSave(store).state, { ...pending, money: original.money, pending: [] });
+    assert.deepEqual(loadSave(store).state, { ...pending, money: original.money, pending: [] });
+  }
 });
 
 test('AI resident parcels never intersect the player reservation, at every growth stage', () => {

@@ -27,7 +27,7 @@ const loaded = loadSave(storage);
 let state = loaded.state;
 let protect = loaded.protect;
 let exists = loaded.exists;
-let saved = true;
+let saved = loaded.saved;
 let scene = 'title';
 let tab = 'hub';
 let shop = 'basic';
@@ -191,6 +191,31 @@ function begin() {
   if (loaded.message) notify(loaded.message);
 }
 
+// A loaded town starts a new session; unfinished rewards and inputs cannot carry over.
+function applyTown(next) {
+  state = next;
+  gameJob = null;
+  dungeon = null;
+  preview = null;
+  movingBuilding = null;
+  landSelection = [];
+  target = null;
+  pointer = null;
+  pendingInput = {};
+  heldAttack = false;
+  keys.clear();
+  joystick.x = 0;
+  joystick.y = 0;
+  $('#stick span').style.transform = '';
+  walkTime = 0;
+  player.x = 12;
+  player.y = 8;
+  renderer.camera.x = 13;
+  renderer.camera.y = 12;
+  closeModal();
+  begin();
+}
+
 function renderHub() {
   const rating = evaluation(state);
   const goals = !state.jobs ? '地球で最初の仕事をしてみよう。' : !state.land.length ? '稼いだお金で、自分の土地を選ぼう。' : !state.buildings.length ? '材料を買って宝箱へ。小さな家を作ろう。' : !state.pets.length ? '相棒を迎える？ 花畑をつくる？ 次はあなた次第。' : rankIndex(state.earned) < 1 ? '仕事やお宝の売却でブロンズへ。火星への扉が開くよ。' : '火星の宇宙金属やお宝で、あなただけの建物を。';
@@ -253,7 +278,7 @@ function currentRecipe() {
 
 function makePreview(x, y) {
   const recipe = movingBuilding ? state.buildings.find((b) => b.id === movingBuilding) : currentRecipe();
-  preview = { ...recipe, x, y, rotation, color: buildColor };
+  preview = { ...recipe, recipe: movingBuilding ? recipe.recipe : recipeId, x, y, rotation, color: buildColor };
 }
 
 function renderBuild() {
@@ -478,9 +503,7 @@ function resetGame() {
     saved = false;
     notify('保存ができません。ファイルを書き出しながら遊んでね。');
   }
-  state = fresh;
-  closeModal();
-  begin();
+  applyTown(fresh);
   notify('リラ「まず星のゲートでお仕事。土地を買うと宝箱がもらえるよ。どこから遊んでも大丈夫！」');
 }
 
@@ -521,12 +544,11 @@ function dispatch(action, id) {
       return;
     case 'restore':
       try {
-        state = restoreBackup(storage);
+        const restored = restoreBackup(storage);
         protect = false;
         exists = true;
         saved = true;
-        closeModal();
-        scene === 'title' ? renderTitle() : renderPanel();
+        applyTown(restored);
         notify('バックアップから街を復元したよ');
       } catch {
         notify('使えるバックアップがありません。今のデータは変えていません。');
@@ -688,13 +710,11 @@ document.addEventListener('click', (event) => {
   if (event.target.id !== 'confirm-import' || !importCandidate) return;
   try {
     replaceSave(storage, importCandidate);
-    state = importCandidate;
     protect = false;
     saved = true;
     exists = true;
+    applyTown(importCandidate);
     importCandidate = null;
-    closeModal();
-    begin();
     notify('街を読みこんだよ');
   } catch {
     notify('端末に保存できないため読込を取りやめました。今の街は変えていません。');
@@ -889,7 +909,7 @@ function frame(now) {
   }
   if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced);
   else if (scene === 'job') renderer.drawJob(gameJob, state, reduced);
-  else renderer.drawTown(state, { player, time, reduced, hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
+  else renderer.drawTown(state, { player, time, reduced, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
   requestAnimationFrame(frame);
 }
 
@@ -900,7 +920,7 @@ if (debug && params.get('view')) {
   state.earned = 2600000;
   state.land = suggestLand(state, 100);
   state.chest = Object.fromEntries(Object.keys(MATERIALS).map((id) => [id, 200]));
-  for (const [recipe, x, y, color] of [['house', 1, 1, '#548eae'], ['cafe', 4, 1, '#bd8b9a'], ['flower', 1, 3, '#d491a6'], ['tree', 4, 4, '#84a276'], ['bench', 3, 3, '#bd8b9a'], ['pond', 5, 4, '#548eae'], ['florist', 1, 5, '#9d92bf']]) {
+  for (const [recipe, x, y, color] of [['house', 1, 1, '#548eae'], ['cafe', 4, 1, '#bd8b9a'], ['flower', 1, 3, '#d491a6'], ['tree', 4, 4, '#84a276'], ['bench', 3, 3, '#bd8b9a'], ['pond', 5, 4, '#548eae'], ['florist', 1, 5, '#9d92bf'], ['path', 2, 3, '#548eae'], ['path', 2, 4, '#548eae'], ['path', 3, 4, '#548eae'], ['lamp', 6, 3, '#548eae'], ['star', 7, 4, '#ab92cf']]) {
     try { state = transact(state, { type: 'build', recipe, x, y, color }); } catch { /* Fit within the sample parcel. */ }
   }
   state = transact(state, { type: 'gacha' });
@@ -909,6 +929,7 @@ if (debug && params.get('view')) {
   tab = params.get('view') === 'build' ? 'build' : 'hub';
   renderer.camera.x = 13;
   renderer.camera.y = 13;
+  if (tab === 'build') makePreview(6, 1);
   renderPanel();
   if (params.get('view') === 'dungeon') {
     renderDungeonEntry();
