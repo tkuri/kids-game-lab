@@ -1,5 +1,5 @@
-import { PLACES, PETS } from './data/content.js';
-import { key, buildingCells } from './sim/life.js';
+import { PLACES, PETS, CHESTS } from './data/content.js';
+import { key, buildingCells, chestProgress } from './sim/life.js';
 import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
@@ -7,6 +7,8 @@ import { DELIVERY_MAP } from './sim/planet-jobs.js';
 const TAU = Math.PI * 2;
 
 export function createRenderer(canvas) {
+  let chestState = null;
+  let chestLook = CHESTS[0];
   const ctx = canvas.getContext('2d');
   const camera = { x: 13, y: 12, zoom: 1, hw: 26, hh: 13 };
   let width = 1;
@@ -188,12 +190,24 @@ export function createRenderer(canvas) {
     const bz = project(x + w, y, z);
     const cz = project(x + w, y + h, z);
     const dz = project(x, y + h, z);
-    const wall = { crystal: '#a4c7df', brick: '#cc9c87', stone: '#bcc6be', space: '#9baec3', wood: '#efe2c0', timber: '#b9a180', glass: '#bfdcdb', marble: '#eee9df', plant: '#c3d7a7' }[options.wall] || '#efe2c0';
+    const wall = { crystal: '#a4c7df', brick: '#cc9c87', stone: '#bcc6be', space: '#9baec3', wood: '#d6b585', timber: '#98704f', glass: '#8bd9e0', marble: '#eee9df', plant: '#c3d7a7', rainbow: '#d9a3e8' }[options.wall] || '#efe2c0';
     polygon([[a[0] + 10, a[1] + 7], [b[0] + 10, b[1] + 7], [c[0] + 10, c[1] + 7], [d[0] + 10, d[1] + 7]], '#3a543522');
     const plaster = ctx.createLinearGradient(dz[0], dz[1], c[0], c[1]);
-    plaster.addColorStop(0, '#fff2d2');
+    plaster.addColorStop(0, options.wall === 'rainbow' ? '#f8b3bd' : wall);
+    if (options.wall === 'rainbow') {
+      plaster.addColorStop(.25, '#f8da8c');
+      plaster.addColorStop(.5, '#94dbba');
+      plaster.addColorStop(.75, '#91c7f1');
+    }
     plaster.addColorStop(1, wall);
-    polygon([b, c, cz, bz], options.wall === 'crystal' ? '#75b4d7' : '#c2b18c', '#9ba489');
+    const side = ctx.createLinearGradient(bz[0], bz[1], c[0], c[1]);
+    if (options.wall === 'rainbow') {
+      ['#efa9bf', '#f6d884', '#9bd7b0', '#91c6e8', '#c3a0e4'].forEach((color, i) => side.addColorStop(i / 4, color));
+    } else {
+      side.addColorStop(0, wall);
+      side.addColorStop(1, wall);
+    }
+    polygon([b, c, cz, bz], side, '#9ba489');
     polygon([c, d, dz, cz], plaster, '#a99c7d');
     line([dz, d, c, cz], '#9b805c', 3 * s);
     line([d, c], '#c3b191', 5 * s);
@@ -205,7 +219,35 @@ export function createRenderer(canvas) {
     if (options.wall === 'brick' || options.wall === 'stone') {
       for (let i = 1; i < 4; i++) {
         line([project(x, y + h, z * i / 4), project(x + w, y + h, z * i / 4)], '#a98e7b77', s);
+        line([project(x + w, y, z * i / 4), project(x + w, y + h, z * i / 4)], '#8f796b88', s);
+        for (let j = 0; j < w * 3; j++) {
+          const offset = (j + (i % 2) * .5) / 3;
+          if (offset < w) line([project(x + offset, y + h, z * (i - 1) / 4), project(x + offset, y + h, z * i / 4)], '#8f796b77', s);
+        }
+        for (let j = 0; j < h * 2; j++) {
+          const offset = (j + (i % 2) * .5) / 2;
+          if (offset < h) line([project(x + w, y + offset, z * (i - 1) / 4), project(x + w, y + offset, z * i / 4)], '#8f796b77', s);
+        }
       }
+    }
+    if (['wood', 'timber'].includes(options.wall)) {
+      for (let i = 1; i < 7; i++) {
+        line([project(x, y + h, z * i / 7), project(x + w, y + h, z * i / 7)], '#704c3288', s);
+        line([project(x + w, y, z * i / 7), project(x + w, y + h, z * i / 7)], '#704c3288', s);
+      }
+      const knot = project(x + w * .25, y + h, z * .55);
+      ellipse(knot[0], knot[1], 5 * s, 2 * s, '#76523988');
+    }
+    if (options.wall === 'marble') {
+      for (let i = 0; i < 3; i++) line([project(x + w * i / 3, y + h, 3), project(x + w * (i + .3) / 3, y + h, z * .4), project(x + w * (i + .8) / 3, y + h, z)], '#b6afc188', 1.5 * s);
+      for (let i = 0; i < 3; i++) line([project(x + w, y + h * i / 3, 3), project(x + w, y + h * (i + .3) / 3, z * .4), project(x + w, y + h * (i + .8) / 3, z)], '#b6afc188', 1.5 * s);
+    }
+    if (['glass', 'space', 'crystal'].includes(options.wall)) {
+      for (let i = 1; i <= 3; i++) line([project(x + w * i / 4, y + h, 3), project(x + w * i / 4, y + h, z - 3)], options.wall === 'space' ? '#b3ffff' : '#e8ffffaa', 2 * s);
+      for (let i = 1; i <= 3; i++) line([project(x + w, y + h * i / 4, 3), project(x + w, y + h * i / 4, z - 3)], options.wall === 'space' ? '#b3ffff' : '#e8ffffaa', 2 * s);
+      line([project(x + w * .15, y + h, z * .2), project(x + w * .7, y + h, z * .85)], '#edffffbb', 3 * s);
+      if (options.wall === 'space') line([project(x, y + h, z * .3), project(x + w, y + h, z * .3)], '#6bf3e6', 3 * s);
+      if (options.wall === 'space') line([project(x + w, y, z * .3), project(x + w, y + h, z * .3)], '#6bf3e6', 3 * s);
     }
     const roof = options.color || '#5c8eac';
     if (options.roof === 'flat') {
@@ -274,7 +316,8 @@ export function createRenderer(canvas) {
       line([[px, py - 6 * s], [px, py + 7 * s]], '#e8d5a7', s);
       line([[px - 5 * s, py], [px + 5 * s, py]], '#e8d5a7', s);
     }
-    const door = project(x + w, y + h * 0.5, 0);
+    const entrances = [[x + w / 2, y + h], [x + w, y + h / 2], [x + w / 2, y], [x, y + h / 2]];
+    const door = project(...entrances[options.rotation ?? 1]);
     ctx.fillStyle = '#8b7453';
     ctx.beginPath();
     ctx.roundRect(door[0] - 6 * s, door[1] - 26 * s, 12 * s, 27 * s, options.door === 'square' ? 0 : [8 * s, 8 * s, 0, 0]);
@@ -292,6 +335,26 @@ export function createRenderer(canvas) {
       ctx.shadowBlur = 22;
       ellipse(cz[0], cz[1] - 12 * s, 9 * s, 9 * s, '#d9faff');
       ctx.restore();
+    }
+    const emblems = { hall: '本', bookstore: '本', school: '学', museum: '絵', cinema: '★' };
+    if (emblems[options.recipe]) {
+      const sign = project(x + w / 2, y + h, z * .8);
+      label(emblems[options.recipe], sign[0], sign[1], '#45636d', '#fff5d9', 12);
+    }
+    if (options.recipe === 'school') {
+      const flag = project(x + w / 2, y + h / 2, z + 47);
+      line([[flag[0], flag[1]], [flag[0], flag[1] - 22 * s]], '#c6b78d', 2 * s);
+      polygon([[flag[0], flag[1] - 22 * s], [flag[0] + 15 * s, flag[1] - 16 * s], [flag[0], flag[1] - 10 * s]], roof);
+    }
+    if (options.recipe === 'observatory' || options.recipe === 'rocket') {
+      const scope = project(x + w / 2, y + h / 2, z + 28);
+      line([[scope[0], scope[1]], [scope[0] + 27 * s, scope[1] - 18 * s]], '#809aaf', 9 * s);
+      ellipse(scope[0] + 27 * s, scope[1] - 18 * s, 5 * s, 7 * s, '#b9e8ee');
+    }
+    if (options.recipe === 'spaceport') {
+      const p = project(x + w / 2, y + h / 2, z + 6);
+      polygon([[p[0] - 11 * s, p[1]], [p[0] - 9 * s, p[1] - 28 * s], [p[0], p[1] - 45 * s], [p[0] + 9 * s, p[1] - 28 * s], [p[0] + 11 * s, p[1]]], '#d8eef1', '#789dad');
+      ellipse(p[0], p[1] - 25 * s, 5 * s, 5 * s, '#83b8d4');
     }
   }
 
@@ -337,19 +400,24 @@ export function createRenderer(canvas) {
     line([[sx - 8 * s, sy - 23 * s], [sx + 7 * s, sy - 23 * s]], '#e8ba69', 3 * s);
   }
 
-  function chest(x, y, open = false) {
+  function chest(x, y, open = false, appearance = CHESTS[0]) {
     const [sx, sy] = project(x, y);
     const s = camera.zoom;
     ellipse(sx, sy + 3 * s, 15 * s, 6 * s, '#3b51352d');
-    ctx.fillStyle = '#9c7949';
+    ctx.fillStyle = appearance.color;
     ctx.fillRect(sx - 14 * s, sy - 18 * s, 28 * s, 20 * s);
-    ctx.fillStyle = open ? '#5a675c' : '#ceaa61';
+    ctx.fillStyle = open ? '#5a675c' : appearance.color;
     ctx.beginPath();
     ctx.roundRect(sx - 15 * s, sy - (open ? 28 : 22) * s, 30 * s, 12 * s, [8 * s, 8 * s, 0, 0]);
     ctx.fill();
     line([[sx - 9 * s, sy - 20 * s], [sx - 9 * s, sy]], '#e3cd8c', 3 * s);
     line([[sx + 9 * s, sy - 20 * s], [sx + 9 * s, sy]], '#e3cd8c', 3 * s);
     ellipse(sx, sy - 9 * s, 3 * s, 4 * s, '#ffdd87');
+    if (appearance === CHESTS[3] || appearance === CHESTS[4]) crystal(x, y, .55, appearance.color);
+    if (appearance === CHESTS[4]) {
+      const top = project(x, y, 42);
+      line([[sx - 21 * s, sy - 23 * s], top, [sx + 21 * s, sy - 23 * s]], '#8a7cbe', 5 * s);
+    }
   }
 
   function decor(building, x, y) {
@@ -360,6 +428,45 @@ export function createRenderer(canvas) {
         tile(x, y, '#cabd9f');
         groundDetail(x, y, true, false, 0);
         break;
+      case 'bridge': {
+        const w = building.rotation % 2 ? building.h : building.w;
+        const h = building.rotation % 2 ? building.w : building.h;
+        polygon([project(x, y), project(x + w, y), project(x + w, y + h), project(x, y + h)], '#81bdc8');
+        for (let i = 0; i < 7; i++) {
+          const t = (i + .5) / 7;
+          const points = building.rotation % 2 ? [project(x + .1, y + h * t, 6), project(x + w - .1, y + h * t, 6)] : [project(x + w * t, y + .1, 6), project(x + w * t, y + h - .1, 6)];
+          line(points, '#b9915e', 6 * s);
+        }
+        break;
+      }
+      case 'bus':
+        line([[sx, sy], [sx, sy - 45 * s]], '#768d93', 4 * s);
+        ellipse(sx, sy - 43 * s, 11 * s, 11 * s, building.color);
+        label('バス', sx, sy - 43 * s, '#365656', '#fff9e8', 9);
+        break;
+      case 'waterfall':
+        ellipse(sx, sy + 5 * s, 30 * s, 12 * s, '#7bbcc7');
+        polygon([[sx - 18 * s, sy], [sx - 17 * s, sy - 45 * s], [sx + 14 * s, sy - 39 * s], [sx + 22 * s, sy]], '#9cafa5');
+        line([[sx - 3 * s, sy - 40 * s], [sx + 4 * s, sy + 2 * s]], '#b2f1ec', 14 * s);
+        line([[sx - 3 * s, sy - 40 * s], [sx + 4 * s, sy + 2 * s]], '#f0ffef', 3 * s);
+        break;
+      case 'petLand':
+        tile(x, y, '#a8c595');
+        house(x + .2, y + .2, .8, .7, { color: building.color, night: building.night });
+        ellipse(sx + 25 * s, sy + 7 * s, 9 * s, 9 * s, '#e8be77');
+        line([[sx + 15 * s, sy - 10 * s], [sx + 30 * s, sy - 3 * s]], '#f5e5b9', 4 * s);
+        flowers(x + 1.6, y + 1.6, building.color, 5);
+        break;
+      case 'rainbowGate':
+        for (let i = 0; i < 5; i++) {
+          ctx.beginPath();
+          ctx.ellipse(sx + 14 * s, sy - 6 * s, (33 - i * 4) * s, (44 - i * 4) * s, 0, Math.PI, Math.PI * 2);
+          ctx.strokeStyle = ['#e6a4bb', '#e9c67e', '#9fc6a1', '#95bedc', '#bba3db'][i];
+          ctx.lineWidth = 4 * s;
+          ctx.stroke();
+        }
+        flowers(x + 1.5, y + 1.5, building.color);
+        break;
       case 'tree': tree(x + .5, y + .5); break;
       case 'flower': flowers(x + .5, y + .5, building.color); break;
       case 'park':
@@ -367,11 +474,20 @@ export function createRenderer(canvas) {
         tree(x + 2, y + 1.2, .7, '#8ca76b');
         flowers(x + 1, y + 2, building.color, 10);
         break;
-      case 'pond':
-        ellipse(sx + 15 * s, sy + 5 * s, 33 * s, 12 * s, '#c8d8b1');
-        ellipse(sx + 15 * s, sy + 5 * s, 28 * s, 9 * s, '#78b7bc');
-        line([[sx, sy + 3 * s], [sx + 20 * s, sy + 3 * s]], '#d2eece', s);
+      case 'pond': {
+        const w = building.rotation % 2 ? building.h : building.w;
+        const h = building.rotation % 2 ? building.w : building.h;
+        for (const [scale, color] of [[1, '#c8d8b1'], [.85, '#78b7bc']]) {
+          const points = Array.from({ length: 24 }, (_, i) => {
+            const angle = i / 24 * TAU;
+            return project(x + w / 2 + Math.cos(angle) * w * .48 * scale, y + h / 2 + Math.sin(angle) * h * .48 * scale);
+          });
+          polygon(points, color);
+        }
+        const center = project(x + w / 2, y + h / 2);
+        line([[center[0] - 8 * s, center[1]], [center[0] + 8 * s, center[1]]], '#d2eece', s);
         break;
+      }
       case 'fence':
         for (let i = 0; i < 4; i++) line([[sx - 15 * s + i * 10 * s, sy - 10 * s + i * 4 * s], [sx - 15 * s + i * 10 * s, sy - 25 * s + i * 4 * s]], '#e7dfba', 4 * s);
         line([[sx - 15 * s, sy - 20 * s], [sx + 15 * s, sy - 8 * s]], '#cabb91', 3 * s);
@@ -401,6 +517,10 @@ export function createRenderer(canvas) {
   }
 
   function drawTown(state, view) {
+    if (chestState !== state) {
+      chestState = state;
+      chestLook = CHESTS[chestProgress(state).style];
+    }
     resize();
     const time = view.reduced ? 0 : view.time;
     const night = view.night ?? Math.floor(view.time / 180) % 2 === 1;
@@ -549,20 +669,20 @@ export function createRenderer(canvas) {
       objects.push({ depth: building.x + building.y + 18 + w + h, draw: () => {
         const x = building.x + 8;
         const y = building.y + 10;
-        if (['home', 'shop', 'public', 'special'].includes(building.kind) && building.recipe !== 'star') house(x, y, w, h, { ...building, night });
+        if (['home', 'shop', 'public', 'leisure', 'special'].includes(building.kind) && !['star', 'petLand', 'rainbowGate'].includes(building.recipe)) house(x, y, w, h, { ...building, night });
         else decor({ ...building, night }, x, y);
       } });
     }
     if (state.land.length) {
       const [cx, cy] = state.land[0].split(',').map(Number);
-      objects.push({ depth: cx + cy + 19, draw: () => chest(cx + 8.5, cy + 10.5) });
+      objects.push({ depth: cx + cy + 19, draw: () => chest(cx + 8.5, cy + 10.5, false, chestLook) });
     }
-    for (const resident of residentScene(state, time)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
+    for (const resident of residentScene(state, time, view.festivalElapsed ?? null)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
       character(resident.x, resident.y, resident.color, false, time);
       character(resident.x - .5, resident.y + .6, resident.pet, true, time + 1);
       if (resident.visiting) {
         const [rx, ry] = project(resident.x, resident.y, 1.2);
-        label('♪', rx, ry, '#597c60', '#fff9e8e0', 13);
+        label(resident.use || '♪', rx, ry - 35 * s, '#597c60', '#fff9e8e0', 10);
       }
     } });
     objects.push({ depth: view.player.x + view.player.y + .4, draw: () => {
@@ -576,13 +696,23 @@ export function createRenderer(canvas) {
         const reacting = view.petMoment?.id === pet.id && view.petMoment.until > time;
         const bounce = reacting && !view.reduced ? Math.abs(Math.sin(time * 6)) * .15 : 0;
         character(pet.x, pet.y - bounce, species.color, true, time, species.id);
-        if (reacting) {
+        if (reacting || pet.visiting) {
           const [px, py] = project(pet.x, pet.y, .9);
-          label(view.petMoment.care === 'toy' ? '● ♪' : '♥', px, py - 5, '#b66c8e', '#fff9eb', 13);
+          label(reacting ? (view.petMoment.care === 'toy' ? '● ♪' : '♥') : 'ボールあそび ♪', px, py - 35 * s, '#b66c8e', '#fff9eb', 10);
         }
       } });
     }
     objects.sort((a, b) => a.depth - b.depth).forEach((object) => object.draw());
+    if (view.festivalElapsed !== null && view.festivalElapsed !== undefined) {
+      for (const b of state.buildings.filter((building) => building.recipe === 'flower')) {
+        const [fx, fy] = project(b.x + 8.5, b.y + 10.5);
+        for (let i = 0; i < 8; i++) {
+          const angle = i / 8 * TAU + (view.reduced ? 0 : time * .35);
+          ellipse(fx + Math.cos(angle) * 27 * s, fy + Math.sin(angle) * 12 * s - 15 * s, 3 * s, 2 * s, ['#f2c5d9', '#f3d67d', '#c1c5ed'][i % 3]);
+        }
+      }
+      label('花祭り ♪ 花畑にあつまろう！', width / 2, height * .23, '#87647c', '#fff3e7', 12);
+    }
     if (view.preview) {
       const b = view.preview;
       for (const cell of buildingCells(b)) {
@@ -591,10 +721,16 @@ export function createRenderer(canvas) {
       }
       ctx.save();
       ctx.globalAlpha = .6;
-      if (['home', 'shop', 'public', 'special'].includes(b.kind) && b.recipe !== 'star') {
+      if (['home', 'shop', 'public', 'leisure', 'special'].includes(b.kind) && !['star', 'petLand', 'rainbowGate'].includes(b.recipe)) {
         house(b.x + 8, b.y + 10, b.rotation % 2 ? b.h : b.w, b.rotation % 2 ? b.w : b.h, b);
       } else decor({ ...b, night }, b.x + 8, b.y + 10);
       ctx.restore();
+      const w = b.rotation % 2 ? b.h : b.w;
+      const h = b.rotation % 2 ? b.w : b.h;
+      const directions = [[w / 2, h + .3], [w + .3, h / 2], [w / 2, -.3], [-.3, h / 2]];
+      const [dx, dy] = directions[b.rotation];
+      const tip = project(b.x + 8 + dx, b.y + 10 + dy, 3);
+      label(['↙', '↘', '↗', '↖'][b.rotation], tip[0], tip[1], '#59492d', '#fff0bb', 16);
     }
     if (night) {
       ctx.fillStyle = '#233d6755';

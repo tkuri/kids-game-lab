@@ -1,4 +1,4 @@
-import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANETS, jobPlanet } from '../data/content.js';
+import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANETS, CHESTS, jobPlanet } from '../data/content.js';
 import { nextRandom } from './random.js';
 import { achievements } from './collections.js';
 import { RESIDENTS } from './residents.js';
@@ -11,8 +11,8 @@ export const inLand = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x 
 export const rankIndex = (earned) => RANKS.findLastIndex((rank) => earned >= rank[1]);
 export const rank = (state) => RANKS[rankIndex(state.earned)];
 
-export function treasureMaterial(value) {
-  const id = value < 30000 ? 'wood' : value < 100000 ? 'stone' : 'crystal';
+export function treasureMaterial(value, treasureId) {
+  const id = treasureId === 'rainbow' ? 'rainbow' : value < 30000 ? 'wood' : value < 100000 ? 'stone' : 'crystal';
   return { id, count: Math.max(1, Math.floor(value / MATERIALS[id].price)) };
 }
 
@@ -25,6 +25,7 @@ export function createLife(seed = 123456) {
     land: [],
     buildings: [],
     chest: {},
+    chestStyle: null,
     pending: [],
     pets: [],
     activePet: null,
@@ -123,7 +124,7 @@ export function customRecipe(options) {
   requireRule(Object.hasOwn(MATERIALS, wall), '壁の材料が見つからないよ');
   requireRule(['triangle', 'flat', 'dome'].includes(roof) && ['round', 'square'].includes(door), '形を選んでね');
   requireRule(Number.isInteger(windows) && windows >= 0 && windows <= 4, '窓は0〜4こだよ');
-  const cost = { [wall]: Math.max(2, w * h * (wall === 'crystal' ? 1 : 8)) };
+  const cost = { [wall]: Math.max(2, w * h * (['crystal', 'rainbow'].includes(wall) ? 1 : 8)) };
   if (windows) cost.glass = (cost.glass || 0) + windows;
   return { name: 'じぶんの家', kind: 'home', w, h, wall, roof, windows, door, cost, unlock: 0 };
 }
@@ -132,6 +133,66 @@ export function canPlace(state, building, ignoreId = null) {
   if (!Number.isInteger(building.x) || !Number.isInteger(building.y) || !Number.isInteger(building.rotation) || building.rotation < 0 || building.rotation > 3) return false;
   const occupied = new Set(state.buildings.filter((b) => b.id !== ignoreId).flatMap(buildingCells));
   return buildingCells(building).every((cell) => state.land.includes(cell) && !occupied.has(cell) && cell !== state.land[0]);
+}
+
+export function recipeUnlocked(state, recipe, rating = evaluation(state)) {
+  return rating.score >= recipe.unlock && rankIndex(state.earned) >= (recipe.rank || 0);
+}
+
+export function chestProgress(state) {
+  const score = evaluation(state).score;
+  const level = CHESTS.findLastIndex((chest) => state.land.length >= chest.area && score >= chest.score);
+  const style = state.chestStyle === null || state.chestStyle === undefined ? level : Math.min(level, state.chestStyle);
+  return { level, style, ...CHESTS[style], delivery: state.land.length >= 40 && score >= 25 };
+}
+
+export function calendar(state) {
+  const elapsed = state.jobs + state.adventures;
+  const year = 1 + Math.floor(elapsed / 28);
+  return {
+    year,
+    day: 1 + elapsed % 28,
+    season: ['はる', 'なつ', 'あき', 'ふゆ'][Math.floor(elapsed % 28 / 7)],
+    flowers: state.buildings.filter((b) => b.recipe === 'flower').length,
+    celebrated: state.collection.includes(`festival:${year}`),
+  };
+}
+
+// Shared edges count, including the full footprint of rotated buildings.
+export function adjacent(a, b) {
+  const cells = new Set(buildingCells(b));
+  return buildingCells(a).some((cell) => {
+    const [x, y] = cell.split(',').map(Number);
+    return [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].some(([nx, ny]) => cells.has(key(nx, ny)));
+  });
+}
+
+export function townBonuses(state) {
+  const homes = state.buildings.filter((b) => b.kind === 'home');
+  const shops = state.buildings.filter((b) => b.kind === 'shop');
+  const gardens = state.buildings.filter((b) => b.kind === 'nature');
+  const roads = state.buildings.filter((b) => b.kind === 'path');
+  const remaining = new Set(roads);
+  const networks = [];
+  while (remaining.size) {
+    const group = [remaining.values().next().value];
+    remaining.delete(group[0]);
+    for (let i = 0; i < group.length; i++) {
+      for (const road of remaining) {
+        if (adjacent(group[i], road)) {
+          remaining.delete(road);
+          group.push(road);
+        }
+      }
+    }
+    networks.push(group);
+  }
+  return {
+    neighborhood: homes.filter((home) => shops.some((shop) => adjacent(home, shop))).length,
+    roads: homes.filter((home) => networks.some((network) => network.some((road) => adjacent(home, road)) && shops.some((shop) => network.some((road) => adjacent(shop, road))))).length,
+    waterside: gardens.filter((b) => b.recipe === 'flower' && gardens.some((other) => ['pond', 'waterfall'].includes(other.recipe) && adjacent(b, other))).length,
+    village: homes.filter((home) => gardens.some((garden) => adjacent(home, garden))).length,
+  };
 }
 
 export function evaluation(state) {
@@ -143,22 +204,23 @@ export function evaluation(state) {
   const shops = buildings.filter((b) => b.kind === 'shop' || b.kind === 'public').length;
   const density = count / Math.max(1, state.land.length);
   const harmony = buildings.filter((b) => buildings.some((other) => other.id !== b.id && Math.hypot(other.x - b.x, other.y - b.y) <= 3)).length;
+  const bonuses = townBonuses(state);
   const values = [
-    Math.min(100, homes * 18 + shops * 8 + harmony * 3),
-    Math.min(100, kinds.size * 7 + harmony * 3 + density * 30),
-    Math.min(100, nature * 18 + nature / Math.max(1, count) * 20),
-    Math.min(100, shops * 18 + count * 3),
+    Math.min(100, homes * 18 + shops * 8 + harmony * 3 + bonuses.neighborhood * 10 + bonuses.roads * 12 + bonuses.village * 6),
+    Math.min(100, kinds.size * 7 + harmony * 3 + density * 30 + bonuses.waterside * 12),
+    Math.min(100, nature * 18 + nature / Math.max(1, count) * 20 + bonuses.waterside * 10 + bonuses.village * 8),
+    Math.min(100, shops * 18 + count * 3 + bonuses.neighborhood * 8 + bonuses.roads * 10),
     Math.min(100, kinds.size * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12),
   ].map(Math.round);
   const score = Math.round(values.reduce((a, b) => a + b, 0) / 5);
   let stage = homes ? 1 : 0;
-  if (homes && count >= 3 && score >= 12) stage = 2;
+  if ((homes || nature >= 2 || shops >= 2) && count >= 3 && score >= 12) stage = 2;
   if (stage >= 2 && count >= 5 && shops + nature >= 2) stage = 3;
   if (stage >= 3 && count >= 8 && shops >= 2 && score >= 35) stage = 4;
   if (stage >= 4 && count >= 15 && score >= 50) stage = 5;
   if (stage >= 5 && count >= 25 && score >= 65) stage = 6;
   if (stage >= 6 && count >= 35 && score >= 80) stage = 7;
-  return { values, score, stage: STAGES[stage], visitors: Math.min(3, shops + nature) };
+  return { values, score, stage: STAGES[stage], bonuses, visitors: Math.min(3, shops + nature) };
 }
 
 export function petBonus(state, job) {
@@ -202,10 +264,28 @@ export function transact(state, action) {
     case 'buyMaterial': {
       const item = MATERIALS[action.item];
       requireRule(item, '材料が見つからないよ');
+      requireRule(rankIndex(next.earned) >= (item.rank || 0), 'ランクを上げると買えるよ');
       quantity(action.count, 999);
       const paid = item.price * action.count;
       pay(next, paid);
-      next.pending.push({ item: action.item, count: action.count, paid });
+      if (action.delivery) {
+        requireRule(chestProgress(next).delivery, '40㎡・評価25で宝箱へのお届けが使えるよ');
+        next.chest[action.item] = (next.chest[action.item] || 0) + action.count;
+        remember(next, `material:${action.item}`);
+      } else next.pending.push({ item: action.item, count: action.count, paid });
+      break;
+    }
+    case 'chestStyle':
+      requireRule(action.style === null || (Number.isInteger(action.style) && action.style >= 0 && action.style <= chestProgress(next).level), 'まだ使えない宝箱だよ');
+      next.chestStyle = action.style;
+      break;
+    case 'festival': {
+      const today = calendar(next);
+      requireRule(!today.celebrated && today.flowers >= 2, '花畑を2つ作ると、毎年お祭りをひらけるよ');
+      next.chest.rainbow = (next.chest.rainbow || 0) + 2;
+      remember(next, `festival:${today.year}`);
+      remember(next, 'material:rainbow');
+      bond(next);
       break;
     }
     case 'deposit':
@@ -224,7 +304,7 @@ export function transact(state, action) {
       break;
     case 'build': {
       const recipe = action.recipe === 'custom' ? customRecipe(action.options) : RECIPES[action.recipe];
-      requireRule(recipe && evaluation(next).score >= recipe.unlock, '街を育てると作れるよ');
+      requireRule(recipe && recipeUnlocked(next, recipe), '街の評価とランクを上げると作れるよ');
       const building = { ...recipe, cost: { ...recipe.cost }, recipe: action.recipe, id: next.nextId++, x: action.x, y: action.y, rotation: action.rotation || 0, color: action.color || '#548eae' };
       requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
       requireRule(canPlace(next, building), '宝箱以外の、自分の空き地に置こう');
@@ -239,10 +319,12 @@ export function transact(state, action) {
     case 'editBuilding': {
       const building = next.buildings.find((b) => b.id === action.id);
       requireRule(building, '建物を選んでね');
-      for (const field of ['x', 'y', 'rotation', 'color']) {
+      for (const field of ['x', 'y', 'rotation', 'color', 'roof', 'door']) {
         if (action[field] !== undefined) building[field] = action[field];
       }
       requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
+      requireRule(building.roof === undefined || ['triangle', 'flat', 'dome'].includes(building.roof), '屋根の形を選んでね');
+      requireRule(building.door === undefined || ['round', 'square'].includes(building.door), 'ドアの形を選んでね');
       requireRule(canPlace(next, building, building.id), 'その場所には置けないよ');
       break;
     }
@@ -368,7 +450,7 @@ export function transact(state, action) {
       const value = TREASURES.find((t) => t.id === action.item).value;
       next.treasures.splice(index, 1);
       if (action.craft) {
-        const material = treasureMaterial(value);
+        const material = treasureMaterial(value, action.item);
         next.chest[material.id] = (next.chest[material.id] || 0) + material.count;
         remember(next, `material:${material.id}`);
       }

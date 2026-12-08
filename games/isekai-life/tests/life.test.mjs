@@ -115,12 +115,13 @@ test('every material loses money on a buy/deposit/resell loop; food specialists 
   for (const [id, item] of Object.entries(MATERIALS)) {
     let state = rich();
     state.land = ['0,0'];
+    state.earned = 5000000;
     const initial = state.money;
     state = transact(state, { type: 'buyMaterial', item: id, count: 1 });
     state = transact(state, { type: 'deposit' });
     state = transact(state, { type: 'sellMaterial', item: id, count: 1 });
     assert.equal(state.money, initial - item.price + Math.floor(item.price * .4));
-    assert.equal(state.earned, 0);
+    assert.equal(state.earned, 5000000);
     assert.throws(() => transact(state, { type: 'sellMaterial', item: id, count: 1 }));
   }
   for (const item of Object.values(FOODS)) assert.ok(item.price < item.market);

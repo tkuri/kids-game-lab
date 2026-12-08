@@ -20,6 +20,7 @@ export const MATERIALS = {
   plant: { name: '花と苗セット', price: 5000, shop: 'garden', quality: '元気・小', color: '#88b969' },
   crystal: { name: '光るクリスタル', price: 200000, shop: 'magic', quality: '魔法・大', color: '#ab8ee8' },
   space: { name: '宇宙金属', price: 80000, shop: 'magic', quality: '火星・小', color: '#7fc6d4' },
+  rainbow: { name: 'にじのクリスタル', price: 200000, shop: 'magic', quality: 'にじ色・大', color: '#df9ed0', rank: 2 },
 };
 
 export const RECIPES = {
@@ -41,7 +42,30 @@ export const RECIPES = {
   petHouse: { name: 'ペットのおうち', w: 1, h: 1, cost: { wood: 8, plant: 2 }, kind: 'decor', unlock: 0 },
   gem: { name: '宝石のかざり', w: 1, h: 1, cost: { crystal: 1 }, kind: 'decor', unlock: 0 },
   rocket: { name: '星見の塔', w: 2, h: 2, cost: { space: 3, glass: 2, stone: 3 }, kind: 'special', unlock: 12 },
+  manor: { name: '洋館', w: 3, h: 2, cost: { brick: 24, timber: 12, glass: 4 }, kind: 'home', unlock: 15, rank: 1, wall: 'brick', roof: 'flat', windows: 4 },
+  bookstore: { name: '本屋', w: 2, h: 1, cost: { wood: 18, glass: 2 }, kind: 'shop', unlock: 0, wall: 'timber' },
+  school: { name: '学校', w: 3, h: 2, cost: { brick: 20, wood: 20, glass: 4 }, kind: 'public', unlock: 20, rank: 1, wall: 'brick', windows: 4 },
+  museum: { name: '美術館', w: 2, h: 2, cost: { marble: 6, glass: 4 }, kind: 'public', unlock: 30, rank: 2, wall: 'marble', roof: 'flat' },
+  cinema: { name: '映画館', w: 2, h: 2, cost: { brick: 18, glass: 3, space: 1 }, kind: 'leisure', unlock: 25, rank: 1, wall: 'brick', roof: 'flat' },
+  bus: { name: 'バス停', w: 1, h: 1, cost: { wood: 6, glass: 1 }, kind: 'transport', unlock: 0 },
+  bridge: { name: '橋', w: 2, h: 1, cost: { wood: 10, stone: 2 }, kind: 'path', unlock: 0 },
+  waterfall: { name: '滝', w: 2, h: 1, cost: { stone: 5, plant: 3 }, kind: 'nature', unlock: 12 },
+  petLand: { name: 'ペットランド', w: 2, h: 2, cost: { wood: 12, plant: 8 }, kind: 'special', unlock: 15 },
+  observatory: { name: '天文台', w: 2, h: 2, cost: { stone: 5, glass: 4, crystal: 2 }, kind: 'special', unlock: 25, rank: 1, wall: 'stone', roof: 'dome' },
+  spaceport: { name: '宇宙港', w: 3, h: 2, cost: { space: 8, crystal: 2, glass: 3 }, kind: 'special', unlock: 40, rank: 2, wall: 'space', roof: 'flat' },
+  rainbowGate: { name: 'にじの広場', w: 2, h: 2, cost: { rainbow: 2, crystal: 1, plant: 4 }, kind: 'special', unlock: 25, rank: 2 },
 };
+
+export const BUILD_CATEGORIES = { home: '住宅', shop: 'おみせ', public: '公共', leisure: 'あそび', transport: '交通', path: '道・橋', nature: '自然', special: '特別', decor: 'かざり' };
+
+// Appearance grows with the town; storage stays unlimited at every level.
+export const CHESTS = [
+  { name: '木の宝箱', area: 0, score: 0, color: '#ceaa61' },
+  { name: '銀の宝箱', area: 20, score: 12, color: '#bdcedc' },
+  { name: '金の宝箱', area: 40, score: 25, color: '#edc65c' },
+  { name: 'クリスタルの宝箱', area: 60, score: 40, color: '#b6a0e9' },
+  { name: '魔法の倉庫', area: 80, score: 55, color: '#88d7d0' },
+];
 
 export const PETS = [
   { id: 'dog', name: 'こいぬ', rarity: 'コモン', chance: 55, skill: 'bakery', color: '#e1ba7d', help: 'パンの注文時間が長くなる・配達の道案内' },

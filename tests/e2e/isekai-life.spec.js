@@ -1,6 +1,127 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
+import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
+
+test('街づくり2c：3サイズで無料編集・宝箱配送・祭り・保存の確認', async ({ browser }) => {
+  test.setTimeout(150000);
+  let town = createLife(42);
+  town.money = 10000000;
+  town.earned = 5000000;
+  town.land = Array.from({ length: 120 }, (_, i) => `${i % 12},${Math.floor(i / 12)}`);
+  town.chest = Object.fromEntries(Object.keys(MATERIALS).map((id) => [id, 200]));
+  for (const [recipe, x, y] of [['house', 1, 1], ['cafe', 3, 1], ['flower', 1, 3], ['pond', 2, 3], ['flower', 5, 4], ['tree', 5, 3], ['bookstore', 6, 1], ['bus', 5, 1], ['waterfall', 6, 3]]) {
+    town = transact(town, { type: 'build', recipe, x, y });
+  }
+  for (const [name, width, height] of [['pc', 1280, 800], ['mobile', 390, 844], ['tablet', 820, 1180]]) {
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width, height }, hasTouch: name !== 'pc', isMobile: name !== 'pc', reducedMotion: 'reduce' });
+    try {
+      await context.addInitScript((save) => {
+        if (!localStorage.getItem('kids-game-lab:isekai-life:v1')) localStorage.setItem('kids-game-lab:isekai-life:v1', JSON.stringify(save));
+      }, town);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      const action = (id) => page.locator(`[data-action="${id}"]`);
+      const tab = (id) => page.locator(`[data-action="tab"][data-id="${id}"]`).click();
+      const snapshot = () => page.evaluate(() => window.__isekai.state);
+      await action('continue').click();
+      await tab('build');
+      async function ground(x, y) {
+        await page.locator('#world').scrollIntoViewIfNeeded();
+        const point = await page.evaluate(([x, y]) => {
+          const [px, py] = window.__isekai.project(x, y);
+          const rect = document.querySelector('#world').getBoundingClientRect();
+          return { x: rect.left + px, y: rect.top + py };
+        }, [x, y]);
+        if (name === 'pc') await page.mouse.click(point.x, point.y);
+        else await page.touchscreen.tap(point.x, point.y);
+      }
+      await ground(9.5, 11.5);
+      await expect(page.locator('#panel h2')).toHaveText('小さな家を編集');
+      await action('rotate').click();
+      await page.locator('#edit-roof').selectOption('dome');
+      await page.locator('#edit-door').selectOption('square');
+      if (name === 'pc') await page.getByRole('button', { name: 'ピンクにする' }).click();
+      else await page.getByRole('button', { name: 'ピンクにする' }).tap();
+      await action('cancelBuild').click();
+      expect((await snapshot()).buildings[0]).toEqual(town.buildings[0]);
+      await page.locator('[data-action="moveBuilding"]').first().click();
+      await ground(15.5, 15.5);
+      await action('rotate').click();
+      await page.locator('#edit-roof').selectOption('dome');
+      if (name === 'pc') await page.getByRole('button', { name: 'ピンクにする' }).click();
+      else await page.getByRole('button', { name: 'ピンクにする' }).tap();
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      await page.clock.runFor(100);
+      await page.screenshot({ path: `test-results/isekai-phase2c/${name}-edit.png` });
+      await action('place').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/isekai-phase2c/${name}-confirm.png` });
+      await action('place').click();
+      const edited = await snapshot();
+      expect(edited.buildings[0]).toMatchObject({ x: 7, y: 5, rotation: 1, roof: 'dome', color: '#bb6699' });
+      expect(edited.chest).toEqual(town.chest);
+      expect(edited.money).toBe(town.money);
+      await tab('chest');
+      await page.locator('#chest-filter').selectOption('magic');
+      await page.locator('#chest-search').fill('にじ');
+      await page.locator('#chest-search').press('Tab');
+      await expect(page.locator('#panel')).toContainText('にじのクリスタル');
+      await expect(page.locator('#panel')).not.toContainText('ふつうの木材');
+      await page.screenshot({ path: `test-results/isekai-phase2c/${name}-chest.png` });
+      await tab('shops');
+      await page.locator('#direct-delivery').check();
+      await page.locator('#qty-wood').fill('3');
+      await page.locator('[data-action="buyMaterial"][data-id="wood"]').click();
+      expect((await snapshot()).pending).toEqual([]);
+      expect((await snapshot()).chest.wood).toBe(town.chest.wood + 3);
+      await page.locator('#shop-select').selectOption('market');
+      await page.locator('#qty-bread').fill('7');
+      await page.locator('[data-action="buyFood"][data-id="bread"]').click();
+      expect((await snapshot()).food.bread).toBe(7);
+      await tab('hub');
+      await action('festivalInfo').click();
+      await action('festival').click();
+      await expect(page.locator('#modal-content')).toContainText('花いっぱい');
+      expect((await snapshot()).chest.rainbow).toBe(town.chest.rainbow + 2);
+      await page.screenshot({ path: `test-results/isekai-phase2c/${name}-festival.png` });
+      await page.locator('#close-modal').click();
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      await page.clock.runFor(6500);
+      await page.screenshot({ path: `test-results/isekai-phase2c/${name}-festival-town.png` });
+      await page.locator('#settings').click();
+      const beforeSave = await snapshot();
+      await action('save').click();
+      const downloading = page.waitForEvent('download');
+      await action('export').click();
+      const download = await downloading;
+      const exported = await readFile(await download.path(), 'utf8');
+      expect(JSON.parse(exported)).toEqual(beforeSave);
+      const diskBefore = await page.evaluate(() => localStorage.getItem('kids-game-lab:isekai-life:v1'));
+      await page.locator('#import-file').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{broken') });
+      await expect(page.locator('#toast')).toContainText('今の街は変えていません');
+      expect(await page.evaluate(() => localStorage.getItem('kids-game-lab:isekai-life:v1'))).toBe(diskBefore);
+      await page.locator('#import-file').setInputFiles({ name: 'town.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
+      await expect(page.locator('#confirm-import')).toBeVisible();
+      expect(await snapshot()).toEqual(beforeSave);
+      await page.locator('#close-modal').click();
+      await page.locator('#settings').click();
+      await action('backup').click();
+      await expect(action('restore')).toBeVisible();
+      await action('restore').click();
+      expect(await snapshot()).toEqual(beforeSave);
+      await page.reload();
+      await action('continue').click();
+      expect(await snapshot()).toEqual(beforeSave);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('新しい配達の仕事を道順選択で遊び、完了報酬と惑星図鑑を保存する', async ({ page }) => {
   test.setTimeout(60000);

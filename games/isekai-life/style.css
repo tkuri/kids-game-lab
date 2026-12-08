@@ -98,6 +98,10 @@ p { font-size: 13px; line-height: 1.8; margin: 10px 0 16px; }
 input, select { border: 1px solid #cbd8c8; color: var(--ink); background: #fffdf7; border-radius: 8px; padding: 9px; max-width: 100%; min-height: 42px; }
 input[type="number"] { width: 78px; }
 input[type="color"] { width: 55px; padding: 4px; }
+.color-palette { gap: 7px; margin: 4px 0 12px; }
+.color-palette button { width: 43px; height: 43px; padding: 7px; border-radius: 50%; }
+.color-palette span { display: block; height: 100%; border-radius: 50%; background: var(--swatch); }
+.color-palette [aria-pressed="true"] { border: 3px solid #3d7567; padding: 5px; }
 label { font-size: 12px; display: block; margin: 10px 0; }
 label select { width: 100%; margin-top: 6px; }
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
@@ -182,6 +186,7 @@ dialog button { margin: 5px 0; }
   header > button { padding: 6px 10px; }
   main { grid-template-columns: minmax(0, 1fr) 300px; height: calc(100dvh - 135px); min-height: 0; }
   #panel { padding: 20px 18px; }
+  .color-palette { display: grid; grid-template-columns: repeat(3, 43px); }
   nav { height: 65px; gap: 1px; padding: 4px; }
   nav button { padding: 6px 12px; font-size: 11px; }
   #scene-label { left: 15px; top: 15px; }
@@ -190,6 +195,7 @@ dialog button { margin: 5px 0; }
   #guide { bottom: 115px; left: 12px; max-width: calc(100% - 24px); font-size: 11px; }
 }
 @media (max-width: 600px) {
+  .color-palette { display: flex; }
   main { display: flex; flex-direction: column; height: auto; min-height: calc(100dvh - 135px); }
   #scene { height: 43dvh; min-height: 285px; flex-shrink: 0; }
   #scene[data-mode="dungeon"] { height: 62dvh; min-height: 420px; }

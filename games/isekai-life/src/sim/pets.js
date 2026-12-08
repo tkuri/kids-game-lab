@@ -11,7 +11,7 @@ export function petReaction(pet, action) {
 }
 
 export function petScene(state, time, player, moving = false) {
-  const facilities = state.buildings.filter((b) => ['park', 'petHouse', 'flower'].includes(b.recipe));
+  const facilities = state.buildings.filter((b) => ['petLand', 'park', 'petHouse', 'flower'].includes(b.recipe));
   return state.pets.map((pet, index) => {
     const active = pet.id === state.activePet;
     const phase = (time + index * 5) % 24;
@@ -26,6 +26,7 @@ export function petScene(state, time, player, moving = false) {
       x: start.x + (center.x - start.x + Math.cos(angle) * .6) * travel,
       y: start.y + (center.y - start.y + Math.sin(angle) * .4) * travel,
       activity: facility?.recipe === 'petHouse' ? 'おうちでのんびり' : facility ? 'おにわでボールあそび' : 'ひなたであそぶ',
+      visiting: facility && travel === 1 ? facility.id : null,
     };
   });
 }

@@ -24,6 +24,7 @@ export function migrate(raw) {
     state.settings ??= { muted: false, reduced: false };
     state.version = VERSION;
   }
+  state.chestStyle ??= null;
   return state;
 }
 
@@ -43,6 +44,7 @@ export function validateSave(raw) {
   }));
   check(!state.land.length || connected(state.land));
   counts(state.chest, MATERIALS);
+  check(state.chestStyle === null || integer(state.chestStyle, 4));
   counts(state.food, FOODS);
   check(Array.isArray(state.pending) && state.pending.length <= 10000);
   for (const item of state.pending) {
@@ -56,6 +58,8 @@ export function validateSave(raw) {
     check(plain(building) && integer(building.id) && building.id > 0 && !ids.has(building.id));
     ids.add(building.id);
     check(integer(building.x, 11) && integer(building.y, 9) && integer(building.rotation, 3) && color(building.color));
+    check(building.roof === undefined || ['triangle', 'flat', 'dome'].includes(building.roof));
+    check(building.door === undefined || ['round', 'square'].includes(building.door));
     const expected = building.recipe === 'custom' ? customRecipe(building) : RECIPES[building.recipe];
     check(expected && building.w === expected.w && building.h === expected.h && building.kind === expected.kind);
     counts(building.cost, MATERIALS);

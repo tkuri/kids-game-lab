@@ -110,7 +110,7 @@ test('treasures sell or turn into remembered materials, build decorations, refun
     assert.equal(sold.money, treasure.value);
     assert.equal(crafted.money, 0);
     assert.equal(crafted.treasures.length, 0);
-    const material = treasureMaterial(treasure.value);
+    const material = treasureMaterial(treasure.value, treasure.id);
     assert.ok(crafted.chest[material.id] * MATERIALS[material.id].price * .4 <= treasure.value);
     assert.ok(crafted.collection.includes(`material:${material.id}`));
     assert.deepEqual(validateSave(crafted), crafted);
