@@ -1,9 +1,11 @@
-import { MATERIALS, RECIPES, PETS, FOODS, TREASURES, JOBS, PLACES, RANKS, PLANETS, jobPlanet } from './data/content.js';
-import { createLife, transact, rank, rankIndex, suggestLand, landSign, key, evaluation, petBonus, customRecipe, canPlace, buildingCells, settlePending, jobReward } from './sim/life.js';
+import { MATERIALS, RECIPES, PETS, FOODS, TREASURES, MONSTERS, JOBS, PLACES, RANKS, PLANETS, jobPlanet } from './data/content.js';
+import { createLife, transact, rank, rankIndex, suggestLand, landSign, key, evaluation, petBonus, customRecipe, canPlace, buildingCells, settlePending, jobReward, treasureMaterial } from './sim/life.js';
 import { rockGlow, poweredPipes, deliveryRoute } from './sim/planet-jobs.js';
 import { createJob, stepJob, jobQuality } from './sim/jobs.js';
-import { createDungeon, stepDungeon, DUNGEON_LEVELS } from './sim/dungeon.js';
-import { residentScene } from './sim/residents.js';
+import { createDungeon, stepDungeon, DUNGEON_LEVELS, DUNGEONS, dungeonUnlock, treasureFor } from './sim/dungeon.js';
+import { residentScene, residentComment, RESIDENTS } from './sim/residents.js';
+import { achievements } from './sim/collections.js';
+import { friendshipLevel, petReaction } from './sim/pets.js';
 import { importSave } from './sim/save.js';
 import { loadSave, writeSave, restoreBackup, replaceSave } from './storage.js';
 import { createRenderer } from './render.js';
@@ -54,6 +56,9 @@ let target = null;
 let pointer = null;
 let heldAttack = false;
 let pendingInput = {};
+let petMoment = null;
+let dungeonKind = 'cave';
+let dungeonLevel = 1;
 
 function notify(text) {
   $('#toast').textContent = text;
@@ -197,6 +202,7 @@ function applyTown(next) {
   state = next;
   gameJob = null;
   dungeon = null;
+  petMoment = null;
   preview = null;
   movingBuilding = null;
   landSelection = [];
@@ -219,12 +225,13 @@ function applyTown(next) {
 
 function renderHub() {
   const rating = evaluation(state);
+  const title = achievements(state).find((a) => state.collection.includes(`title:${a.id}`));
   const goals = !state.jobs ? '地球で最初の仕事をしてみよう。' : !state.land.length ? '稼いだお金で、自分の土地を選ぼう。' : !state.buildings.length ? '材料を買って宝箱へ。小さな家を作ろう。' : !state.pets.length ? '相棒を迎える？ 花畑をつくる？ 次はあなた次第。' : rankIndex(state.earned) < 1 ? '仕事やお宝の売却でブロンズへ。火星への扉が開くよ。' : '火星の宇宙金属やお宝で、あなただけの建物を。';
   panel.innerHTML = `<h2>おかえり、創り手。</h2><p>${goals}</p>
     <div class="card"><div class="row spread"><strong>${rating.stage}</strong><span class="tag">${state.land.length}㎡</span></div><p class="muted">あなたの街のいま</p>
     ${['住みやすさ', '美しさ', '自然', 'にぎわい', '個性'].map((label, i) => `<div class="stat"><span>${label}</span><span>${rating.values[i]}</span></div><div class="meter"><span style="width:${rating.values[i]}%"></span></div>`).join('')}</div>
     <div class="row">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
-    <h3>あなたの足あと</h3><p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.length}こ<br>体力 ${state.hp} / 100</p>
+    <h3>あなたの足あと</h3>${title ? `<span class="tag">✦ ${title.title}</span>` : ''}<p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.filter((id) => !id.startsWith('title:') && !id.startsWith('achievement:')).length}こ<br>体力 ${state.hp} / 100</p>
     ${button('コレクションを見る', 'collection', '', 'full')}`;
 }
 
@@ -260,7 +267,10 @@ function renderShops() {
   } else if (['market', 'food', 'medicine'].includes(shop)) {
     wares.innerHTML = `<p class="muted">${shop === 'market' ? '食料も薬もまとめて買える便利なお店。専門店なら少し安いよ。' : '専門のお店だから、お手ごろ価格。'} 食べなくても仕事や街づくりはできます。</p>` + Object.entries(FOODS).filter(([id]) => shop === 'market' || (shop === 'food' ? ['bread', 'rice'].includes(id) : !['bread', 'rice'].includes(id))).map(([id, item]) => `<div class="card"><strong>${item.name}</strong><p>体力 +${item.heal} · ${money(shop === 'market' ? item.market : item.price)}</p><div class="row"><input id="qty-${id}" aria-label="${item.name}の数" type="number" min="1" max="99" value="1" />${button('買う', 'buyFood', `data-id="${id}"`)}</div></div>`).join('');
   } else if (shop === 'treasure') {
-    wares.innerHTML = `<p>お宝を売って街を広げる？<br>光る建材にして、街を彩る？</p>` + TREASURES.filter((t) => state.treasures.includes(t.id)).map((item) => `<div class="card"><strong>${item.name} × ${state.treasures.filter((id) => id === item.id).length}</strong><p>${money(item.value)} / こ</p><div class="row">${button('1こ売る', 'sellTreasure', `data-id="${item.id}"`)}${button('建材にする', 'craftTreasure', `data-id="${item.id}"`)}</div><p class="muted">加工するとクリスタル ${Math.max(1, Math.floor(item.value / 200000))}こ</p></div>`).join('') + (!state.treasures.length ? '<div class="card">冒険で見つけたお宝を持ってきてね。</div>' : '');
+    wares.innerHTML = `<p>お宝を売って街を広げる？<br>建材にして、街を彩る？ クリスタルは「宝石のかざり」にもなるよ。</p>` + TREASURES.filter((t) => state.treasures.includes(t.id)).map((item) => {
+      const material = treasureMaterial(item.value);
+      return `<div class="card"><strong>${item.name} × ${state.treasures.filter((id) => id === item.id).length}</strong><p>${money(item.value)} / こ</p><div class="row">${button('1こ売る', 'sellTreasure', `data-id="${item.id}"`)}${button('建材にする', 'craftTreasure', `data-id="${item.id}"`)}</div><p class="muted">加工すると${MATERIALS[material.id].name} ${material.count}こ</p></div>`;
+    }).join('') + (!state.treasures.length ? '<div class="card">冒険で見つけたお宝を持ってきてね。</div>' : '');
   } else {
     wares.innerHTML = `<p>保存したそうびは、冒険でたおれても残るよ。</p>` + [['stick', '旅のつえ', 0, '近くの生き物と力くらべ'], ['sword', 'やさしい木の剣', 80000, '近くにすばやく、2の力'], ['wand', '星のステッキ', 120000, '少しはなれた所にも届く']].map(([id, name, price, text]) => `<div class="card"><strong>${name}</strong><p class="muted">${text}<br>${state.collection.includes(`equip:${id}`) || id === 'stick' ? '持っているよ' : money(price)}</p>${button(state.equipment === id ? 'そうび中' : 'そうびする', 'equip', `data-id="${id}"`)}</div>`).join('');
   }
@@ -309,17 +319,20 @@ function renderPets() {
     <div class="card"><strong>なかまを迎える · 10万円</strong><p class="muted">コモン55% / レア28% / SR12%<br>UR4% / レジェンド1%<br>ゲーム内通貨のみ。同じなかまは<br>なかよし経験+3になります。</p>${button('ペットガチャを1回', 'gacha', '', 'primary full')}</div>
     ${state.pets.map((pet) => {
       const species = PETS.find((p) => p.id === pet.species);
-      return `<div class="card ${state.activePet === pet.id ? 'selected' : ''}"><div class="row spread"><strong>${escape(pet.name)}</strong><span class="tag">${species.rarity}</span></div><p class="muted">${species.name} · なかよしLv${1 + Math.floor(pet.xp / 3)}<br>${species.help}<br>どのなかまも冒険を援護します。</p><input id="pet-name-${pet.id}" aria-label="${escape(pet.name)}の名前" maxlength="16" value="${escape(pet.name)}" /><div class="row">${button('名前をつける', 'rename', `data-id="${pet.id}"`)}${button(state.activePet === pet.id ? '一緒にいるよ' : '一緒に行く', 'activePet', `data-id="${pet.id}"`)}${button('ごはん', 'feedPet', `data-id="${pet.id}"`)}</div></div>`;
+      return `<div class="card ${state.activePet === pet.id ? 'selected' : ''}"><div class="row spread"><strong>${escape(pet.name)}</strong><span class="tag">${species.rarity}</span></div><p class="muted">${species.name} · なかよしLv${friendshipLevel(pet)}<br>${species.help}<br>どのなかまも冒険を援護します。</p><input id="pet-name-${pet.id}" aria-label="${escape(pet.name)}の名前" maxlength="16" value="${escape(pet.name)}" /><div class="row">${button('名前をつける', 'rename', `data-id="${pet.id}"`)}${button(state.activePet === pet.id ? '一緒にいるよ' : '一緒に行く', 'activePet', `data-id="${pet.id}"`)}</div><div class="row">${button('なでる', 'strokePet', `data-id="${pet.id}"`)}${button('ごはん', 'feedPet', `data-id="${pet.id}"`)}${button('おもちゃ', 'toyPet', `data-id="${pet.id}"`)}</div><p class="pet-reaction" role="status">${petMoment?.id === pet.id ? escape(petMoment.text) : 'Lv3・Lv5でしぐさが増えるよ。'}</p></div>`;
     }).join('')}
-    <p class="muted">なかよしは仕事・冒険・ごはん・おさんぽで育ちます。お世話を忘れても、いなくなりません。</p>`;
+    <p class="muted">なかよしは仕事・冒険・ごはん・おさんぽで育ちます。お世話を忘れても、いなくなりません。立ちどまると相棒もおにわへ。公園やペットのおうちを建ててみよう。</p>${button('ペット図鑑・出現率', 'collectionTab', 'data-id="pets"', 'full')}`;
 }
 
 function renderDungeonEntry() {
-  panel.innerHTML = `<h2>ほしあかりの洞窟</h2><p>ふしぎな生き物とやさしく力くらべ。<br>宝箱をひらいて、星のお宝を探そう。</p>
-    <label>難しさを選ぶ<select id="dungeon-level">${DUNGEON_LEVELS.map((level, i) => `<option value="${i + 1}">Lv${i + 1} · ${level.name}</option>`).join('')}</select></label>
+  if (rankIndex(state.earned) < dungeonUnlock(dungeonLevel)) dungeonLevel = 1;
+  panel.innerHTML = `<h2>冒険のとびら</h2><p>生き物の動きを見て、進む道をえらぼう。戦わず見つかるお宝もあるよ。</p>
+    <label>行き先<select id="dungeon-kind">${Object.entries(DUNGEONS).map(([id, d]) => `<option value="${id}" ${id === dungeonKind ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label><p class="muted">${DUNGEONS[dungeonKind].text}</p>
+    <label>難しさを選ぶ<select id="dungeon-level">${DUNGEON_LEVELS.map((level, i) => `<option value="${i + 1}" ${dungeonLevel === i + 1 ? 'selected' : ''} ${rankIndex(state.earned) < dungeonUnlock(i + 1) ? 'disabled' : ''}>Lv${i + 1} · ${level.name}${dungeonUnlock(i + 1) ? `（${RANKS[dungeonUnlock(i + 1)][0]}から）` : ''}</option>`).join('')}</select></label>
+    <p class="reward-range">大宝箱のお宝1こ：${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 1)).value)}〜${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 0)).value)}<br>大宝箱は各階の3部屋目とひみつの部屋に。生き物からは小さな宝石やこう石。奥ほどめずらしいお宝に出会えるよ。</p>
     <div class="card"><strong>準備はできた？</strong><p class="muted">体力 ${state.hp}/100 · そうび ${state.equipment === 'wand' ? '星のステッキ' : state.equipment === 'sword' ? '木の剣' : '旅のつえ'}<br>相棒：${escape(state.pets.find((p) => p.id === state.activePet)?.name || 'ひとりで冒険')}<br>いちばん深いところ：地下${state.deepest}階</p>${button('無料で休んで回復', 'rest')}</div>
-    ${button('洞窟へ出発', 'dungeonStart', '', 'primary full')}
-    <p class="muted">途中帰還はいつでもOK。たおれても街・お金・ペット・そうびは失いません。今回のお宝だけ半分になります。中断すると持ち帰り前のお宝は残りません。</p>`;
+    ${button('冒険へ出発', 'dungeonStart', '', 'primary full')}
+    <p class="muted">入口のスイッチ宝箱は、行き先ごとに1回の発見。奥の階の宝箱は何度でも見つかるよ。<br>途中帰還はいつでもOK。たおれても街・お金・ペット・そうびは失いません。今回のお宝だけ半分になります。中断すると持ち帰り前のお宝は残りません。</p>`;
 }
 
 function renderPanel() {
@@ -451,7 +464,8 @@ function finishJob() {
 
 function startDungeon() {
   const level = +$('#dungeon-level').value;
-  dungeon = createDungeon(state.seed + state.adventures * 331, level, state.equipment, state.hp, state.activePet ? Math.max(.03, petBonus(state, 'dungeon')) : 0);
+  if (rankIndex(state.earned) < dungeonUnlock(level)) return;
+  dungeon = createDungeon(state.seed + state.adventures * 331, level, state.equipment, state.hp, state.activePet ? Math.max(.03, petBonus(state, 'dungeon')) : 0, dungeonKind, !state.collection.includes(`cache:${dungeonKind}`));
   scene = 'dungeon';
   $('#scene').dataset.mode = 'dungeon';
   $('#escape-run').hidden = false;
@@ -461,8 +475,8 @@ function startDungeon() {
   $('#attack').hidden = false;
   $('#dodge').hidden = false;
   $('#guide').textContent = dungeon.message;
-  $('#scene-label').innerHTML = `<small style="color:#d5e2d5">ほしあかりの洞窟 · 難しさ${level}</small><strong style="color:#f8e9c0">ほしあかりの洞窟</strong>`;
-  panel.innerHTML = `<h2>洞窟を探検</h2><div id="dungeon-status"></div><p class="muted">Space / J：やさしく攻撃<br>Shift / K：回避 · E：アクション<br>光る予告をよけて横から近づこう。<br>扉・宝箱・ひび壁の近くでアクション。</p><div id="dungeon-food"></div>${button('お宝を持って帰還する', 'dungeonReturn', '', 'primary full')}<p class="muted">右の扉は、生き物と力くらべを終えると開きます。3部屋目の階段で地下5階まで進めるよ。</p>`;
+  $('#scene-label').innerHTML = `<small style="color:#d5e2d5">難しさ${level}</small><strong style="color:#f8e9c0">${DUNGEONS[dungeonKind].name}</strong>`;
+  panel.innerHTML = `<h2>${dungeonKind === 'forest' ? '森を探検' : '洞窟を探検'}</h2><div id="dungeon-status"></div><p class="muted">Space / J：やさしく攻撃<br>Shift / K：回避 · E：アクション<br>${DUNGEONS[dungeonKind].text}<br>扉・宝箱・スイッチ・ひび壁の近くでアクション。</p><div id="dungeon-food"></div>${button('お宝を持って帰還する', 'dungeonReturn', '', 'primary full')}<p class="muted">右の扉は、生き物と力くらべを終えると開きます。3部屋目の階段で地下5階まで進めるよ。</p>`;
   updateDungeonUI();
   canvas.focus({ preventScroll: true });
 }
@@ -475,13 +489,13 @@ function updateDungeonUI() {
 }
 
 function finishDungeon() {
-  change({ type: 'adventure', loot: dungeon.loot, failed: dungeon.failed, floor: dungeon.floor, hp: dungeon.player.hp });
+  change({ type: 'adventure', loot: dungeon.loot, failed: dungeon.failed, floor: dungeon.floor, hp: dungeon.player.hp, seen: dungeon.seen, kind: dungeon.kind, level: dungeon.level, completed: dungeon.completed, cacheFound: dungeon.cacheFound });
   scene = 'town';
   tab = 'dungeon';
   heldAttack = false;
   keys.clear();
   renderPanel();
-  modal(`<h2>${dungeon.failed ? '広場でひと休み。' : 'おかえり、冒険家！'}</h2><p>${escape(dungeon.message)}</p><div class="card">お宝 ${dungeon.failed ? Math.ceil(dungeon.loot.length / 2) : dungeon.loot.length}こを持ち帰ったよ。</div><p>おみせの「お宝かいとり」で売るか、光るクリスタル材に加工できます。</p>`);
+  modal(`<h2>${dungeon.failed ? '広場でひと休み。' : 'おかえり、冒険家！'}</h2><p>${escape(dungeon.message)}</p><div class="card">お宝 ${dungeon.failed ? Math.ceil(dungeon.loot.length / 2) : dungeon.loot.length}こを持ち帰ったよ。</div><p>おみせの「お宝かいとり」で売るか、建材に加工できます。光るクリスタルは「宝石のかざり」にしてみよう。</p>`);
 }
 
 function nearbyAction() {
@@ -493,7 +507,8 @@ function nearbyAction() {
   const residents = residentScene(state, time);
   const resident = residents.find((r) => Math.hypot(r.x - player.x, r.y - player.y) < 1.7);
   if (resident) {
-    notify(`${resident.name}「${resident.activity}。あなたの街、${evaluation(state).score > 12 ? 'すてきに育ってきたね！' : 'どんな街になるか楽しみ！'}」`);
+    change({ type: 'talk', id: resident.id });
+    notify(`${resident.name}「${residentComment(resident, state)}」`);
     return;
   }
   if (state.land.length) {
@@ -520,27 +535,23 @@ function nearbyAction() {
   }
 }
 
-function collection() {
-  const known = [];
-  for (const pet of state.pets) known.push(`${PETS.find((p) => p.id === pet.species).name}：${pet.name}`);
-  for (const item of TREASURES) {
-    if (state.collection.includes(`treasure:${item.id}`)) known.push(`お宝：${item.name}`);
-  }
-  for (const [id, recipe] of Object.entries(RECIPES)) {
-    if (state.collection.includes(`build:${id}`)) known.push(`建築：${recipe.name}`);
-  }
-  for (const [id, job] of Object.entries(JOBS)) {
-    if (state.collection.includes(`job:${id}`)) known.push(`${job.planet}：${job.name}`);
-  }
-  for (const [id, planet] of Object.entries(PLANETS)) {
-    if (state.collection.includes(`planet:${id}`)) known.push(`発見した星：${planet.name} · ${planet.discovery}`);
-  }
-  modal(`<h2>あなたのコレクション</h2><p>${known.map(escape).join('<br>') || 'これから、たくさんの発見が待っているよ。'}</p><h3>達成したこと</h3><p>${[
-    state.earned >= 400000 && 'はじめての40万円', state.land.length > 0 && 'はじめての土地',
-    state.buildings.some((b) => b.kind === 'home') && 'マイホーム完成', state.land.length >= 100 && '100㎡の創り手',
-    state.pets.length === PETS.length && 'ペットマスター', state.deepest >= 5 && '洞窟の奥まで',
-    state.earned >= 100000000 && '1億円の創り手',
-  ].filter(Boolean).join('<br>') || '最初の一歩からはじめよう。'}</p>`);
+function collection(category = 'planets') {
+  const categories = [['pets', 'ペット'], ['planets', '惑星'], ['treasures', 'お宝'], ['monsters', '生き物'], ['materials', '素材'], ['buildings', '建物'], ['residents', '住民'], ['achievements', '実績・称号']];
+  const known = (prefix, id) => state.collection.includes(`${prefix}:${id}`);
+  const entry = (name, text, found, color = '#8aa789') => `<article class="collection-card ${found ? 'found' : ''}"><span class="collection-gem" style="--gem:${color}">${found ? '✦' : '？'}</span><div><strong>${escape(name)}</strong><p>${escape(text)}</p></div></article>`;
+  let content = '';
+  if (category === 'pets') content = PETS.map((species) => {
+    const pet = state.pets.find((p) => p.species === species.id);
+    return entry(species.name, `${species.rarity} · 出現率 ${species.chance}% · ${pet ? `${pet.name} / なかよしLv${friendshipLevel(pet)}` : 'まだ出会っていないよ'} · ${species.help}`, !!pet, species.color);
+  }).join('');
+  if (category === 'planets') content = Object.entries(PLANETS).map(([id, p]) => entry(`発見した星：${p.name}`, known('planet', id) ? p.discovery : `${RANKS[p.unlock][0]}から · まだ訪れていないよ`, known('planet', id), p.color)).join('');
+  if (category === 'treasures') content = TREASURES.map((t) => entry(known('treasure', t.id) ? t.name : 'まだ見ぬお宝', known('treasure', t.id) ? `${money(t.value)} · 売る？ 建材にする？` : '冒険で見つけてみよう', known('treasure', t.id), t.color)).join('');
+  if (category === 'monsters') content = MONSTERS.map((m) => entry(known('monster', m.id) ? m.name : 'まだ見ぬ生き物', known('monster', m.id) ? m.text : '冒険で出会って帰還すると登録されるよ', known('monster', m.id))).join('');
+  if (category === 'materials') content = Object.entries(MATERIALS).map(([id, m]) => entry(m.name, known('material', id) || state.chest[id] > 0 ? `${m.quality} · 宝箱に${state.chest[id] || 0}こ` : 'おみせや星で見つけてみよう', known('material', id) || state.chest[id] > 0, m.color)).join('');
+  if (category === 'buildings') content = [...Object.entries(RECIPES), ['custom', { name: 'じぶんの家', kind: 'home' }]].map(([id, r]) => entry(r.name, known('build', id) ? 'あなたの街に作ったことがあるよ' : '建築メニューで作ってみよう', known('build', id))).join('');
+  if (category === 'residents') content = RESIDENTS.map((r) => entry(r.name, known('resident', r.id) ? `${r.personality} · 好き：${r.interest}` : '街でおはなししてみよう', known('resident', r.id), r.color)).join('');
+  if (category === 'achievements') content = `<p>気になったあそびのヒントに。どれからでも、やらなくてもだいじょうぶ。</p>` + achievements(state).map((a) => `<div class="card ${a.earned ? 'selected' : ''}"><strong>${a.earned ? '✦ ' : ''}${a.name}</strong><p>${a.earned ? `称号「${a.title}」` : a.hint}</p>${a.earned ? button(known('title', a.id) ? 'この称号をつけているよ' : '称号をつける', 'chooseTitle', `data-id="${a.id}"`) : ''}</div>`).join('');
+  modal(`<h2>あなたのコレクション</h2><div class="collection-tabs" aria-label="図鑑の種類">${categories.map(([id, name]) => button(name, 'collectionTab', `data-id="${id}" aria-pressed="${category === id}"`)).join('')}</div><div class="collection-entries">${content}</div>`);
 }
 
 function resetGame() {
@@ -616,11 +627,20 @@ function dispatch(action, id) {
       return;
     case 'rest': change({ type: 'rest' }, '広場でひと休み。体力がぜんぶ回復したよ！'); break;
     case 'talk': {
-      const resident = residentScene(state, time)[Math.floor(time / 5) % 3];
-      notify(`${resident.name}「${resident.activity}。${state.buildings.length ? 'あなたの街も見にいくね！' : 'お花や道がある小さな街もすてきだね。'}」`);
+      modal(`<h2>街のなかまたち</h2>${residentScene(state, time).map((r) => `<div class="card"><strong>${r.name}</strong><p>${r.personality}<br>いま：${r.activity}</p>${button('おはなしする', 'talkResident', `data-id="${r.id}"`)}</div>`).join('')}`);
+      return;
+    }
+    case 'talkResident': {
+      const resident = RESIDENTS.find((r) => r.id === id);
+      if (change({ type: 'talk', id })) modal(`<h2>${resident.name}とおはなし</h2><p>「${residentComment(resident, state)}」</p><p class="muted">${resident.personality} · 自分のおにわも少しずつ作っているよ。</p>${button('みんなのところへ', 'talk')}`);
       return;
     }
     case 'collection': collection(); return;
+    case 'collectionTab': collection(id); return;
+    case 'chooseTitle':
+      change({ type: 'chooseTitle', id }, '称号をつけたよ');
+      collection('achievements');
+      return;
     case 'suggestLand':
       landSelection = suggestLand(state, Math.max(1, Math.min(20, +$('#land-count').value || 1)));
       break;
@@ -639,7 +659,7 @@ function dispatch(action, id) {
     case 'sellTreasure':
     case 'craftTreasure': {
       const oldRank = rank(state)[0];
-      change({ type: 'sellTreasure', item: id, craft: action === 'craftTreasure' }, action === 'craftTreasure' ? 'お宝が光るクリスタル材になったよ！' : 'お宝を売ったよ。累計獲得金額も増えた！');
+      change({ type: 'sellTreasure', item: id, craft: action === 'craftTreasure' }, action === 'craftTreasure' ? 'お宝が建材になったよ！ 宝箱に保存しました。' : 'お宝を売ったよ。累計獲得金額も増えた！');
       if (rank(state)[0] !== oldRank) notify(`ランクアップ！ ${rank(state)[0]}になったよ。星のゲートを見てみよう！`);
       break;
     }
@@ -682,12 +702,15 @@ function dispatch(action, id) {
     }
     case 'rename': change({ type: 'pet', id: +id, name: $(`#pet-name-${id}`).value }, 'すてきな名前だね！'); break;
     case 'activePet': change({ type: 'pet', id: +id }, '一緒に行こう！'); break;
+    case 'strokePet':
+    case 'toyPet':
     case 'feedPet': {
+      const care = action === 'feedPet' ? 'feed' : action === 'toyPet' ? 'toy' : 'stroke';
       const item = ['bread', 'rice', 'juice'].find((food) => state.food[food] > 0);
-      if (!item) notify('食べもの屋でパンなどを買ってきてね');
-      else {
-        change({ type: 'pet', id: +id });
-        change({ type: 'eat', item }, '一緒にごはん！ なかよしが上がったよ');
+      if (change({ type: 'petCare', id: +id, care, item })) {
+        const pet = state.pets.find((p) => p.id === +id);
+        petMoment = { id: +id, text: petReaction(pet, care), care, until: time + 5 };
+        notify(`${pet.name}：${petMoment.text}`);
       }
       break;
     }
@@ -733,7 +756,11 @@ $('#modal').addEventListener('cancel', (event) => {
 
 document.addEventListener('change', async (event) => {
   const input = event.target;
-  if (input.id === 'shop-select') {
+  if (input.id === 'dungeon-kind' || input.id === 'dungeon-level') {
+    dungeonKind = $('#dungeon-kind').value;
+    dungeonLevel = +$('#dungeon-level').value;
+    renderDungeonEntry();
+  } else if (input.id === 'shop-select') {
     shop = input.value;
     renderPanel();
   } else if (input.id === 'recipe-select') {
@@ -940,10 +967,12 @@ function frame(now) {
   const dt = Math.max(0, Math.min(.05, (now - lastTime) / 1000));
   lastTime = now;
   const reduced = state.settings.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let moving = false;
   if (!paused) {
     time += dt;
     renderTimer += dt;
     const input = movement();
+    moving = Math.hypot(input.x, input.y) > .1;
     if (scene === 'job') {
       const direction = input.x < 0 ? 3 : input.x > 0 ? 1 : input.y < 0 ? 0 : input.y > 0 ? 2 : -1;
       gameJob = stepJob(gameJob, dt, gameJob.id === 'delivery' && direction >= 0 ? { type: 'move', value: direction } : {});
@@ -975,7 +1004,7 @@ function frame(now) {
   }
   if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced);
   else if (scene === 'job') renderer.drawJob(gameJob, state, reduced);
-  else renderer.drawTown(state, { player, time, reduced, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
+  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
   requestAnimationFrame(frame);
 }
 

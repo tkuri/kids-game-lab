@@ -1,0 +1,21 @@
+import { PETS, PLANETS, TREASURES, JOBS } from '../data/content.js';
+
+export const ACHIEVEMENTS = [
+  { id: 'earn40', name: 'はじめての40万円', title: 'はじめの一歩', hint: '好きな仕事やお宝で40万円', test: (s) => s.earned >= 400000 },
+  { id: 'land', name: 'はじめての土地', title: '小さな創り手', hint: '好きな広さの土地を買ってみる', test: (s) => s.land.length > 0 },
+  { id: 'home', name: 'マイホーム完成', title: 'おうちの設計士', hint: '家を建ててみる', test: (s) => s.buildings.some((b) => b.kind === 'home') },
+  { id: 'land100', name: '100㎡の土地', title: '街の開拓者', hint: '土地を少しずつ広げてみる', test: (s) => s.land.length >= 100 },
+  { id: 'pets', name: 'ペットマスター', title: 'なかまの友', hint: '5種のペットに出会う', test: (s) => PETS.every((p) => s.collection.includes(`pet:${p.id}`)) },
+  { id: 'planets', name: '全惑星のお仕事', title: '星めぐり', hint: '4つの星で仕事を体験する', test: (s) => Object.values(PLANETS).every((p) => Object.entries(JOBS).some(([id, j]) => j.planet === p.name && s.collection.includes(`job:${id}`))) },
+  { id: 'dungeon', name: 'ダンジョンマスター', title: '星の冒険家', hint: 'どちらかのLv10で地下5階の出口へ', test: (s) => s.collection.some((id) => /^clear:(cave|forest):10$/.test(id)) },
+  { id: 'earn100m', name: '1億円を稼いだ', title: '夢をかなえる人', hint: '好きな遊びで累計1億円', test: (s) => s.earned >= 100000000 },
+  { id: 'town', name: '夢の街', title: '夢の建築家', hint: '8種類の建物で街を彩る', test: (s) => new Set(s.buildings.map((b) => b.recipe)).size >= 8 },
+  { id: 'treasures', name: 'すべてのお宝', title: '発見の達人', hint: 'お宝図鑑を集めてみる', test: (s) => TREASURES.every((t) => s.collection.includes(`treasure:${t.id}`)) },
+];
+
+export function achievements(state) {
+  return ACHIEVEMENTS.map((item) => ({
+    ...item,
+    earned: state.collection.includes(`achievement:${item.id}`) || item.test(state),
+  }));
+}

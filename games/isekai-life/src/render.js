@@ -1,6 +1,7 @@
 import { PLACES, PETS } from './data/content.js';
 import { key, buildingCells } from './sim/life.js';
 import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
+import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
 
 const TAU = Math.PI * 2;
@@ -376,6 +377,14 @@ export function createRenderer(canvas) {
         line([[sx - 15 * s, sy - 20 * s], [sx + 15 * s, sy - 8 * s]], '#cabb91', 3 * s);
         break;
       case 'lamp': lamp(x + .5, y + .5, building.night); break;
+      case 'petHouse':
+        house(x + .15, y + .15, .7, .65, { color: building.color || '#b58d9f', night: building.night });
+        ellipse(sx + 15 * s, sy + 4 * s, 5 * s, 4 * s, '#e6c77d');
+        break;
+      case 'gem':
+        ellipse(sx, sy + 4 * s, 17 * s, 7 * s, '#9aafaa');
+        crystal(x + .5, y + .5, .85, '#c4b3e4');
+        break;
       case 'beacon':
         ellipse(sx, sy + 2 * s, 17 * s, 8 * s, '#79a8ba');
         line([[sx, sy], [sx, sy - 28 * s]], '#7ca9b8', 7 * s);
@@ -529,7 +538,9 @@ export function createRenderer(canvas) {
       for (const [x, y] of land) tile(x, y, '#c4cf9d55', '#e4eac0aa');
       objects.push({ depth: resident.home[0] + resident.home[1] + 2, draw: () => {
         house(...resident.home, 2, 1.5, { color: resident.color, night });
-        if (land.length > 3) tree(resident.home[0] + 2.3, resident.home[1] + 1.2, .6);
+        if (land.length > 3) decor({ recipe: resident.decor, color: resident.color, night }, resident.home[0] + 2, resident.home[1]);
+        if (land.length > 4) tree(resident.home[0] + 2.3, resident.home[1] + 1.2, .6);
+        if (land.length > 5) flowers(resident.home[0] + .4, resident.home[1] + 1.5, resident.color, 5);
       } });
     }
     for (const building of state.buildings) {
@@ -549,16 +560,27 @@ export function createRenderer(canvas) {
     for (const resident of residentScene(state, time)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
       character(resident.x, resident.y, resident.color, false, time);
       character(resident.x - .5, resident.y + .6, resident.pet, true, time + 1);
+      if (resident.visiting) {
+        const [rx, ry] = project(resident.x, resident.y, 1.2);
+        label('♪', rx, ry, '#597c60', '#fff9e8e0', 13);
+      }
     } });
     objects.push({ depth: view.player.x + view.player.y + .4, draw: () => {
       const [px, py] = project(view.player.x, view.player.y);
       ellipse(px, py + 3, 14 * s, 5 * s, '#f5e6a29c');
       character(view.player.x, view.player.y, '#548eae', false, time);
     } });
-    const activePet = state.pets.find((p) => p.id === state.activePet);
-    if (activePet) {
-      const pet = PETS.find((p) => p.id === activePet.species);
-      objects.push({ depth: view.player.x + view.player.y, draw: () => character(view.player.x - .7, view.player.y + .4, pet.color, true, time, pet.id) });
+    for (const pet of petScene(state, time, view.player, view.moving)) {
+      const species = PETS.find((p) => p.id === pet.species);
+      objects.push({ depth: pet.x + pet.y + .3, draw: () => {
+        const reacting = view.petMoment?.id === pet.id && view.petMoment.until > time;
+        const bounce = reacting && !view.reduced ? Math.abs(Math.sin(time * 6)) * .15 : 0;
+        character(pet.x, pet.y - bounce, species.color, true, time, species.id);
+        if (reacting) {
+          const [px, py] = project(pet.x, pet.y, .9);
+          label(view.petMoment.care === 'toy' ? '● ♪' : '♥', px, py - 5, '#b66c8e', '#fff9eb', 13);
+        }
+      } });
     }
     objects.sort((a, b) => a.depth - b.depth).forEach((object) => object.draw());
     if (view.preview) {
@@ -606,6 +628,7 @@ export function createRenderer(canvas) {
   function drawDungeon(game, reduced = false) {
     resize();
     const room = game.rooms[game.room];
+    const forest = game.kind === 'forest';
     const top = height < 350 ? 50 : 74;
     const bottom = height < 350 ? 85 : 110;
     const available = Math.max(100, height - top - bottom);
@@ -614,16 +637,16 @@ export function createRenderer(canvas) {
     const oy = top + (available - 12 * scale) / 2;
     dungeonLayout = { ox, oy, scale };
     const cavern = ctx.createLinearGradient(0, 0, width, height);
-    cavern.addColorStop(0, '#162f48');
-    cavern.addColorStop(.5, '#32565c');
-    cavern.addColorStop(1, '#243953');
+    cavern.addColorStop(0, forest ? '#244b47' : '#162f48');
+    cavern.addColorStop(.5, forest ? '#61906b' : '#32565c');
+    cavern.addColorStop(1, forest ? '#305c55' : '#243953');
     ctx.fillStyle = cavern;
     ctx.fillRect(0, 0, width, height);
     for (let y = 0; y < 12; y++) {
       for (let x = 0; x < 16; x++) {
         const wall = x === 0 || y === 0 || x === 15 || y === 11;
         const noise = (x * 17 + y * 31 + game.floor * 7) % 5;
-        ctx.fillStyle = wall ? '#5c7774' : ['#456668', '#476b6e', '#4c706e', '#496b69', '#426368'][noise];
+        ctx.fillStyle = forest ? (wall ? '#3a6656' : ['#779868', '#7b9f6e', '#729263', '#86a476', '#7e996b'][noise]) : wall ? '#5c7774' : ['#456668', '#476b6e', '#4c706e', '#496b69', '#426368'][noise];
         ctx.fillRect(ox + x * scale, oy + y * scale, scale - 1, scale - 1);
         if (!wall) {
           line([[ox + x * scale + 2, oy + (y + 1) * scale - 3], [ox + x * scale + 2, oy + y * scale + 2], [ox + (x + 1) * scale - 3, oy + y * scale + 2]], '#a0c0ab20', 1);
@@ -644,6 +667,29 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
+    for (const patch of room.mud) {
+      ellipse(patch.x, patch.y, patch.r, patch.r * .7, '#746b4c');
+      ellipse(patch.x - .2, patch.y - .15, patch.r * .7, patch.r * .35, '#9a9167');
+      line([[patch.x - .6, patch.y], [patch.x + .5, patch.y + .1]], '#c3bd8a', .06);
+    }
+    if (forest) {
+      for (let i = 0; i < 14; i++) {
+        const x = 1 + i;
+        ellipse(x, .55, .8, .6, i % 2 ? '#3e7858' : '#559467');
+        ellipse(x, 11.3, .8, .5, i % 2 ? '#386d54' : '#50815d');
+        ellipse(x - .2, .35, .35, .2, '#a2be7855');
+      }
+    }
+    if (room.switch) {
+      const plate = room.switch;
+      ctx.fillStyle = plate.on ? '#b6e2a2' : '#d9b779';
+      ctx.fillRect(plate.x - .5, plate.y - .3, 1, .6);
+      ellipse(plate.x, plate.y - .1, .26, .18, plate.on ? '#5b9b73' : '#8c7fa8');
+      line([[plate.x, plate.y - .1], [plate.x + (plate.on ? .2 : -.2), plate.y - .6]], '#fff1b6', .1);
+      if (!plate.on) {
+        line([[plate.x, plate.y - .8], [plate.x, 2.7]], '#ead38f66', .04);
+      }
+    }
     // Light falls from openings above the ruins without masking combat warnings.
     for (const x of [3, 12]) {
       const beam = ctx.createLinearGradient(x, 0, x + 2, 10);
@@ -746,6 +792,11 @@ export function createRenderer(canvas) {
       ctx.fill();
       ctx.fillStyle = '#fff1bb';
       ctx.fillRect(chest.x - .05, chest.y - .2, .1, .3);
+      if (chest.locked) {
+        ctx.strokeStyle = '#b6a6dd';
+        ctx.lineWidth = .07;
+        ctx.strokeRect(chest.x - .13, chest.y - .47, .26, .35);
+      }
     }
     for (const enemy of room.enemies) {
       if (enemy.hp <= 0) continue;
@@ -758,10 +809,10 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
       ellipse(enemy.x, enemy.y + .12, .52, .25, '#253d4944');
-      const bob = reduced ? 0 : Math.sin(game.time * 5 + enemy.x) * .06;
+      const bob = reduced ? 0 : forest && enemy.phase === 'dash' ? -.3 * Math.abs(Math.sin(enemy.timer * 8)) : Math.sin(game.time * 5 + enemy.x) * .06;
       const body = ctx.createRadialGradient(enemy.x - .2, enemy.y - .35, .05, enemy.x, enemy.y, .6);
-      body.addColorStop(0, enemy.phase === 'warn' ? '#f6e7b7' : '#d2e6d3');
-      body.addColorStop(1, enemy.phase === 'warn' ? '#b7a778' : '#80b7ae');
+      body.addColorStop(0, enemy.phase === 'warn' ? '#f6e7b7' : forest ? '#d3efad' : '#d2e6d3');
+      body.addColorStop(1, enemy.phase === 'warn' ? '#b7a778' : forest ? '#67ae6d' : '#80b7ae');
       ellipse(enemy.x, enemy.y - .1 + bob, .5, .43, body);
       ellipse(enemy.x - .3, enemy.y + .18, .18, .12, '#b6d4ba');
       ellipse(enemy.x + .3, enemy.y + .18, .18, .12, '#b6d4ba');

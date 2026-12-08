@@ -38,6 +38,8 @@ export const RECIPES = {
   bench: { name: 'ベンチ', w: 1, h: 1, cost: { wood: 4 }, kind: 'decor', unlock: 0 },
   star: { name: '水晶の庭', w: 1, h: 1, cost: { crystal: 1 }, kind: 'special', unlock: 12 },
   beacon: { name: '星のあかり', w: 1, h: 1, cost: { crystal: 1, space: 1 }, kind: 'decor', unlock: 0 },
+  petHouse: { name: 'ペットのおうち', w: 1, h: 1, cost: { wood: 8, plant: 2 }, kind: 'decor', unlock: 0 },
+  gem: { name: '宝石のかざり', w: 1, h: 1, cost: { crystal: 1 }, kind: 'decor', unlock: 0 },
   rocket: { name: '星見の塔', w: 2, h: 2, cost: { space: 3, glass: 2, stone: 3 }, kind: 'special', unlock: 12 },
 };
 
@@ -58,11 +60,27 @@ export const FOODS = {
 };
 
 export const TREASURES = [
+  { id: 'smallGem', name: '小さな宝石', value: 10000, color: '#d7b9c8' },
+  { id: 'silverPiece', name: '銀のかけら', value: 30000, color: '#bed0db' },
+  { id: 'goldOre', name: '金のこう石', value: 80000, color: '#dbbd7c' },
   { id: 'ruby', name: 'ルビー', value: 150000, color: '#ef9bba' },
   { id: 'sapphire', name: 'サファイア', value: 200000, color: '#78d7e5' },
   { id: 'diamond', name: 'ダイヤモンド', value: 500000, color: '#c1daf7' },
   { id: 'crown', name: '古代の王冠', value: 1000000, color: '#f9ce74' },
   { id: 'orb', name: '星の宝玉', value: 1500000, color: '#c8a5eb' },
+  { id: 'amber', name: '森のこはく', value: 300000, color: '#e7b96a' },
+  { id: 'silver', name: '月のかざり', value: 800000, color: '#c5d9e8' },
+  { id: 'moon', name: '月の宝玉', value: 2000000, color: '#dce0b9' },
+  { id: 'rainbow', name: 'にじの宝石', value: 2500000, color: '#e9b9d3' },
+  { id: 'dragonOrb', name: 'ドラゴンの宝玉', value: 3000000, color: '#b5d58d' },
+  { id: 'comet', name: 'すい星のかけら', value: 4000000, color: '#8cdcd9' },
+  { id: 'starCrystal', name: '星のクリスタル', value: 5000000, color: '#e2c0f5' },
+  { id: 'sun', name: 'たいようの宝玉', value: 6000000, color: '#f5d078' },
+];
+
+export const MONSTERS = [
+  { id: 'mote', name: 'ほしのひかり', text: '光ってからまっすぐ突進。横へよけてみよう。' },
+  { id: 'slime', name: 'もりスライム', text: 'ぴょんと回りこむ。ぬかるみの外でむかえよう。' },
 ];
 
 export const JOBS = {

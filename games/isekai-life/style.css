@@ -78,6 +78,17 @@ p { font-size: 13px; line-height: 1.8; margin: 10px 0 16px; }
 .card p { margin: 6px 0; }
 .card button { margin-top: 7px; }
 .card.selected { border-color: #578d76; background: #e3eedc; }
+.pet-reaction { padding: 9px 10px; border-radius: 9px; background: #fff9e7; color: #8c6171; min-height: 44px; }
+.reward-range { border-left: 3px solid #b99a5f; padding-left: 12px; }
+.collection-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; position: sticky; top: 0; background: #fbfaf1; padding-bottom: 9px; z-index: 1; }
+.collection-tabs button { font-size: 12px; padding: 8px 5px; margin: 0; }
+.collection-tabs [aria-pressed="true"] { background: #477665; color: #fffbed; }
+.collection-card { display: flex; gap: 14px; align-items: center; padding: 15px 5px; border-bottom: 1px solid #dfe4d7; }
+.collection-card p { font-size: 12px; margin: 6px 0 0; color: #6e7d6c; }
+.collection-card strong { font-size: 15px; }
+.collection-gem { flex: 0 0 46px; height: 46px; display: grid; place-items: center; color: #879483; background: #e7ebdf; border-radius: 15px; font-size: 23px; }
+.found .collection-gem { color: var(--gem); background: #f0edda; }
+.collection-entries { min-width: 0; }
 .full { width: 100%; }
 .rule { border-top: 1px solid #dee3d7; margin: 22px 0; }
 .stat { display: flex; justify-content: space-between; font-size: 12px; margin: 9px 0; }

@@ -1,5 +1,7 @@
 import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANETS, jobPlanet } from '../data/content.js';
 import { nextRandom } from './random.js';
+import { achievements } from './collections.js';
+import { RESIDENTS } from './residents.js';
 
 export const VERSION = 2;
 export const LAND_W = 12;
@@ -8,6 +10,11 @@ export const key = (x, y) => `${x},${y}`;
 export const inLand = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < LAND_W && y < LAND_H;
 export const rankIndex = (earned) => RANKS.findLastIndex((rank) => earned >= rank[1]);
 export const rank = (state) => RANKS[rankIndex(state.earned)];
+
+export function treasureMaterial(value) {
+  const id = value < 30000 ? 'wood' : value < 100000 ? 'stone' : 'crystal';
+  return { id, count: Math.max(1, Math.floor(value / MATERIALS[id].price)) };
+}
 
 export function createLife(seed = 123456) {
   return {
@@ -294,9 +301,28 @@ export function transact(state, action) {
         requireRule(typeof action.name === 'string' && action.name.trim().length > 0 && action.name.length <= 16, '名前は1〜16文字だよ');
         pet.name = action.name.trim();
       }
-      next.activePet = pet.id;
+      if (action.name === undefined) next.activePet = pet.id;
       break;
     }
+    case 'petCare': {
+      const pet = next.pets.find((p) => p.id === action.id);
+      requireRule(pet && ['stroke', 'feed', 'toy'].includes(action.care), 'なかまとのあそびをえらんでね');
+      if (action.care === 'feed') {
+        requireRule(['bread', 'rice', 'juice'].includes(action.item) && next.food[action.item] > 0, '食べもの屋でパンなどを買ってきてね');
+        next.food[action.item]--;
+        pet.xp = Math.min(300, pet.xp + 1);
+      }
+      break;
+    }
+    case 'talk':
+      requireRule(RESIDENTS.some((r) => r.id === action.id), '住民をえらんでね');
+      remember(next, `resident:${action.id}`);
+      break;
+    case 'chooseTitle':
+      requireRule(achievements(next).some((a) => a.id === action.id && a.earned), '見つけた称号をえらんでね');
+      next.collection = next.collection.filter((id) => !id.startsWith('title:'));
+      remember(next, `title:${action.id}`);
+      break;
     case 'buyFood': {
       const item = FOODS[action.item];
       quantity(action.count, 99);
@@ -323,6 +349,13 @@ export function transact(state, action) {
       const loot = action.failed ? action.loot.slice(0, Math.ceil(action.loot.length / 2)) : action.loot;
       next.treasures.push(...loot);
       for (const id of loot) remember(next, `treasure:${id}`);
+      if (action.cacheFound && ['cave', 'forest'].includes(action.kind)) remember(next, `cache:${action.kind}`);
+      for (const id of action.seen || []) {
+        if (['mote', 'slime'].includes(id)) remember(next, `monster:${id}`);
+      }
+      if (action.completed && !action.failed && action.floor === 5 && ['cave', 'forest'].includes(action.kind) && Number.isInteger(action.level) && action.level >= 1 && action.level <= 10) {
+        remember(next, `clear:${action.kind}:${action.level}`);
+      }
       next.adventures++;
       next.deepest = Math.max(next.deepest, action.floor);
       next.hp = action.failed ? 50 : Math.max(1, Math.round(action.hp));
@@ -334,7 +367,11 @@ export function transact(state, action) {
       requireRule(index >= 0, 'お宝を選んでね');
       const value = TREASURES.find((t) => t.id === action.item).value;
       next.treasures.splice(index, 1);
-      if (action.craft) next.chest.crystal = (next.chest.crystal || 0) + Math.max(1, Math.floor(value / 200000));
+      if (action.craft) {
+        const material = treasureMaterial(value);
+        next.chest[material.id] = (next.chest[material.id] || 0) + material.count;
+        remember(next, `material:${material.id}`);
+      }
       else {
         next.money += value;
         next.earned += value;
@@ -353,6 +390,9 @@ export function transact(state, action) {
       break;
     default:
       throw new Error('その操作はできないよ');
+  }
+  for (const item of achievements(next)) {
+    if (item.earned) remember(next, `achievement:${item.id}`);
   }
   return next;
 }
