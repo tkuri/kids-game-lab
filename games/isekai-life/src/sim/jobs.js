@@ -1,5 +1,6 @@
 import { JOBS } from '../data/content.js';
 import { nextRandom } from './random.js';
+import { setupPlanetJob, stepPlanetJob } from './planet-jobs.js';
 
 function roll(game, max) {
   const [seed, value] = nextRandom(game.seed);
@@ -39,6 +40,7 @@ export function createJob(id, seed, help = 0, duration) {
     ended: false,
   };
   order(game);
+  setupPlanetJob(game);
   return game;
 }
 
@@ -59,6 +61,7 @@ function mistake(game, message) {
 export function stepJob(original, dt, action = {}) {
   const game = structuredClone(original);
   if (game.ended) return game;
+  dt = Math.max(0, Math.min(game.remaining, Number.isFinite(dt) ? dt : 0));
   game.time += dt;
   game.remaining = Math.max(0, game.remaining - dt);
   if (game.id === 'bakery') {
@@ -93,7 +96,7 @@ export function stepJob(original, dt, action = {}) {
       mistake(game, '次の花束を作ってみよう！');
       order(game);
     }
-  } else {
+  } else if (game.id === 'farm') {
     for (const plot of game.plots) {
       if (plot.phase !== 'empty') plot.age += dt;
       if (plot.phase === 'seed' && plot.age > 2) {
@@ -124,6 +127,7 @@ export function stepJob(original, dt, action = {}) {
       } else game.message = 'まだ育っているよ。他の畑を見てみよう';
     }
   }
+  if (['delivery', 'excavation', 'repair'].includes(game.id) && game.remaining > 0) stepPlanetJob(game, dt, action);
   game.ended = game.remaining <= 0;
   return game;
 }

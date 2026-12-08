@@ -1,5 +1,6 @@
-import { MATERIALS, RECIPES, PETS, FOODS, TREASURES, JOBS, PLACES, RANKS } from './data/content.js';
-import { createLife, transact, rank, rankIndex, suggestLand, landSign, key, evaluation, petBonus, customRecipe, canPlace, buildingCells, settlePending } from './sim/life.js';
+import { MATERIALS, RECIPES, PETS, FOODS, TREASURES, JOBS, PLACES, RANKS, PLANETS, jobPlanet } from './data/content.js';
+import { createLife, transact, rank, rankIndex, suggestLand, landSign, key, evaluation, petBonus, customRecipe, canPlace, buildingCells, settlePending, jobReward } from './sim/life.js';
+import { rockGlow, poweredPipes, deliveryRoute } from './sim/planet-jobs.js';
 import { createJob, stepJob, jobQuality } from './sim/jobs.js';
 import { createDungeon, stepDungeon, DUNGEON_LEVELS } from './sim/dungeon.js';
 import { residentScene } from './sim/residents.js';
@@ -119,7 +120,7 @@ function closeModal() {
 }
 
 function settings() {
-  modal(`<span class="eyebrow">YOUR ADVENTURE, SAFELY KEPT</span><h2>せっていと保存</h2>
+  modal(`<h2>せっていと保存</h2>
     <p>${saved ? '自動保存しています。' : '端末への保存ができていません。ファイルに書き出してね。'}<br>累計で稼いだお金：${money(state.earned)}</p>
     <div class="stack">${button(state.settings.muted ? '音：なし → あり' : '音：あり → なし', 'mute')}
     ${button(state.settings.reduced ? '動き：ひかえめ → ふつう' : '動き：ふつう → ひかえめ', 'motion')}
@@ -130,7 +131,7 @@ function settings() {
 }
 
 function help() {
-  modal(`<span class="eyebrow">FIRST STEPS</span><h2>自分だけの世界を、少しずつ。</h2>
+  modal(`<h2>自分だけの世界を、少しずつ。</h2>
     <p>① 星のゲートから地球でお仕事。標準クリアで40万円！<br>② 土地の看板で1〜20マスを選んで買おう。<br>③ お店で材料を買い、自分の宝箱に入れよう。<br>④ 「つくる」でプレビューを見て、好きな場所に建てよう。</p>
     <p>パン屋は注文の左から選び、緑の焼き色でお届け。花屋は色と本数をそろえる。農園は植える→青い水のサイン→金色で収穫。</p>
     <p>WASD / 矢印 / スティックで移動。街をタップしても歩けるよ。建物の近くでSpaceかアクション。メニューから直接お店にも行けます。街づくり中は背景をドラッグしてカメラ移動、＋−で拡大。</p>
@@ -145,8 +146,8 @@ function renderTitle() {
   $('#nav').hidden = true;
   $('#controls').hidden = true;
   $('#guide').textContent = '';
-  $('#scene-label').innerHTML = '<small>STARLIGHT COMMONS</small><strong>ほしあかりの街</strong>';
-  panel.innerHTML = `<span class="eyebrow">A LITTLE LAND. A WHOLE NEW WORLD.</span>
+  $('#scene-label').innerHTML = '<small>星とくらす広場</small><strong>ほしあかりの街</strong>';
+  panel.innerHTML = `
     <h1>星をめぐって<br>街を創ろう。</h1>
     <p>働く。冒険する。なかまと暮らす。<br>何もない土地から、<br>あなただけの世界がはじまる。</p>
     <div class="stack">${button('つづきから', 'continue', exists && !protect ? '' : 'disabled', 'primary full')}
@@ -219,7 +220,7 @@ function applyTown(next) {
 function renderHub() {
   const rating = evaluation(state);
   const goals = !state.jobs ? '地球で最初の仕事をしてみよう。' : !state.land.length ? '稼いだお金で、自分の土地を選ぼう。' : !state.buildings.length ? '材料を買って宝箱へ。小さな家を作ろう。' : !state.pets.length ? '相棒を迎える？ 花畑をつくる？ 次はあなた次第。' : rankIndex(state.earned) < 1 ? '仕事やお宝の売却でブロンズへ。火星への扉が開くよ。' : '火星の宇宙金属やお宝で、あなただけの建物を。';
-  panel.innerHTML = `<span class="eyebrow">WELCOME HOME</span><h2>おかえり、創り手。</h2><p>${goals}</p>
+  panel.innerHTML = `<h2>おかえり、創り手。</h2><p>${goals}</p>
     <div class="card"><div class="row spread"><strong>${rating.stage}</strong><span class="tag">${state.land.length}㎡</span></div><p class="muted">あなたの街のいま</p>
     ${['住みやすさ', '美しさ', '自然', 'にぎわい', '個性'].map((label, i) => `<div class="stat"><span>${label}</span><span>${rating.values[i]}</span></div><div class="meter"><span style="width:${rating.values[i]}%"></span></div>`).join('')}</div>
     <div class="row">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
@@ -228,17 +229,19 @@ function renderHub() {
 }
 
 function renderWork() {
-  panel.innerHTML = `<span class="eyebrow">CHOOSE YOUR NEXT STAR</span><h2>星のゲート</h2><p>好きな仕事へひとっとび。<br>いまの基本報酬は <strong>${money(rank(state)[2])}</strong>。</p>
-    <div class="planet"><strong>地球</strong><p>焼きたてのパンと、花の香り。<br>すべてのはじまりの星。</p>
-    ${button('パン屋さんで働く', 'jobStart', 'data-id="bakery"', 'full')}${button('お花屋さんで働く', 'jobStart', 'data-id="flowers"', 'full')}</div>
-    <div class="planet mars"><strong>火星</strong><p>赤い大地のドーム農園。<br>宇宙金属を1こ持ち帰れるよ。</p>
-    ${button(rankIndex(state.earned) >= 1 ? '宇宙農園で働く' : 'ブロンズで解放 · 累計200万円', 'jobStart', `data-id="farm" ${rankIndex(state.earned) < 1 ? 'disabled' : ''}`, 'full')}</div>
-    <p class="muted">1回60〜75秒。達成度で報酬が変わります。最低半分はもらえて、上手ならボーナス。連れているペットもお手伝い！</p>`;
+  panel.innerHTML = `<span class="eyebrow">つぎは、どの星へ？</span><h2>宇宙地図 · 星のゲート</h2><p>星をえらんで、お仕事へ。<br>1分あたりの基本報酬は <strong>${money(rank(state)[2])}</strong>。</p>
+    ${Object.entries(PLANETS).map(([id, planet]) => {
+      const unlocked = rankIndex(state.earned) >= planet.unlock;
+      const jobs = Object.entries(JOBS).filter(([, job]) => job.planet === planet.name);
+      return `<div class="planet ${id}" style="--planet-color:${planet.color}"><strong>${planet.name}</strong><span class="planet-status">${state.collection.includes(`planet:${id}`) ? '発見ずみ' : 'まだ見ぬ星'}</span><p>${planet.text}<br>${planet.unlock ? `${RANKS[planet.unlock][0]} · 累計${money(RANKS[planet.unlock][1])}で解放` : 'はじめから行けるよ'}<br>素材：${planet.material ? `${MATERIALS[planet.material].name} ×1 → 宝箱へ` : 'なし（お金で建材をえらぼう）'}</p>
+        ${jobs.map(([jobId, job]) => `${button(`${job.name}で働く`, 'jobStart', `data-id="${jobId}" ${unlocked ? '' : 'disabled'}`, 'full')}<p class="job-pay">${job.seconds}秒 · 標準 ${money(jobReward(state, jobId))}<br>最低 ${money(jobReward(state, jobId, .5))} 〜 上手 ${money(jobReward(state, jobId, 1.2))}</p>`).join('')}
+      </div>`;
+    }).join('')}<p class="muted">報酬は達成度で変わるよ。相棒がいればさらにお手伝い。素材は星見の塔・水晶の庭・星のあかりや、じぶんで設計する家に使えるよ。</p>`;
 }
 
 function renderLand() {
   const sign = landSign(state, landSelection);
-  panel.innerHTML = `<span class="eyebrow">A PLACE TO CALL YOUR OWN</span><h2>土地の看板</h2>
+  panel.innerHTML = `<h2>土地の看板</h2>
     <p>1マス＝1㎡＝2万円。<br>自分の土地のとなりへ広げよう。</p>
     <div class="card"><div class="stat"><span>選んだ面積</span><strong id="land-area">${sign.area}㎡</strong></div><div class="stat"><span>購入代金</span><strong id="land-price">${money(sign.price)}</strong></div><p class="muted">${sign.owner}<br>${sign.surroundings}<br>拡張：${sign.directions}<br>最大 ${sign.maximum}㎡（残り ${sign.remaining}㎡）</p></div>
     <label>おすすめの面積 <input id="land-count" type="number" min="1" max="20" value="${Math.min(20, sign.remaining)}" /></label>
@@ -250,7 +253,7 @@ function renderLand() {
 
 function renderShops() {
   const shops = [['basic', '基本建材'], ['luxury', '高級建材'], ['garden', '花と植物'], ['magic', '魔法素材'], ['market', 'マーケット'], ['food', '食べもの屋'], ['medicine', 'くすり屋'], ['treasure', 'お宝かいとり'], ['equipment', 'そうび屋']];
-  panel.innerHTML = `<span class="eyebrow">THE LITTLE SHOPPING STREET</span><h2>おみせ通り</h2><label>おみせを選ぶ<select id="shop-select">${shops.map(([id, name]) => `<option value="${id}" ${id === shop ? 'selected' : ''}>${name}</option>`).join('')}</select></label><div id="wares"></div>`;
+  panel.innerHTML = `<h2>おみせ通り</h2><label>おみせを選ぶ<select id="shop-select">${shops.map(([id, name]) => `<option value="${id}" ${id === shop ? 'selected' : ''}>${name}</option>`).join('')}</select></label><div id="wares"></div>`;
   const wares = $('#wares');
   if (['basic', 'luxury', 'garden', 'magic'].includes(shop)) {
     wares.innerHTML = `<p class="muted">買った材料は未確定のもちものへ。自分の宝箱に入れてから建てよう。</p>` + Object.entries(MATERIALS).filter(([, item]) => item.shop === shop).map(([id, item]) => `<div class="card"><strong>${item.name}</strong><p class="muted">${item.quality} · ${money(item.price)} / こ</p><div class="row"><input aria-label="${item.name}の数" id="qty-${id}" type="number" min="1" max="999" value="${id === 'wood' ? 44 : id === 'stone' ? 6 : 1}" />${button('買う', 'buyMaterial', `data-id="${id}"`)}</div></div>`).join('');
@@ -264,7 +267,7 @@ function renderShops() {
 }
 
 function renderChest() {
-  panel.innerHTML = `<span class="eyebrow">KEEP YOUR LITTLE TREASURES</span><h2>自分の宝箱</h2>
+  panel.innerHTML = `<h2>自分の宝箱</h2>
     <div class="card"><strong>もちもの（未確定）</strong><p class="materials">${state.pending.map((item) => `${MATERIALS[item.item].name} ×${item.count}（${money(item.paid)}）`).join('<br>') || 'いまは空っぽ'}</p>
     ${button('材料を宝箱に入れる', 'deposit', !state.pending.length || !state.land.length ? 'disabled' : '', 'primary full')}</div>
     <p class="muted">宝箱に入れると正式に保存されます。未確定のまま終了すると、次に開いたとき自動で全額返金します。</p>
@@ -284,7 +287,7 @@ function makePreview(x, y) {
 function renderBuild() {
   const rating = evaluation(state);
   const recipe = currentRecipe();
-  panel.innerHTML = `<span class="eyebrow">MAKE SOMETHING ONLY YOU CAN</span><h2>街をつくる</h2>
+  panel.innerHTML = `<h2>街をつくる</h2>
     <label>つくりたいもの<select id="recipe-select">${Object.entries(RECIPES).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${rating.score < r.unlock ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${rating.score < r.unlock ? `（評価${r.unlock}で解放）` : ''}</option>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>
     ${recipeId === 'custom' ? `<div class="card"><div class="row"><label>はば <select id="custom-w">${[1, 2, 3].map((v) => `<option ${custom.w === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>奥行 <select id="custom-h">${[1, 2, 3].map((v) => `<option ${custom.h === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
     <label>壁<select id="custom-wall">${Object.entries(MATERIALS).map(([id, item]) => `<option value="${id}" ${custom.wall === id ? 'selected' : ''}>${item.name}</option>`).join('')}</select></label>
@@ -302,7 +305,7 @@ function renderBuild() {
 }
 
 function renderPets() {
-  panel.innerHTML = `<span class="eyebrow">A FRIEND FOR EVERY JOURNEY</span><h2>ペットの家</h2><p>一緒に歩いて、働いて、冒険して。<br>ふつうのなかまも、育つと大活躍。</p>
+  panel.innerHTML = `<h2>ペットの家</h2><p>一緒に歩いて、働いて、冒険して。<br>ふつうのなかまも、育つと大活躍。</p>
     <div class="card"><strong>なかまを迎える · 10万円</strong><p class="muted">コモン55% / レア28% / SR12%<br>UR4% / レジェンド1%<br>ゲーム内通貨のみ。同じなかまは<br>なかよし経験+3になります。</p>${button('ペットガチャを1回', 'gacha', '', 'primary full')}</div>
     ${state.pets.map((pet) => {
       const species = PETS.find((p) => p.id === pet.species);
@@ -312,7 +315,7 @@ function renderPets() {
 }
 
 function renderDungeonEntry() {
-  panel.innerHTML = `<span class="eyebrow">BEYOND THE GLOWING STONES</span><h2>ほしあかりの洞窟</h2><p>ふしぎな生き物とやさしく力くらべ。<br>宝箱をひらいて、星のお宝を探そう。</p>
+  panel.innerHTML = `<h2>ほしあかりの洞窟</h2><p>ふしぎな生き物とやさしく力くらべ。<br>宝箱をひらいて、星のお宝を探そう。</p>
     <label>難しさを選ぶ<select id="dungeon-level">${DUNGEON_LEVELS.map((level, i) => `<option value="${i + 1}">Lv${i + 1} · ${level.name}</option>`).join('')}</select></label>
     <div class="card"><strong>準備はできた？</strong><p class="muted">体力 ${state.hp}/100 · そうび ${state.equipment === 'wand' ? '星のステッキ' : state.equipment === 'sword' ? '木の剣' : '旅のつえ'}<br>相棒：${escape(state.pets.find((p) => p.id === state.activePet)?.name || 'ひとりで冒険')}<br>いちばん深いところ：地下${state.deepest}階</p>${button('無料で休んで回復', 'rest')}</div>
     ${button('洞窟へ出発', 'dungeonStart', '', 'primary full')}
@@ -325,7 +328,7 @@ function renderPanel() {
   $('#escape-run').hidden = true;
   $('#attack').hidden = true;
   $('#dodge').hidden = true;
-  $('#scene-label').innerHTML = '<small>STARLIGHT COMMONS · YOUR LITTLE WORLD</small><strong>ほしあかりの街</strong>';
+  $('#scene-label').innerHTML = '<small>あなただけの、小さな世界</small><strong>ほしあかりの街</strong>';
   $('#guide').textContent = tab === 'land' ? '金色の土地を購入。自分で1マスずつ選ぶこともできます。' : tab === 'build' ? '土地をタップ → プレビュー → 建てる。背景ドラッグでカメラ移動。' : 'WASD・矢印・タップで歩く ／ 近くで Space・アクション';
   renderNav();
   if (tab === 'hub') renderHub();
@@ -340,22 +343,40 @@ function renderPanel() {
 }
 
 function startJob(id) {
-  if (id === 'farm' && rankIndex(state.earned) < 1) return;
+  if (!Object.hasOwn(JOBS, id)) return;
+  const planetId = jobPlanet(id);
+  const planet = PLANETS[planetId];
+  if (rankIndex(state.earned) < planet.unlock) return;
+  const firstVisit = !state.collection.includes(`planet:${planetId}`);
+  if (firstVisit) change({ type: 'visit', planet: planetId });
+  keys.clear();
+  target = null;
+  joystick.x = 0;
+  joystick.y = 0;
   scene = 'job';
   $('#scene').dataset.mode = 'job';
+  $('#scene').dataset.job = id;
   $('#escape-run').hidden = true;
   window.scrollTo(0, 0);
   gameJob = createJob(id, state.seed + state.jobs * 97, petBonus(state, id), debug && params.has('duration') ? Math.max(5, Math.min(90, +params.get('duration'))) : undefined);
   $('#controls').hidden = true;
   $('#nav').hidden = true;
   $('#guide').textContent = JOBS[id].text;
-  $('#scene-label').innerHTML = `<small>${id === 'farm' ? 'MARS · ORBITAL GARDEN' : 'EARTH · A LITTLE WORKSHOP'}</small><strong>${JOBS[id].name}</strong>`;
-  panel.innerHTML = `<span class="eyebrow">A LITTLE SKILL, A BIG SMILE</span><h2>${JOBS[id].name}</h2><div class="row spread"><strong id="job-time"></strong><span id="job-score" class="tag"></span></div><div class="meter"><span id="job-meter"></span></div><p>${JOBS[id].text}</p><div id="job-stage"></div><p id="job-message" class="card"></p><p class="muted">相棒のお手伝い：+${Math.round(petBonus(state, id) * 100)}%<br>Escで一時停止。</p>${button('仕事を中止する（報酬なし）', 'jobEnd', '', 'full')}`;
+  $('#scene-label').innerHTML = `<small>${planet.name} · おしごとの時間</small><strong>${JOBS[id].name}</strong>`;
+  panel.innerHTML = `<h2>${JOBS[id].name}</h2><div class="row spread"><strong id="job-time"></strong><span id="job-score" class="tag"></span></div><div class="meter"><span id="job-meter"></span></div><p>${JOBS[id].text}</p><div id="job-stage"></div><p id="job-message" class="card"></p><p class="muted">相棒のお手伝い：+${Math.round(petBonus(state, id) * 100)}%<br>Escで一時停止。</p>${button('仕事を中止する（報酬なし）', 'jobEnd', '', 'full')}`;
   const stage = $('#job-stage');
   if (id === 'bakery') stage.innerHTML = `<span class="muted">お客さんの注文（左から）</span><div id="job-order" class="order"></div><div class="grid">${['まるパン', 'クロワッサン', 'ぐるぐるパン'].map((name, i) => button(`<span class="bread b${i}"></span><br>${name}<br><small>${i + 1}キー</small>`, 'jobChoose', `data-id="${i}"`)).join('')}</div><div class="oven"><i id="oven-hand"></i></div><p class="muted" id="bake-hint"></p>${button('いい焼き色でお届け！', 'jobServe', 'id="serve-button"', 'primary full')}`;
   else if (id === 'flowers') stage.innerHTML = `<span class="muted">色と本数を合わせよう</span><div id="job-order" class="order"></div><div class="grid">${['もも色', 'きいろ', 'むらさき'].map((name, i) => button(`<span class="flower-icon f${i}">✿</span><br>${name}<br><small>${i + 1}キー</small>`, 'jobChoose', `data-id="${i}"`)).join('')}</div><p class="muted">つくっている花束（タップで1本戻す）</p><div class="grid">${[0, 1, 2].map((i) => button(`<span id="bouquet-${i}"></span>`, 'jobRemove', `data-id="${i}"`)).join('')}</div>${button('花束をつつんでお届け', 'jobServe', 'id="serve-button"', 'primary full')}`;
-  else stage.innerHTML = `<div class="plots">${gameJob.plots.map((_, i) => button(`<span id="plot-icon-${i}"></span><small id="plot-text-${i}"></small>`, 'jobPlot', `id="plot-${i}" data-id="${i}"`)).join('')}</div><p class="muted">土＝植える / 青＝水やり / 金＝収穫<br>2種類の野菜は育つ速さが違うよ。</p>`;
+  else if (id === 'farm') stage.innerHTML = `<div class="plots">${gameJob.plots.map((_, i) => button(`<span id="plot-icon-${i}"></span><small id="plot-text-${i}"></small>`, 'jobPlot', `id="plot-${i}" data-id="${i}"`)).join('')}</div><p class="muted">土＝植える / 青＝水やり / 金＝収穫<br>2種類の野菜は育つ速さが違うよ。</p>`;
+  else if (id === 'delivery') stage.innerHTML = `<p class="muted">家の番号をえらぶと、道を歩くよ。次の家を先にえらんで、道順をくふうしよう。矢印・WASDでも移動。</p><div id="delivery-destinations" class="destinations"></div><div class="direction-pad">${['↑', '→', '↓', '←'].map((name, i) => button(name, 'jobMove', `data-id="${i}" aria-label="${['上', '右', '下', '左'][i]}へ進む"`)).join('')}</div><p id="delivery-route" class="muted"></p>`;
+  else if (id === 'excavation') stage.innerHTML = `<div class="row">${button('◎ しらべる', 'jobTool', 'data-id="scan"')}${button('⛏ ほる', 'jobTool', 'data-id="dig"')}</div><p class="muted">光0＝遠い / 1＝3マス / 2＝2マス / 3＝0〜1マス。たて・よこの近さだよ。<br>しらべた光は、残りの宝石に合わせて変わるよ。</p><div class="rock-grid">${gameJob.rocks.map((_, i) => button('', 'jobRock', `data-id="${i}" id="rock-${i}"`)).join('')}</div>`;
+  else if (id === 'repair') stage.innerHTML = `<p class="muted">電池 → 左なか段から、右なか段の星へ。金色＝電気がきているよ。</p><div class="circuit-board">${gameJob.pipes.map((_, i) => button('', 'jobPipe', `data-id="${i}" id="pipe-${i}" aria-label="${Math.floor(i / 4) + 1}行${i % 4 + 1}列の部品を回す"`)).join('')}</div>${button('⚡ 通電してみる', 'jobPower', '', 'primary full')}`;
   updateJobUI();
+  if (firstVisit) {
+    $('#scene-label').classList.add('discovered');
+    setTimeout(() => $('#scene-label').classList.remove('discovered'), 3500);
+    notify(`はじめての${planet.name}！ ${planet.discovery} 図鑑に登録したよ。`);
+  }
 }
 
 function jobAction(type, value) {
@@ -368,7 +389,7 @@ function jobAction(type, value) {
 
 function updateJobUI() {
   $('#job-time').textContent = `あと ${Math.ceil(gameJob.remaining)}秒`;
-  $('#job-score').textContent = `${gameJob.success}件 · 連続${gameJob.combo}`;
+  $('#job-score').textContent = `${gameJob.success} / ${JOBS[gameJob.id].target}件 · 連続${gameJob.combo}`;
   $('#job-meter').style.width = `${gameJob.remaining / gameJob.duration * 100}%`;
   $('#job-message').textContent = gameJob.message;
   if (gameJob.id === 'bakery') {
@@ -379,7 +400,34 @@ function updateJobUI() {
   } else if (gameJob.id === 'flowers') {
     $('#job-order').innerHTML = gameJob.order.map((count, i) => `<span><b class="flower-icon f${i}">✿</b> ×${count}</span>`).join('');
     gameJob.selection.forEach((count, i) => { $(`#bouquet-${i}`).innerHTML = `<span class="flower-icon f${i}">✿</span> ×${count}`; });
-  } else {
+  } else if (gameJob.id === 'delivery') {
+    const remaining = gameJob.parcels.filter((p) => !p.delivered);
+    const nearest = [...remaining].sort((a, b) => deliveryRoute(gameJob.courier, a).length - deliveryRoute(gameJob.courier, b).length)[0];
+    const signature = gameJob.parcels.map((p) => `${p.label}:${p.delivered}`).join(',') + (gameJob.help ? nearest?.label : '');
+    if ($('#delivery-destinations').dataset.signature !== signature) {
+      $('#delivery-destinations').dataset.signature = signature;
+      $('#delivery-destinations').innerHTML = gameJob.parcels.map((p, i) => button(`${p.delivered ? '✓' : '⌂'} ${p.label}${gameJob.help > 0 && p === nearest ? ' おすすめ' : ''}`, 'jobDestination', `data-id="${i}" ${p.delivered ? 'disabled' : ''}`)).join('');
+    }
+    $('#delivery-route').textContent = `歩いた道 ${gameJob.steps}マス · つぎの家まで ${gameJob.route.length}マス`;
+  } else if (gameJob.id === 'excavation') {
+    gameJob.rocks.forEach((rock, i) => {
+      const element = $(`#rock-${i}`);
+      const glow = rockGlow(gameJob, i);
+      element.textContent = rock.dug ? rock.gem ? '◆' : '·' : rock.fragile ? 'ひび' : rock.scanned ? `光${glow}` : '？';
+      element.className = rock.dug ? rock.gem ? 'found' : 'dug' : rock.fragile ? 'fragile' : rock.scanned ? `glow glow-${glow}` : '';
+      element.disabled = rock.dug;
+      element.setAttribute('aria-label', `${Math.floor(i / 6) + 1}行${i % 6 + 1}列 ${element.textContent}`);
+    });
+    document.querySelectorAll('[data-action="jobTool"]').forEach((element) => element.setAttribute('aria-pressed', element.dataset.id === gameJob.tool));
+  } else if (gameJob.id === 'repair') {
+    const powered = poweredPipes(gameJob);
+    gameJob.pipes.forEach((mask, i) => {
+      const element = $(`#pipe-${i}`);
+      const parts = [0, 1, 2, 3].filter((direction) => mask & (1 << direction));
+      element.innerHTML = parts.map((direction) => `<i class="wire wire-${direction}"></i>`).join('') + '<b></b>';
+      element.className = `${powered.includes(i) ? 'powered' : ''} ${i === 4 ? 'battery' : i === 7 ? 'outlet' : ''} ${i === gameJob.fixed ? 'pet-fixed' : ''}`;
+    });
+  } else if (gameJob.id === 'farm') {
     const phases = { empty: ['·', '植える'], seed: ['♧', '芽がでるよ'], thirsty: ['♧', '水やり！'], growing: ['♧', 'そだつよ'], ready: ['✦', '収穫！'] };
     gameJob.plots.forEach((plot, i) => {
       $(`#plot-${i}`).className = plot.phase;
@@ -398,7 +446,7 @@ function finishJob() {
   scene = 'town';
   tab = 'work';
   renderPanel();
-  modal(`<span class="eyebrow">WELL DONE, CREATOR</span><h2>お仕事、おつかれさま！</h2><div class="card"><strong>${money(state.money - before)}</strong><p>お届け ${gameJob.success}件 / いちばん長い連続 ${gameJob.bestCombo}件</p></div><p>${quality >= 1 ? 'すてきな仕事ぶり！' : '次はもっと上手になれるよ。最低保証もついています。'}${beforeRank !== rank(state)[0] ? `<br>ランクアップ！ ${rank(state)[0]}になったよ。` : ''}${gameJob.id === 'farm' ? '<br>宇宙金属を1こ宝箱に保存したよ！' : ''}</p><p>稼いだお金を、どんな世界に変えよう？</p>`);
+  modal(`<h2>お仕事、おつかれさま！</h2><div class="card"><strong>${money(state.money - before)}</strong><p>できた仕事 ${gameJob.success}件 / いちばん長い連続 ${gameJob.bestCombo}件</p></div><p>${quality >= 1 ? 'すてきな仕事ぶり！' : '次はもっと上手になれるよ。最低保証もついています。'}${beforeRank !== rank(state)[0] ? `<br>ランクアップ！ ${rank(state)[0]}になったよ。` : ''}${PLANETS[jobPlanet(gameJob.id)].material ? `<br>${MATERIALS[PLANETS[jobPlanet(gameJob.id)].material].name}を1こ宝箱に保存したよ！ 街の飾りや家に使おう。` : ''}</p><p>稼いだお金を、どんな世界に変えよう？</p>`);
 }
 
 function startDungeon() {
@@ -413,8 +461,8 @@ function startDungeon() {
   $('#attack').hidden = false;
   $('#dodge').hidden = false;
   $('#guide').textContent = dungeon.message;
-  $('#scene-label').innerHTML = `<small style="color:#d5e2d5">STARLIGHT CAVERN · LV${level}</small><strong style="color:#f8e9c0">ほしあかりの洞窟</strong>`;
-  panel.innerHTML = `<span class="eyebrow">A LITTLE COURAGE GOES A LONG WAY</span><h2>洞窟を探検</h2><div id="dungeon-status"></div><p class="muted">Space / J：やさしく攻撃<br>Shift / K：回避 · E：アクション<br>光る予告をよけて横から近づこう。<br>扉・宝箱・ひび壁の近くでアクション。</p><div id="dungeon-food"></div>${button('お宝を持って帰還する', 'dungeonReturn', '', 'primary full')}<p class="muted">右の扉は、生き物と力くらべを終えると開きます。3部屋目の階段で地下5階まで進めるよ。</p>`;
+  $('#scene-label').innerHTML = `<small style="color:#d5e2d5">ほしあかりの洞窟 · 難しさ${level}</small><strong style="color:#f8e9c0">ほしあかりの洞窟</strong>`;
+  panel.innerHTML = `<h2>洞窟を探検</h2><div id="dungeon-status"></div><p class="muted">Space / J：やさしく攻撃<br>Shift / K：回避 · E：アクション<br>光る予告をよけて横から近づこう。<br>扉・宝箱・ひび壁の近くでアクション。</p><div id="dungeon-food"></div>${button('お宝を持って帰還する', 'dungeonReturn', '', 'primary full')}<p class="muted">右の扉は、生き物と力くらべを終えると開きます。3部屋目の階段で地下5階まで進めるよ。</p>`;
   updateDungeonUI();
   canvas.focus({ preventScroll: true });
 }
@@ -433,7 +481,7 @@ function finishDungeon() {
   heldAttack = false;
   keys.clear();
   renderPanel();
-  modal(`<span class="eyebrow">WELCOME BACK</span><h2>${dungeon.failed ? '広場でひと休み。' : 'おかえり、冒険家！'}</h2><p>${escape(dungeon.message)}</p><div class="card">お宝 ${dungeon.failed ? Math.ceil(dungeon.loot.length / 2) : dungeon.loot.length}こを持ち帰ったよ。</div><p>おみせの「お宝かいとり」で売るか、光るクリスタル材に加工できます。</p>`);
+  modal(`<h2>${dungeon.failed ? '広場でひと休み。' : 'おかえり、冒険家！'}</h2><p>${escape(dungeon.message)}</p><div class="card">お宝 ${dungeon.failed ? Math.ceil(dungeon.loot.length / 2) : dungeon.loot.length}こを持ち帰ったよ。</div><p>おみせの「お宝かいとり」で売るか、光るクリスタル材に加工できます。</p>`);
 }
 
 function nearbyAction() {
@@ -484,7 +532,10 @@ function collection() {
   for (const [id, job] of Object.entries(JOBS)) {
     if (state.collection.includes(`job:${id}`)) known.push(`${job.planet}：${job.name}`);
   }
-  modal(`<span class="eyebrow">LITTLE DISCOVERIES</span><h2>あなたのコレクション</h2><p>${known.map(escape).join('<br>') || 'これから、たくさんの発見が待っているよ。'}</p><h3>達成したこと</h3><p>${[
+  for (const [id, planet] of Object.entries(PLANETS)) {
+    if (state.collection.includes(`planet:${id}`)) known.push(`発見した星：${planet.name} · ${planet.discovery}`);
+  }
+  modal(`<h2>あなたのコレクション</h2><p>${known.map(escape).join('<br>') || 'これから、たくさんの発見が待っているよ。'}</p><h3>達成したこと</h3><p>${[
     state.earned >= 400000 && 'はじめての40万円', state.land.length > 0 && 'はじめての土地',
     state.buildings.some((b) => b.kind === 'home') && 'マイホーム完成', state.land.length >= 100 && '100㎡の創り手',
     state.pets.length === PETS.length && 'ペットマスター', state.deepest >= 5 && '洞窟の奥まで',
@@ -645,6 +696,12 @@ function dispatch(action, id) {
     case 'jobRemove': jobAction('remove', +id); return;
     case 'jobPlot': jobAction('plot', +id); return;
     case 'jobServe': jobAction('serve'); return;
+    case 'jobMove': jobAction('move', +id); return;
+    case 'jobDestination': jobAction('destination', +id); return;
+    case 'jobTool': jobAction('tool', id); return;
+    case 'jobRock': jobAction('rock', +id); return;
+    case 'jobPipe': jobAction('pipe', +id); return;
+    case 'jobPower': jobAction('power'); return;
     case 'jobEnd':
       scene = 'town';
       tab = 'work';
@@ -730,6 +787,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (paused || scene === 'title') return;
+  if (scene === 'job' && ['delivery', 'excavation', 'repair'].includes(gameJob.id) && event.code === 'Space' && event.target.closest('button')) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   target = null;
@@ -833,6 +891,13 @@ canvas.addEventListener('pointerup', (event) => {
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
+  if (scene === 'job' && gameJob.id === 'delivery') {
+    const point = renderer.deliveryPoint(x, y);
+    const index = gameJob.parcels.findIndex((p) => p.x === point.x && p.y === point.y && !p.delivered);
+    if (index >= 0) jobAction('destination', index);
+    pointer = null;
+    return;
+  }
   const ground = renderer.unproject(x, y);
   if (scene === 'town' && tab === 'land') {
     const lx = Math.floor(ground.x) - 8;
@@ -880,7 +945,8 @@ function frame(now) {
     renderTimer += dt;
     const input = movement();
     if (scene === 'job') {
-      gameJob = stepJob(gameJob, dt);
+      const direction = input.x < 0 ? 3 : input.x > 0 ? 1 : input.y < 0 ? 0 : input.y > 0 ? 2 : -1;
+      gameJob = stepJob(gameJob, dt, gameJob.id === 'delivery' && direction >= 0 ? { type: 'move', value: direction } : {});
       if (gameJob.ended) finishJob();
       else if (renderTimer > .1) updateJobUI();
     } else if (scene === 'dungeon') {
@@ -935,7 +1001,11 @@ if (debug && params.get('view')) {
     renderDungeonEntry();
     startDungeon();
   }
-  if (params.get('view') === 'job') startJob('flowers');
+  if (params.get('view') === 'job') {
+    const id = params.get('job') || 'flowers';
+    state.earned = Math.max(state.earned, RANKS[PLANETS[jobPlanet(id)]?.unlock || 0][1]);
+    startJob(id);
+  }
 } else renderTitle();
 
 if (debug) Object.defineProperty(window, '__isekai', {

@@ -37,13 +37,14 @@ export const RECIPES = {
   lamp: { name: '街灯', w: 1, h: 1, cost: { stone: 1, glass: 1 }, kind: 'decor', unlock: 0 },
   bench: { name: 'ベンチ', w: 1, h: 1, cost: { wood: 4 }, kind: 'decor', unlock: 0 },
   star: { name: '水晶の庭', w: 1, h: 1, cost: { crystal: 1 }, kind: 'special', unlock: 12 },
+  beacon: { name: '星のあかり', w: 1, h: 1, cost: { crystal: 1, space: 1 }, kind: 'decor', unlock: 0 },
   rocket: { name: '星見の塔', w: 2, h: 2, cost: { space: 3, glass: 2, stone: 3 }, kind: 'special', unlock: 12 },
 };
 
 export const PETS = [
-  { id: 'dog', name: 'こいぬ', rarity: 'コモン', chance: 55, skill: 'bakery', color: '#e1ba7d', help: '注文の時間が少し長くなる' },
-  { id: 'rabbit', name: '月うさぎ', rarity: 'レア', chance: 28, skill: 'flowers', color: '#eee5f5', help: '花束のヒント・おさんぽが速くなる' },
-  { id: 'cat', name: '宇宙ねこ', rarity: 'SR', chance: 12, skill: 'farm', color: '#8cb8d5', help: '宇宙農園の収穫時間が長くなる' },
+  { id: 'dog', name: 'こいぬ', rarity: 'コモン', chance: 55, skill: 'bakery', color: '#e1ba7d', help: 'パンの注文時間が長くなる・配達の道案内' },
+  { id: 'rabbit', name: '月うさぎ', rarity: 'レア', chance: 28, skill: 'flowers', color: '#eee5f5', help: '花束・発掘の光をお手伝い・おさんぽが速い' },
+  { id: 'cat', name: '宇宙ねこ', rarity: 'SR', chance: 12, skill: 'farm', color: '#8cb8d5', help: '農園の収穫時間が長くなる・修理のお手伝い' },
   { id: 'dragon', name: 'ちびドラゴン', rarity: 'UR', chance: 4, skill: 'dungeon', color: '#a3c6a1', help: '冒険で少し強い援護' },
   { id: 'starbird', name: '星のことり', rarity: 'レジェンド', chance: 1, skill: 'all', color: '#f8d77c', help: 'どの仕事も少しお手伝い' },
 ];
@@ -68,7 +69,21 @@ export const JOBS = {
   bakery: { name: 'パン屋さん', planet: '地球', seconds: 60, target: 7, text: '注文の順にパンを選んで、焼き色のよいところでお届け！', color: '#cf895f' },
   flowers: { name: 'お花屋さん', planet: '地球', seconds: 60, target: 6, text: '色と本数を見て花束を作ろう。余分な花はタップで戻せるよ。', color: '#c982a7' },
   farm: { name: '宇宙農園', planet: '火星', seconds: 75, target: 10, text: '植える → 青いしずくで水やり → 金色になったら収穫！', color: '#bc725d' },
+  delivery: { name: '配達員', planet: '地球', seconds: 75, target: 16, text: '道をえらんで番号の家へ。とちゅうの家にも自動でお届け！ 家をまとめて回ろう。', color: '#679a85' },
+  excavation: { name: '宝石の発掘', planet: 'クリスタル星', seconds: 75, target: 8, text: '光をしらべて宝石をさがそう。ひびの岩はさけてね。光3は宝石まで1マス以内！', color: '#9e87c6' },
+  repair: { name: 'ロボット修理', planet: 'ロボット星', seconds: 75, target: 4, text: '部品をタップで回して、左の電池から右の星までつなごう。つないだら「通電」！', color: '#70a8b6' },
 };
+
+export const PLANETS = {
+  earth: { name: '地球', unlock: 0, color: '#83b89f', text: 'パンと花の香り。緑の街へ荷物をとどけよう。', material: null, discovery: '青い星で、はたらく人たちに出会った！' },
+  mars: { name: '火星', unlock: 1, color: '#c48b73', text: '赤い大地のドーム農園。育つ速さを見きわめよう。', material: 'space', discovery: '赤い大地に、緑のドーム農園を発見！' },
+  crystal: { name: 'クリスタル星', unlock: 1, color: '#ac93d0', text: '岩の下に光る宝石。光のヒントを重ねて推理しよう。', material: 'crystal', discovery: '足もとできらり。光る宝石の谷を発見！' },
+  robot: { name: 'ロボット星', unlock: 2, color: '#79b4c3', text: 'やさしいロボットの工房。回路をつなぐと目がかがやく。', material: 'space', discovery: '小さな工房で、ロボットが手をふった！' },
+};
+
+export function jobPlanet(id) {
+  return Object.entries(PLANETS).find(([, planet]) => planet.name === JOBS[id]?.planet)?.[0];
+}
 
 export const PLACES = [
   { id: 'work', name: '星のゲート', x: 3, y: 4, color: '#859cdd', type: 'gate' },

@@ -1,6 +1,7 @@
 import { PLACES, PETS } from './data/content.js';
 import { key, buildingCells } from './sim/life.js';
 import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
+import { DELIVERY_MAP } from './sim/planet-jobs.js';
 
 const TAU = Math.PI * 2;
 
@@ -13,6 +14,7 @@ export function createRenderer(canvas) {
   const scenery = canvas.ownerDocument.createElement('canvas');
   let sceneryKey = '';
   let dungeonLayout = { ox: 0, oy: 0, scale: 1 };
+  let deliveryLayout = { ox: 0, oy: 0, size: 1 };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -374,6 +376,12 @@ export function createRenderer(canvas) {
         line([[sx - 15 * s, sy - 20 * s], [sx + 15 * s, sy - 8 * s]], '#cabb91', 3 * s);
         break;
       case 'lamp': lamp(x + .5, y + .5, building.night); break;
+      case 'beacon':
+        ellipse(sx, sy + 2 * s, 17 * s, 8 * s, '#79a8ba');
+        line([[sx, sy], [sx, sy - 28 * s]], '#7ca9b8', 7 * s);
+        crystal(x + .5, y + .5, .7);
+        ellipse(sx, sy - 35 * s, 12 * s, 12 * s, '#e9dcff88');
+        break;
       case 'bench':
         line([[sx - 14 * s, sy - 11 * s], [sx + 14 * s, sy + 1 * s]], '#ad8655', 8 * s);
         line([[sx - 12 * s, sy - 18 * s], [sx + 12 * s, sy - 7 * s]], '#cdac7a', 7 * s);
@@ -510,12 +518,10 @@ export function createRenderer(canvas) {
         crystal(place.x + 1.7, place.y + .3, .7);
       } else if (place.type === 'sign') {
         line([[sx, sy], [sx, sy - 30 * s]], '#a38c5d', 5 * s);
-        label('土地 1㎡ 2万円', sx, sy - 30 * s);
       } else {
         house(place.x, place.y, 2, 1.6, { color: place.color, kind: 'shop', night });
         flowers(place.x - .2, place.y + 1.5, '#e0a9b1', 5);
       }
-      label(place.name, sx, sy + 20 * s, '#3b5a52', '#fff9e8e8', Math.max(9, Math.min(11, 10 * s)));
     } });
     for (let i = 0; i < RESIDENTS.length; i++) {
       const resident = RESIDENTS[i];
@@ -572,6 +578,12 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#233d6755';
       ctx.fillRect(0, 0, width, height);
       for (let i = 0; i < 28; i++) ellipse((i * 137) % width, (i * 47) % (height * .4), 1, 1, '#fff3b8');
+    }
+    // Facility signs are an overlay, so nearer roofs cannot hide their prices or names.
+    for (const place of PLACES) {
+      const [sx, sy] = project(place.x + 1, place.y + 1);
+      if (place.type === 'sign') label('土地 1㎡ 2万円', sx, sy - 30 * s);
+      label(place.name, sx, sy + 20 * s, '#3b5a52', '#fff9e8ee', Math.max(9, Math.min(11, 10 * s)));
     }
     // A compact map keeps the reserved town and world destinations easy to locate.
     if (height < 350 || (height < 400 && width < 500)) return;
@@ -807,6 +819,10 @@ export function createRenderer(canvas) {
 
   function drawJob(game, state, reduced = false) {
     resize();
+    if (['delivery', 'excavation', 'repair'].includes(game.id)) {
+      drawPlanetJob(game, reduced);
+      return;
+    }
     const farm = game.id === 'farm';
     const flower = game.id === 'flowers';
     const sky = ctx.createLinearGradient(0, 0, 0, height);
@@ -882,7 +898,7 @@ export function createRenderer(canvas) {
       ctx.font = '600 21px system-ui';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff0c8';
-      ctx.fillText(flower ? 'FLEUR & STAR' : 'BAKERY 01', 62, -171);
+      ctx.fillText(flower ? 'ほしの花屋' : 'ほしのパン屋', 62, -171);
       polygon([[-230, -50], [150, -50], [220, -10], [-160, -10]], '#d8b584', '#a88e64');
       polygon([[-160, -10], [220, -10], [220, 70], [-160, 70]], '#bb9c72', '#9d8866');
       polygon([[-230, -50], [-160, -10], [-160, 70], [-230, 30]], '#a58c66');
@@ -940,9 +956,103 @@ export function createRenderer(canvas) {
     label(game.id === 'farm' ? '赤い星で、小さな命を育てる。' : flower ? '気持ちを束ねて、花束に。' : '焼きたてのしあわせ、お届け。', width / 2, height - (height < 350 ? 18 : 135), '#58745f', '#f9f6e4e6', 13);
   }
 
+  function drawPlanetJob(game, reduced) {
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, game.id === 'delivery' ? '#c3dfdd' : '#23344f');
+    sky.addColorStop(1, game.id === 'excavation' ? '#8a72aa' : game.id === 'repair' ? '#78a1a6' : '#e9e2bd');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    if (game.id === 'delivery') {
+      const size = Math.min((width - 32) / 9, (height - 112) / 7, 70);
+      const ox = (width - size * 9) / 2;
+      const oy = 84 + Math.max(0, (height - 112 - size * 7) / 2);
+      deliveryLayout = { ox, oy, size };
+      DELIVERY_MAP.forEach((row, y) => [...row].forEach((tile, x) => {
+        const px = ox + x * size;
+        const py = oy + y * size;
+        ctx.fillStyle = tile === '#' ? '#9ebd87' : '#ece5ce';
+        ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+        if (tile === '#') {
+          ellipse(px + size * .5, py + size * .55, size * .3, size * .25, '#739b72');
+          ellipse(px + size * .42, py + size * .4, size * .22, size * .19, '#87aa75');
+        } else {
+          line([[px + size * .45, py + size * .5], [px + size * .55, py + size * .5]], '#c9c4ac', 2);
+        }
+      }));
+      let routeX = game.courier.x;
+      let routeY = game.courier.y;
+      const route = [[ox + (routeX + .5) * size, oy + (routeY + .5) * size]];
+      for (const direction of game.route) {
+        routeX += [0, 1, 0, -1][direction];
+        routeY += [-1, 0, 1, 0][direction];
+        route.push([ox + (routeX + .5) * size, oy + (routeY + .5) * size]);
+      }
+      if (route.length > 1) line(route, '#d7ac51', Math.max(3, size * .12));
+      for (const parcel of game.parcels) {
+        const x = ox + (parcel.x + .5) * size;
+        const y = oy + (parcel.y + .5) * size;
+        const r = size * .34;
+        ctx.fillStyle = parcel.delivered ? '#9fb4a1' : '#fff7dc';
+        ctx.fillRect(x - r, y - r * .45, r * 2, r * 1.35);
+        polygon([[x - r * 1.1, y - r * .45], [x, y - r * 1.05], [x + r * 1.1, y - r * .45]], parcel.delivered ? '#89a592' : '#b57d68');
+        ctx.font = `700 ${Math.max(12, size * .29)}px system-ui`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#3e625b';
+        ctx.fillText(parcel.delivered ? '✓' : String(parcel.label), x, y + r * .6);
+      }
+      const x = ox + (game.courier.x + .5) * size;
+      const y = oy + (game.courier.y + .5) * size;
+      ellipse(x, y + size * .22, size * .24, size * .12, '#50695644');
+      ellipse(x, y, size * .23, size * .26, '#538bab');
+      ellipse(x, y - size * .2, size * .15, size * .16, '#f3d6a3');
+      ctx.fillStyle = '#b98a51';
+      ctx.fillRect(x + size * .12, y - size * .05, size * .2, size * .2);
+      label('番号の家を、まとめてまわろう', width / 2, height - 15, '#426556', '#fff8e5', 11);
+      return;
+    }
+    for (let i = 0; i < 40; i++) ellipse(i * 137 % width, 80 + i * 53 % Math.max(1, height - 80), 1, 1, '#ecdfb6');
+    const compact = height < 250;
+    const s = Math.min(width / 500, (height - (compact ? 30 : 100)) / 240);
+    ctx.save();
+    ctx.translate(compact ? width * .72 : width / 2, compact ? height * .59 : 90 + (height - 100) * .55);
+    ctx.scale(s, s);
+    ellipse(0, 75, 180, 42, game.id === 'excavation' ? '#65597d' : '#567b81');
+    if (game.id === 'excavation') {
+      for (let i = 0; i < 9; i++) {
+        const x = (i - 4) * 38;
+        const y = (i % 3) * 18;
+        const h = 50 + i % 4 * 22;
+        polygon([[x - 20, y + 40], [x - 13, y - h], [x + 2, y - h - 20], [x + 24, y + 35]], i % 2 ? '#b7a5dc' : '#8e9ece', '#d4d5ef');
+        line([[x + 2, y - h - 20], [x + 2, y + 34]], '#e8e7ff', 2);
+      }
+    } else {
+      const bob = reduced ? 0 : Math.sin(game.time * 2) * 3;
+      ctx.fillStyle = '#b8d0cd';
+      ctx.beginPath();
+      ctx.roundRect(-85, -100 + bob, 170, 125, 24);
+      ctx.fill();
+      ctx.fillStyle = '#2b4c60';
+      ctx.beginPath();
+      ctx.roundRect(-66, -78 + bob, 132, 65, 18);
+      ctx.fill();
+      for (const x of [-34, 34]) ellipse(x, -46 + bob, 10, 14, game.success ? '#f5d67c' : '#9ce9df');
+      line([[-40, 25], [-50, 65]], '#a1c1bf', 17);
+      line([[40, 25], [50, 65]], '#a1c1bf', 17);
+      line([[-85, -20], [-117, 10]], '#a1c1bf', 17);
+      line([[85, -20], [117, -40]], '#a1c1bf', 17);
+      ellipse(0, 7 + bob, 9, 5, '#d68c76');
+    }
+    ctx.restore();
+    label(game.id === 'excavation' ? `見つけた宝石 ${game.success}こ` : `なおしたロボット ${game.success}たい`, width / 2, height - 15, '#eee8ff', '#3a365a', compact ? 11 : 13);
+  }
+
   function dungeonPoint(x, y) {
     return { x: (x - dungeonLayout.ox) / dungeonLayout.scale, y: (y - dungeonLayout.oy) / dungeonLayout.scale };
   }
 
-  return { camera, project, unproject, resize, drawTown, drawDungeon, drawJob, dungeonPoint };
+  function deliveryPoint(x, y) {
+    return { x: Math.floor((x - deliveryLayout.ox) / deliveryLayout.size), y: Math.floor((y - deliveryLayout.oy) / deliveryLayout.size) };
+  }
+
+  return { camera, project, unproject, resize, drawTown, drawDungeon, drawJob, dungeonPoint, deliveryPoint };
 }

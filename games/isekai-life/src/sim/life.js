@@ -1,4 +1,4 @@
-import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES } from '../data/content.js';
+import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANETS, jobPlanet } from '../data/content.js';
 import { nextRandom } from './random.js';
 
 export const VERSION = 2;
@@ -158,7 +158,8 @@ export function petBonus(state, job) {
   const pet = state.pets.find((p) => p.id === state.activePet);
   if (!pet) return 0;
   const species = PETS.find((p) => p.id === pet.species);
-  const affinity = species.skill === job || species.skill === 'all';
+  const specialties = { dog: ['delivery'], rabbit: ['excavation'], cat: ['repair'] };
+  const affinity = species.skill === job || species.skill === 'all' || specialties[species.id]?.includes(job);
   return Math.min(0.15, 0.03 + Math.floor(pet.xp / 3) * 0.01 + (affinity ? 0.05 : 0));
 }
 
@@ -245,16 +246,28 @@ export function transact(state, action) {
       next.buildings = next.buildings.filter((b) => b.id !== action.id);
       break;
     }
+    case 'visit': {
+      const planet = PLANETS[action.planet];
+      requireRule(planet && rankIndex(next.earned) >= planet.unlock, 'ランクを上げると行けるよ');
+      remember(next, `planet:${action.planet}`);
+      break;
+    }
     case 'job': {
-      requireRule(['bakery', 'flowers', 'farm'].includes(action.job), '仕事を選んでね');
-      requireRule(action.job !== 'farm' || rankIndex(next.earned) >= 1, '火星はブロンズで行けるよ');
+      requireRule(Object.hasOwn(JOBS, action.job), '仕事を選んでね');
+      const planetId = jobPlanet(action.job);
+      const planet = PLANETS[planetId];
+      requireRule(rankIndex(next.earned) >= planet.unlock, `${planet.name}は${RANKS[planet.unlock][0]}で行けるよ`);
       requireRule(Number.isFinite(action.quality) && action.quality >= 0 && action.quality <= 1.2, '仕事の結果をたしかめてね');
-      const reward = Math.round(rank(next)[2] * Math.min(1.35, Math.max(0.5, action.quality) + petBonus(next, action.job)));
+      const reward = jobReward(next, action.job, action.quality);
       next.money += reward;
       next.earned += reward;
       next.jobs++;
       bond(next);
-      if (action.job === 'farm') next.chest.space = (next.chest.space || 0) + 1;
+      if (planet.material) {
+        next.chest[planet.material] = (next.chest[planet.material] || 0) + 1;
+        remember(next, `material:${planet.material}`);
+      }
+      remember(next, `planet:${planetId}`);
       remember(next, `job:${action.job}`);
       break;
     }
@@ -342,4 +355,9 @@ export function transact(state, action) {
       throw new Error('その操作はできないよ');
   }
   return next;
+}
+
+// Normalize money by the advertised duration; debug-shortened rounds keep the same reward.
+export function jobReward(state, id, quality = 1) {
+  return Math.round(rank(state)[2] * JOBS[id].seconds / 60 * Math.min(1.35, Math.max(.5, quality) + petBonus(state, id)));
 }

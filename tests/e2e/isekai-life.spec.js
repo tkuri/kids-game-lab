@@ -2,6 +2,85 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
 
+test('新しい配達の仕事を道順選択で遊び、完了報酬と惑星図鑑を保存する', async ({ page }) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/games/isekai-life/?debug=1&seed=42&duration=15');
+  await page.clock.install();
+  await page.locator('[data-action="new"]').click();
+  await page.locator('[data-action="tab"][data-id="work"]').click();
+  await expect(page.locator('[data-action="jobStart"][data-id="excavation"]')).toBeDisabled();
+  await page.locator('[data-action="jobStart"][data-id="delivery"]').click();
+  await expect(page.locator('#toast')).toContainText('はじめての地球');
+  await page.locator('[data-action="jobDestination"][data-id="1"]').click();
+  await page.clock.runFor(6500);
+  const delivered = await page.evaluate(() => window.__isekai.job);
+  expect(delivered.success).toBeGreaterThan(0);
+  expect(delivered.steps).toBeGreaterThan(0);
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(800);
+  await page.keyboard.up('ArrowRight');
+  await page.clock.runFor(16000);
+  await expect(page.getByRole('heading', { name: 'お仕事、おつかれさま！' })).toBeVisible();
+  await page.locator('#close-modal').click();
+  const before = await page.evaluate(() => window.__isekai.state);
+  expect(before.money).toBe(250000);
+  expect(before.jobs).toBe(1);
+  expect(before.collection).toContain('planet:earth');
+  await page.reload();
+  await page.locator('[data-action="continue"]').click();
+  expect(await page.evaluate(() => window.__isekai.state)).toEqual(before);
+  await page.locator('[data-action="collection"]').click();
+  await expect(page.locator('#modal-content')).toContainText('発見した星：地球');
+  expect(errors).toEqual([]);
+});
+
+test('解放した星で発掘・修理をタッチし、素材を宝箱へ持ち帰る', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const town = { ...createLife(42), money: 1000000, earned: 5000000 };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript((state) => localStorage.setItem('kids-game-lab:isekai-life:v1', JSON.stringify(state)), town);
+  await page.goto('/games/isekai-life/?debug=1&duration=15');
+  await page.clock.install();
+  await page.locator('[data-action="continue"]').click();
+  await page.locator('[data-action="tab"][data-id="work"]').click();
+  await page.locator('[data-action="jobStart"][data-id="excavation"]').click();
+  const gem = await page.evaluate(() => window.__isekai.job.rocks.findIndex((r) => r.gem));
+  await page.locator(`#rock-${gem}`).click();
+  await expect(page.locator(`#rock-${gem}`)).toContainText('光3');
+  await page.clock.runFor(500);
+  await page.locator('[data-action="jobTool"][data-id="dig"]').click();
+  await page.locator(`#rock-${gem}`).click();
+  await expect(page.locator(`#rock-${gem}`)).toContainText('◆');
+  await page.clock.runFor(15500);
+  await page.locator('#close-modal').click();
+  expect(await page.evaluate(() => window.__isekai.state.chest.crystal)).toBe(1);
+  await page.locator('[data-action="jobStart"][data-id="repair"]').click();
+  // Solve through the public controls; simulation state and rewards are never assigned in-page.
+  const job = await page.evaluate(() => window.__isekai.job);
+  for (let i = 0; i < 12; i++) {
+    if (!job.solution[i]) continue;
+    let mask = job.pipes[i];
+    for (let turn = 0; mask !== job.solution[i] && turn < 4; turn++) {
+      await page.locator(`#pipe-${i}`).click();
+      mask = ((mask << 1) & 15) | (mask >> 3);
+    }
+  }
+  await page.locator('[data-action="jobPower"]').click();
+  expect(await page.evaluate(() => window.__isekai.job.success)).toBe(1);
+  await page.clock.runFor(15500);
+  await page.locator('#close-modal').click();
+  const state = await page.evaluate(() => window.__isekai.state);
+  expect(state.chest.space).toBe(1);
+  expect(state.collection).toContain('planet:crystal');
+  expect(state.collection).toContain('planet:robot');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と売却 → 火星 → リロード', async ({ page }) => {
   test.setTimeout(240000);
   const errors = [];
