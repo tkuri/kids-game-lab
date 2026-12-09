@@ -16,6 +16,8 @@ export function createRace(options = {}) {
     track, mode,
     seed: options.seed ?? 42,
     random: seededRandom(options.seed ?? 42),
+    // Separate stream so the winning run never shifts the racing AI's dice.
+    cruiseRandom: seededRandom((options.seed ?? 42) + 7919),
     difficulty: clamp(options.difficulty ?? 1, 0, 4),
     laps: Math.round(clamp(options.laps ?? 3, 1, 3)),
     settings: { autoAccel: true, steerAssist: true, easyDrift: true, mathLevel: 1, thinkTime: 6, practice: "add", table: 7, ...options.settings },
@@ -38,8 +40,11 @@ export function createRace(options = {}) {
 }
 
 // Counters used by the result screen and achievements.
-// Seconds the "ゴール！" moment plays before the result screen (rivals' times are then estimated).
-export const PLAYER_FINISH_GRACE = 2;
+// Seconds of winning run after the player's goal before the result screen
+// (rivals still racing then get an estimated time).
+export const PLAYER_FINISH_GRACE = 3;
+// Relaxed autopilot speed for karts that already finished.
+const CRUISE_SPEED = 19;
 
 const STAT_EVENTS = { item_use: "itemsUsed", ring: "rings" };
 
@@ -80,6 +85,30 @@ function finishKart(race, kart, emit) {
   if (kart.id === 0) race.playerFinishAt = race.time;
 }
 
+// Winning run: a finished kart keeps driving on a gentle autopilot. It never
+// races, picks up prizes, or emits events, so results stay untouched.
+function cruiseKart(race, kart) {
+  const control = aiInput(race.track, kart, [], race.difficulty, race.cruiseRandom, race.time, DT, []);
+  const cruise = {
+    steer: control.steer,
+    accel: kart.speed < CRUISE_SPEED,
+    brake: kart.speed > CRUISE_SPEED + 5,
+  };
+  const coins = kart.coins;
+  const earnedCoins = kart.earnedCoins;
+  stepKart(race.track, kart, cruise, { ...race.settings, autoAccel: false }, [], () => {});
+  kart.coins = coins;
+  kart.earnedCoins = earnedCoins;
+}
+
+// Keeps the winning run moving behind the result screen.
+export function stepVictoryLap(race) {
+  if (race.phase !== "result") return;
+  race.clock += DT;
+  race.time += DT;
+  for (const kart of race.karts) cruiseKart(race, kart);
+}
+
 export function stepRace(race, input = {}) {
   if (race.phase === "result") return;
   const emit = (type, kart, detail) => emitEvent(race, type, kart, detail);
@@ -112,7 +141,10 @@ export function stepRace(race, input = {}) {
   race.time += DT;
   updateItems(race, DT, emit);
   for (const kart of race.karts) {
-    if (kart.finishTime !== null) continue;
+    if (kart.finishTime !== null) {
+      cruiseKart(race, kart);
+      continue;
+    }
     prepareFork(race, kart, kart.ai ? {} : input);
     const observed = visibleRivals(kart, race.karts);
     const hazards = race.hazards.filter((hazard) => {

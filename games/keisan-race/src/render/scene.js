@@ -128,9 +128,12 @@ export function createRenderer(canvas, track, quality = "normal") {
       }
       const player = race.karts[0];
       features.update(race);
+      // Seconds into the player's winning run (null while still racing).
+      const victory = player.finishTime !== null && !options.demo && !options.garage
+        ? Math.max(0, race.time - player.finishTime)
+        : null;
       const visible = race.karts.filter((kart) => {
-        if (kart.id === 0 || options.demo) return true;
-        if (kart.finishTime !== null && race.time - kart.finishTime > 2) return false;
+        if (kart.id === 0 || options.demo || victory !== null) return true;
         const dx = kart.x - player.x;
         const dz = kart.z - player.z;
         const forward = dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw);
@@ -141,11 +144,7 @@ export function createRenderer(canvas, track, quality = "normal") {
       models.forEach((model, id) => {
         const kart = race.karts[id];
         model.root.visible = Boolean(kart) && visible.includes(kart);
-        if (kart) {
-          const roll = kart.id !== 0 && kart.finishTime !== null ? Math.max(0, race.time - kart.finishTime) * 8 : 0;
-          const pose = roll ? { ...kart, x: kart.x + Math.sin(kart.yaw) * roll, z: kart.z + Math.cos(kart.yaw) * roll } : kart;
-          updateKartModel(model, pose, race.clock, reduced);
-        }
+        if (kart) updateKartModel(model, kart, race.clock, reduced);
       });
       for (const { group, coin } of course.coins) {
         group.visible = !player.pickups.has(coin);
@@ -159,7 +158,7 @@ export function createRenderer(canvas, track, quality = "normal") {
           updateKartModel(ghost, { ...pose, id: 0, speed: 24, steer: 0, drift: 0, hop: 0, airborne: pose.balloon, balloon: pose.balloon, vy: 0, stun: 0 }, race.clock, reduced);
         }
       }
-      follow.update(player, track, dt, { ...options, reduced, portrait: width < height });
+      follow.update(player, track, dt, { ...options, reduced, victory, portrait: width < height });
       if (options.garage) {
         // Shop view: slowly orbit the player's kart, shifted right of the shop panel.
         const angle = race.clock * 0.45;
