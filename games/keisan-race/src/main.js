@@ -1,7 +1,7 @@
 import { storage } from "../../../shared/storage.js";
 import { createTrack, toWorld } from "./sim/track.js";
 import { courses, courseOrder } from "./data/courses.js";
-import { createRace, stepRace, simulate } from "./sim/race.js";
+import { createRace, stepRace, stepVictoryLap, simulate } from "./sim/race.js";
 import { DT } from "./sim/kart.js";
 import { clamp } from "./sim/rng.js";
 import { createRenderer } from "./render/scene.js";
@@ -119,6 +119,16 @@ function start() {
     app.race.karts[0].speed = 24;
     if (params.get("use") === "1") stepRace(app.race, { item: true });
   }
+  if (view === "finish") {
+    // Preview: the player has just crossed the line and starts the winning run.
+    app.race.phase = "race";
+    app.race.time = 60;
+    const player = app.race.karts[0];
+    player.progress.lap = app.race.laps;
+    player.finishTime = 60;
+    player.speed = 26;
+    app.race.playerFinishAt = 60;
+  }
   const elapsed = debugNumber("elapsed", 0, 0, 210);
   if (elapsed > 0) {
     for (let i = 0; i < (elapsed + 3.5) * 60 && app.race.phase !== "result"; i++) stepRace(app.race);
@@ -157,6 +167,13 @@ function frame(now) {
       }
       if (live) screens.result();
       else demo();
+    }
+  } else if (!app.paused && app.screen === "result") {
+    // The winning run keeps going behind the result panel.
+    accumulator += dt;
+    while (accumulator >= DT) {
+      stepVictoryLap(app.race);
+      accumulator -= DT;
     }
   }
   const view = debug && live ? params.get("view") : null;

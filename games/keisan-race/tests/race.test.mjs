@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRace, stepRace, simulate, rankKarts, raceSummary, PLAYER_FINISH_GRACE } from "../src/sim/race.js";
+import { createRace, stepRace, stepVictoryLap, simulate, rankKarts, raceSummary, PLAYER_FINISH_GRACE } from "../src/sim/race.js";
 import { racePrize } from "../src/sim/rewards.js";
 import { visibleRivals } from "../src/sim/ai.js";
 import { loadProgress, defaultSettings } from "../src/ui/settings.js";
@@ -81,6 +81,17 @@ test("player finish timeout estimates remaining AI; free mode never awards money
   for (let frame = 0; frame < 65 * 60; frame++) stepRace(free);
   assert.equal(free.phase, "race");
   assert.equal(racePrize(raceSummary(free)).total, 0);
+});
+
+test("winning run keeps finished karts moving without changing the result", () => {
+  const race = simulate({ seed: 5 });
+  const player = race.karts[0];
+  const before = { x: player.x, z: player.z, coins: player.earnedCoins, order: rankKarts(race).map((kart) => kart.id) };
+  for (let frame = 0; frame < 4 * 60; frame++) stepVictoryLap(race);
+  assert.ok(Math.hypot(player.x - before.x, player.z - before.z) > 20);
+  assert.ok(player.speed > 10 && player.speed < 30);
+  assert.equal(player.earnedCoins, before.coins);
+  assert.deepEqual(rankKarts(race).map((kart) => kart.id), before.order);
 });
 
 test("start dash rewards late throttle and penalizes an early held throttle", () => {
