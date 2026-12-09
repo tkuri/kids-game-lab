@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRace, stepRace, simulate, rankKarts, raceSummary } from "../src/sim/race.js";
+import { createRace, stepRace, simulate, rankKarts, raceSummary, PLAYER_FINISH_GRACE } from "../src/sim/race.js";
 import { racePrize } from "../src/sim/rewards.js";
 import { visibleRivals } from "../src/sim/ai.js";
 import { loadProgress, defaultSettings } from "../src/ui/settings.js";
@@ -63,6 +63,19 @@ test("player finish timeout estimates remaining AI; free mode never awards money
   stepRace(race);
   assert.equal(race.phase, "result");
   assert.ok(race.karts.slice(1).every((kart) => kart.estimated && kart.finishTime > 100));
+  // The result screen follows the player's goal quickly instead of waiting for every rival.
+  const quick = createRace();
+  quick.phase = "race";
+  quick.time = 60;
+  quick.karts[0].finishTime = 60;
+  quick.playerFinishAt = 60;
+  let frames = 0;
+  while (quick.phase !== "result" && frames < 10 * 60) {
+    stepRace(quick);
+    frames++;
+  }
+  assert.equal(quick.phase, "result");
+  assert.ok(frames / 60 <= PLAYER_FINISH_GRACE + 0.1);
   const free = createRace({ mode: "free", playerAI: true });
   assert.equal(free.karts.length, 1);
   for (let frame = 0; frame < 65 * 60; frame++) stepRace(free);
