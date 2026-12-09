@@ -1,3 +1,27 @@
+// 「◯ねんせい から」と、1〜6ねんせいの目盛りで対象の学年を見せる。
+function createAgeInfo(age) {
+  const box = document.createElement("div");
+  box.className = "age";
+  box.setAttribute("aria-label", `しょうがく ${age.minGrade}ねんせい から あそべるよ`);
+  const label = document.createElement("span");
+  label.className = "age-label";
+  label.textContent = `${age.minGrade}ねんせい から`;
+  const scale = document.createElement("span");
+  scale.className = "age-scale";
+  scale.setAttribute("aria-hidden", "true");
+  for (let grade = 1; grade <= 6; grade++) {
+    const dot = document.createElement("i");
+    dot.textContent = String(grade);
+    if (grade >= age.minGrade) dot.className = "on";
+    scale.append(dot);
+  }
+  const note = document.createElement("span");
+  note.className = "age-note";
+  note.textContent = age.note;
+  box.append(label, scale, note);
+  return box;
+}
+
 function createGameCard(game, index) {
   const article = document.createElement("article");
   article.className = "game-card";
@@ -38,7 +62,8 @@ function createGameCard(game, index) {
   const arrow = document.createElement("span");
   arrow.textContent = "▶";
   play.append(arrow);
-  content.append(number, title, desc, tags, play);
+  const age = createAgeInfo(game.age);
+  content.append(number, title, age, desc, tags, play);
   article.append(link, content);
   return article;
 }

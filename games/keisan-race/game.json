@@ -9,6 +9,7 @@
     "3D",
     "ひとりで"
   ],
+  "age": { "minGrade": 1, "note": "けいさんの むずかしさを えらべるよ" },
   "author": "原案: こどもチーム",
   "status": "playable",
   "version": "1.0.0",

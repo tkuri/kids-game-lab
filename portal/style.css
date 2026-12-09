@@ -226,6 +226,51 @@ a: focus-visible {
   min-height: 46px;
   margin: 0;
 }
+.age {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+}
+.age-label {
+  background: #ffdd79;
+  color: #4b3421;
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 1px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  box-shadow: 0 2px 0 #c88738;
+}
+.age-scale {
+  display: flex;
+  gap: 3px;
+}
+.age-scale i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: bold;
+  color: #6f6890;
+  background: #ffffff0d;
+  border: 1px solid #ffffff1a;
+}
+.age-scale i.on {
+  color: #182442;
+  background: #71d5fb;
+  border-color: #71d5fb;
+}
+.age-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #ffe6a6;
+}
 .tags {
   display: flex;
   gap: 6px;
