@@ -321,7 +321,7 @@ const visibleHunterIds = visibleToTeam(game); // Set<string>、現在の視認�
 - キーボード、左側の可変アナログジョイスティック、マウスのクリック移動、右下のアクション。非表示・フォーカス喪失は自動ポーズ。reduced-motionではばね・揺れ・ダンスを止め、パーティクルを減らす。画面揺れ・点滅なし。
 - Web Audio合成のみ。最初の操作で開始し、庭／おかし／イベントで旋律・テンポが変化。各効果と勝ち／負けに音を割り当てる。画面の通知・表情・ゲージでも伝える。
 - `?debug=1` のときだけ start / seed / autoplay / elapsed / duration / screen / result / outcome / view / stage と `window.__game` を有効化。`view=cage/items/event` は描画確認用の静止状態。`view=thumbnail` は追いかけっこ・金の鳥かごと救出・アイテムを1枚に配置した専用構図。
-- `game.json`、640×360の `assets/thumbnail.webp`、registryに登録。サムネイルは `node scripts/thumbnail-t2.mjs` が専用構図のCanvasをページ内の `toDataURL('image/webp')` で保存する。
+- `game.json`、`assets/thumbnail.webp`、registryに登録。サムネイルは当初 `view=thumbnail` の専用構図から作っていたが、2026-12-10にユーザーの指示で原案に添付されたゲームのイメージ画像（`design/concept-overview.png`）へ変更。`npm run thumbnails` が左のチーム表と下のアイテム帯を外して 16:10 で切り出す（960×600 WebP）。`view=thumbnail` はデバッグ表示として残す。
 
 ### 第2段階の目視検証
 

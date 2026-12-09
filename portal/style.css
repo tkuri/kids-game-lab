@@ -197,7 +197,7 @@ a: focus-visible {
 .card-badge {
   position: absolute;
   left: 14px;
-  top: 14px;
+  bottom: 14px;
   background: #ffdd79;
   color: #4b3421;
   padding: 5px 10px;

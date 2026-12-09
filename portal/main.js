@@ -9,8 +9,8 @@ function createGameCard(game, index) {
   const img = document.createElement("img");
   img.src = `games/${game.id}/${game.thumbnail}`;
   img.alt = `${game.title}の ゲームの ようす`;
-  img.width = 640;
-  img.height = 360;
+  img.width = 960;
+  img.height = 600;
   link.append(img);
   const badge = document.createElement("span");
   badge.className = "card-badge";

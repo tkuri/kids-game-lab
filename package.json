@@ -14,8 +14,7 @@
     "balance": "node scripts/balance.mjs",
     "balance:t2": "node scripts/balance-t2.mjs",
     "balance:isekai": "node scripts/balance-isekai.mjs",
-    "thumbnail:isekai": "node scripts/thumbnail-isekai.mjs",
-    "thumbnail:chikasheru": "node scripts/thumbnail-chikasheru.mjs"
+    "thumbnails": "node scripts/thumbnails.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0"
