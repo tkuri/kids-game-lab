@@ -38,6 +38,9 @@ export function createRace(options = {}) {
 }
 
 // Counters used by the result screen and achievements.
+// Seconds the "ゴール！" moment plays before the result screen (rivals' times are then estimated).
+export const PLAYER_FINISH_GRACE = 2;
+
 const STAT_EVENTS = { item_use: "itemsUsed", ring: "rings" };
 
 export function emitEvent(race, type, kart, detail = {}) {
@@ -152,7 +155,8 @@ export function stepRace(race, input = {}) {
   updateRanks(race, emit);
   const allFinished = race.karts.every((kart) => kart.finishTime !== null);
   // Headless/autoplay races must prove actual finishes, including racers delayed by items.
-  const playerWaiting = !race.karts[0].ai && race.playerFinishAt !== null && race.time - race.playerFinishAt > 15;
+  // A human player only sees a short goal celebration; rivals still racing get an estimated time.
+  const playerWaiting = !race.karts[0].ai && race.playerFinishAt !== null && race.time - race.playerFinishAt > PLAYER_FINISH_GRACE;
   if (race.mode !== "free" && (allFinished || playerWaiting)) {
     for (const kart of race.karts) {
       if (kart.finishTime !== null) continue;
