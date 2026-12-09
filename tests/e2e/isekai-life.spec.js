@@ -1,10 +1,179 @@
 import { test, expect } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { createLife, transact, suggestLand, jobReward } from '../../games/isekai-life/src/sim/life.js';
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
 import { landmarkTown } from '../../games/isekai-life/tests/phase4c-fixture.mjs';
 import { socialTown } from '../../games/isekai-life/tests/phase4f-fixture.mjs';
+import { ruinsIntent, walkToward } from '../../games/isekai-life/tests/ruins-pilot.mjs';
+
+test('フェーズ4g：そらの遺跡のかぎ・光の床・ひみつ・ばんにんから帰還して保存', async ({ browser }) => {
+  test.setTimeout(240000);
+  const directory = 'artifacts/isekai-phase4g';
+  await mkdir(directory, { recursive: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, reducedMotion: 'reduce', baseURL: test.info().project.use.baseURL });
+  try {
+    const errors = [];
+    const town = { ...createLife(8), money: 10000000, earned: 9999999, equipment: 'wand', food: { super: 80 } };
+    town.pets = [{ id: town.nextId++, species: 'dog', name: 'くももち', xp: 12 }];
+    town.activePet = town.pets[0].id;
+    town.settings = { muted: true, reduced: true };
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript((save) => {
+      const key = 'kids-game-lab:isekai-life:v1';
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+    }, town);
+    await page.goto('/games/isekai-life/?debug=1&duration=5');
+    await page.clock.install();
+    await page.locator('[data-action="continue"]').click();
+    await page.locator('[data-action="tab"][data-id="dungeon"]').click();
+    await page.locator('#dungeon-kind').selectOption('ruins');
+    await expect(page.locator('#panel')).toContainText('累計1000万円');
+    await expect(page.locator('[data-action="dungeonStart"]')).toBeDisabled();
+    await page.screenshot({ path: `${directory}/pc-locked-entry.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#panel').evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await page.screenshot({ path: `${directory}/mobile-locked-entry.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('[data-action="tab"][data-id="work"]').click();
+    await page.locator('[data-action="jobStart"][data-id="flowers"]').click();
+    await page.clock.runFor(5200);
+    await page.locator('#close-modal').click();
+    await page.locator('[data-action="tab"][data-id="dungeon"]').click();
+    await expect(page.locator('#dungeon-level option[value="8"]')).toBeDisabled();
+    await page.locator('#dungeon-level').selectOption('6');
+    await expect(page.locator('.reward-range')).toContainText('200万円〜300万円');
+
+    const snapshot = () => page.evaluate(() => window.__isekai);
+    const capture = async (name) => {
+      for (const [device, viewport] of [['pc', { width: 1280, height: 800 }], ['mobile', { width: 390, height: 844 }]]) {
+        await page.setViewportSize(viewport);
+        await page.clock.runFor(50);
+        if (name === 'entry' && device === 'mobile') await page.locator('#panel').evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        else await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: `${directory}/${device}-${name}.png` });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+    };
+    await capture('entry');
+    await page.locator('[data-action="dungeonStart"]').click();
+    await page.clock.runFor(80);
+    expect((await snapshot()).dungeon.keyHint).toBeTruthy();
+    await capture('key-door');
+
+    // Exercise the real touch joystick and action button before the keyboard route.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.runFor(50);
+    const beforeTouch = (await snapshot()).dungeon.player.x;
+    const stick = await page.locator('#stick').boundingBox();
+    await page.mouse.move(stick.x + stick.width / 2, stick.y + stick.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(stick.x + stick.width * .9, stick.y + stick.height / 2);
+    await page.clock.runFor(160);
+    await page.mouse.up();
+    expect((await snapshot()).dungeon.player.x).toBeGreaterThan(beforeTouch);
+    await page.locator('#interact').tap();
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    let held = new Set();
+    const drive = async (intent, milliseconds = 100) => {
+      const next = new Set();
+      if (intent.x > .12) next.add('KeyD');
+      if (intent.x < -.12) next.add('KeyA');
+      if (intent.y > .12) next.add('KeyS');
+      if (intent.y < -.12) next.add('KeyW');
+      // Small facing motions also update aim through the normal movement keys.
+      if (intent.attack) {
+        next.add('Space');
+        if (intent.x > .005) next.add('KeyD');
+        if (intent.x < -.005) next.add('KeyA');
+        if (intent.y > .005) next.add('KeyS');
+        if (intent.y < -.005) next.add('KeyW');
+      }
+      for (const key of held) if (!next.has(key)) await page.keyboard.up(key);
+      for (const key of next) if (!held.has(key)) await page.keyboard.down(key);
+      held = next;
+      if (intent.action) await page.keyboard.press('KeyE');
+      if (intent.attack && Math.hypot(intent.x || 0, intent.y || 0) < .1) {
+        await page.clock.runFor(16);
+        for (const key of [...held]) {
+          if (key === 'Space') continue;
+          await page.keyboard.up(key);
+          held.delete(key);
+        }
+        milliseconds -= 16;
+      }
+      await page.clock.runFor(milliseconds);
+    };
+    const seen = new Set();
+    let fallingChecked = false;
+    for (let step = 0; step < 4500; step++) {
+      const state = await snapshot();
+      const game = state.dungeon;
+      if (state.scene !== 'dungeon') break;
+      const room = game.rooms[game.room];
+      if (step % 300 === 0) console.log(`ruins step ${step}: floor ${game.floor}, room ${game.room}, at ${game.player.x.toFixed(1)},${game.player.y.toFixed(1)}`);
+      if (game.player.hp < 60) await page.locator('[data-action="dungeonHeal"][data-id="super"]').click();
+      let checkpoint;
+      if (game.floor === 1 && game.room === 1 && !seen.has('light-floor')) checkpoint = 'light-floor';
+      if (game.room === 3 && !seen.has('secret')) checkpoint = 'secret';
+      if (room.enemies.some((enemy) => enemy.species === 'guardian') && !seen.has('guardian')) checkpoint = 'guardian';
+      if (room.enemies.some((enemy) => enemy.species === 'guardian' && enemy.phase === 'warn') && !seen.has('guardian-shield')) checkpoint = 'guardian-shield';
+      if (checkpoint) {
+        await drive({}, 20);
+        seen.add(checkpoint);
+        await capture(checkpoint);
+      }
+      if (game.floor === 1 && game.room === 1 && !fallingChecked) {
+        await drive({}, 20);
+        let current = (await snapshot()).dungeon;
+        // Wait for the disappearing part, then deliberately walk onto the floor.
+        for (let i = 0; i < 80 && Math.hypot(current.player.x - 6.4, current.player.y - 6) > .35; i++) {
+          await drive(walkToward(current, { x: 6.4, y: 6 }));
+          current = (await snapshot()).dungeon;
+        }
+        await drive({}, 20);
+        while (((current.time + room.lightFloor.offset) % 4) < 2.7) {
+          await page.clock.runFor(100);
+          current = (await snapshot()).dungeon;
+        }
+        const hp = current.player.hp;
+        const loot = [...current.loot];
+        await drive({ x: 1 }, 250);
+        await drive({}, 20);
+        current = (await snapshot()).dungeon;
+        expect(current.falls).toBe(1);
+        expect(current.player.x).toBeGreaterThanOrEqual(2);
+        expect(current.player.x).toBeLessThan(2.5);
+        expect(current.player.hp).toBe(hp);
+        expect(current.loot).toEqual(loot);
+        await capture('cloud-return');
+        fallingChecked = true;
+      }
+      await drive(ruinsIntent((await snapshot()).dungeon), 100);
+    }
+    await drive({}, 20);
+    const final = await snapshot();
+    expect(final.scene).toBe('town');
+    expect(final.dungeon.completed).toBe(true);
+    expect(final.dungeon.failed).toBe(false);
+    expect(seen).toEqual(new Set(['light-floor', 'secret', 'guardian', 'guardian-shield']));
+    expect(final.state.adventures).toBe(1);
+    expect(final.state.collection).toContain('clear:ruins:6');
+    expect(final.state.collection).toContain('monster:guardian');
+    expect(final.state.treasures.some((id) => ['skyFeather', 'windBell'].includes(id))).toBe(true);
+    await capture('result');
+    await page.locator('#close-modal').click();
+    await page.reload();
+    await page.locator('[data-action="continue"]').click();
+    expect((await snapshot()).state).toEqual(final.state);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
 
 test('フェーズ4f：8人の街でおねがいを達成→おはなしでお礼→再読込で保持', async ({ browser }) => {
   test.setTimeout(60000);

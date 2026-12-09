@@ -8,6 +8,7 @@ import { SEA_LIFE } from './sim/ocean.js';
 import { RAINBOW_COLORS } from './sim/rainbow.js';
 import { facilityLabel } from './sim/town-guidance.js';
 import { WORLD_W, WORLD_H, inLand } from './sim/land.js';
+import { lightFloorState, RUIN_COLORS } from './sim/dungeon.js';
 
 const TAU = Math.PI * 2;
 const LARGE_FACILITIES = ['station', 'mansion', 'aquarium', 'amusementPark', 'castle'];
@@ -1114,10 +1115,141 @@ export function createRenderer(canvas) {
     ellipse(mapX + 9 + view.player.x * 2.2, mapY + 9 + view.player.y * 1.4, 3, 3, '#f6e6b2');
   }
 
+  function drawRuinMechanisms(game, scale) {
+    const room = game.rooms[game.room];
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.max(.42, 11 / scale)}px sans-serif`;
+    if (game.room === 3) {
+      ellipse(9, 5, 1.9, 1.4, '#86aeb8');
+      ellipse(9, 5, 1.6, 1.1, '#b7e8e0');
+      ellipse(9, 5, 1.15, .7, '#d5f9eb');
+      ctx.fillStyle = '#315d76';
+      ctx.fillText('ひみつの いずみ', 9, 2.9);
+      ctx.fillText('いちどだけ 体力まんたん', 9, 7.2);
+    }
+    if (room.door) {
+      const door = room.door;
+      const color = RUIN_COLORS[door.color];
+      // A full stone partition makes the collision barrier readable; the door opens its center.
+      ctx.fillStyle = '#668a9c';
+      ctx.fillRect(door.x - .5, 1, 1, 3.5);
+      ctx.fillRect(door.x - .5, 7.5, 1, 3.5);
+      for (let y = 1; y < 11; y++) line([[7.5, y], [8.5, y]], '#a4c4cc', .05);
+      if (!door.open) {
+        ctx.fillStyle = '#3e617c';
+        ctx.fillRect(7.5, 4.5, 1, 3);
+        ctx.strokeStyle = color.color;
+        ctx.lineWidth = .12;
+        ctx.strokeRect(7.5, 4.5, 1, 3);
+        ctx.fillStyle = color.color;
+        ctx.fillText(color.symbol, 8, 5.8);
+        ellipse(8, 6.25, .12, .12, color.color);
+        line([[8, 6.25], [8, 6.65]], color.color, .12);
+      }
+      ctx.fillStyle = '#244a65';
+      ctx.fillText(door.open ? 'ひらいた！' : color.name, 8, 4);
+    }
+    if (room.key && !room.key.taken) {
+      const key = room.key;
+      const color = RUIN_COLORS[key.color];
+      ellipse(key.x, key.y, .55, .35, '#effaffaa');
+      ctx.strokeStyle = '#b17f35';
+      ctx.lineWidth = .12;
+      ctx.beginPath();
+      ctx.arc(key.x - .18, key.y - .15, .21, 0, TAU);
+      ctx.stroke();
+      line([[key.x, key.y], [key.x + .45, key.y + .3], [key.x + .48, key.y + .1]], '#b17f35', .12);
+      ctx.fillStyle = '#244a65';
+      ctx.fillText(`${color.symbol} かぎ`, key.x, key.y + .9);
+      if (game.keyHint) {
+        ctx.strokeStyle = '#fff5a1';
+        ctx.lineWidth = .1;
+        ctx.beginPath();
+        ctx.arc(key.x, key.y, .85, 0, TAU);
+        ctx.stroke();
+        ctx.fillText('相棒のヒント', key.x + 1.8, key.y - .4);
+      }
+    }
+    const light = lightFloorState(game);
+    if (light) {
+      const floor = room.lightFloor;
+      ctx.fillStyle = '#6d96b2';
+      ctx.fillRect(floor.x, 1, floor.w, 10);
+      for (let y = 1; y < 11; y++) {
+        if (light.solid) {
+          ctx.fillStyle = '#e0f7e7';
+          ctx.fillRect(floor.x + .08, y + .08, floor.w - .16, .84);
+          line([[floor.x + .4, y + .5], [floor.x + 1, y + .5], [floor.x + .8, y + .3]], '#518b87', .07);
+        } else {
+          ellipse(floor.x + .5, y + .5, .08, .08, '#d1e7f4');
+          ellipse(floor.x + 1.5, y + .5, .08, .08, '#d1e7f4');
+        }
+      }
+      ctx.fillStyle = '#244a65';
+      ctx.fillText(light.solid ? '▰ わたれる' : '⋯ まってね', 8, .65);
+      // A shrinking bar communicates timing without flashing, including reduced motion mode.
+      ctx.fillStyle = '#315d76';
+      ctx.fillRect(6.7, 11.35, 2.6, .14);
+      ctx.fillStyle = '#edf9e8';
+      ctx.fillRect(6.7, 11.35, 2.6 * light.remaining / (light.solid ? floor.solid : floor.period - floor.solid), .14);
+    }
+  }
+
+  function drawRuinCreature(enemy, bob) {
+    const boss = enemy.species === 'guardian';
+    const wind = enemy.species === 'windling';
+    ctx.save();
+    ctx.translate(enemy.x, enemy.y + bob);
+    const size = boss ? 1.6 : 1;
+    ctx.scale(size, size);
+    if (wind) {
+      ellipse(0, -.2, .52, .42, '#e4f8ef');
+      polygon([[-.45, -.15], [-.85, -.65], [-.2, -.5], [.3, -.8], [.4, -.4]], '#c7efe8');
+      line([[-.7, .15], [-.35, .35], [.3, .3], [.65, .05]], '#70a5b1', .07);
+    } else {
+      ctx.fillStyle = enemy.phase === 'warn' ? '#ecd9a6' : '#a2b9c4';
+      ctx.beginPath();
+      ctx.roundRect(-.47, -.62, .94, .85, .23);
+      ctx.fill();
+      ellipse(-.53, -.04, .18, .24, '#8ea4b3');
+      ellipse(.53, -.04, .18, .24, '#8ea4b3');
+      ellipse(-.25, .28, .23, .13, '#829aa8');
+      ellipse(.25, .28, .23, .13, '#829aa8');
+      polygon([[-.15, -.6], [0, -.88], [.16, -.6]], '#e3f6bf');
+      line([[-.2, -.02], [0, -.15], [.2, -.02]], '#d3f3f0', .06);
+    }
+    ellipse(-.16, -.32, .05, .08, '#31566c');
+    ellipse(.16, -.32, .05, .08, '#31566c');
+    ellipse(-.29, -.15, .08, .04, '#edbbc5');
+    ellipse(.29, -.15, .08, .04, '#edbbc5');
+    line([[-.07, -.16], [0, -.11], [.07, -.16]], '#446f7b', .035);
+    ctx.fillStyle = '#3d617c';
+    ctx.fillRect(-.5, -1.05, 1, .08);
+    ctx.fillStyle = '#f5d889';
+    ctx.fillRect(-.5, -1.05, Math.min(1, enemy.hp / enemy.maxHp), .08);
+    if (boss) {
+      ctx.font = 'bold .32px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#254b68';
+      ctx.fillText('いせきの ばんにん', 0, -1.25);
+      const guarding = ['warn', 'dash'].includes(enemy.phase);
+      if (guarding) {
+        ctx.strokeStyle = '#fff0b6';
+        ctx.lineWidth = .07;
+        ctx.beginPath();
+        ctx.arc(0, -.15, .85, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillText(guarding ? 'まもり中' : 'いま！', 0, .85);
+    }
+    ctx.restore();
+  }
+
   function drawDungeon(game, reduced = false) {
     resize();
     const room = game.rooms[game.room];
     const forest = game.kind === 'forest';
+    const ruins = game.kind === 'ruins';
     const top = height < 350 ? 50 : 74;
     const bottom = height < 350 ? 85 : 110;
     const available = Math.max(100, height - top - bottom);
@@ -1126,16 +1258,24 @@ export function createRenderer(canvas) {
     const oy = top + (available - 12 * scale) / 2;
     dungeonLayout = { ox, oy, scale };
     const cavern = ctx.createLinearGradient(0, 0, width, height);
-    cavern.addColorStop(0, forest ? '#244b47' : '#162f48');
-    cavern.addColorStop(.5, forest ? '#61906b' : '#32565c');
-    cavern.addColorStop(1, forest ? '#305c55' : '#243953');
+    cavern.addColorStop(0, ruins ? '#9dc9de' : forest ? '#244b47' : '#162f48');
+    cavern.addColorStop(.5, ruins ? '#d7e9ec' : forest ? '#61906b' : '#32565c');
+    cavern.addColorStop(1, ruins ? '#95b4cd' : forest ? '#305c55' : '#243953');
     ctx.fillStyle = cavern;
     ctx.fillRect(0, 0, width, height);
+    if (ruins) {
+      for (let i = 0; i < 10; i++) {
+        const x = (i * 197 + 30) % width;
+        const y = 70 + i * 53 % Math.max(100, height - 120);
+        ellipse(x, y, 68, 18, '#f4faff99');
+        ellipse(x - 25, y - 10, 30, 18, '#f4faff99');
+      }
+    }
     for (let y = 0; y < 12; y++) {
       for (let x = 0; x < 16; x++) {
         const wall = x === 0 || y === 0 || x === 15 || y === 11;
         const noise = (x * 17 + y * 31 + game.floor * 7) % 5;
-        ctx.fillStyle = forest ? (wall ? '#3a6656' : ['#779868', '#7b9f6e', '#729263', '#86a476', '#7e996b'][noise]) : wall ? '#5c7774' : ['#456668', '#476b6e', '#4c706e', '#496b69', '#426368'][noise];
+        ctx.fillStyle = ruins ? (wall ? '#719caf' : ['#b3cdd1', '#bad4d5', '#c2d9d8', '#b6d0d1', '#adc9cf'][noise]) : forest ? (wall ? '#3a6656' : ['#779868', '#7b9f6e', '#729263', '#86a476', '#7e996b'][noise]) : wall ? '#5c7774' : ['#456668', '#476b6e', '#4c706e', '#496b69', '#426368'][noise];
         ctx.fillRect(ox + x * scale, oy + y * scale, scale - 1, scale - 1);
         if (!wall) {
           line([[ox + x * scale + 2, oy + (y + 1) * scale - 3], [ox + x * scale + 2, oy + y * scale + 2], [ox + (x + 1) * scale - 3, oy + y * scale + 2]], '#a0c0ab20', 1);
@@ -1156,6 +1296,7 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
+    if (ruins) drawRuinMechanisms(game, scale);
     for (const patch of room.mud) {
       ellipse(patch.x, patch.y, patch.r, patch.r * .7, '#746b4c');
       ellipse(patch.x - .2, patch.y - .15, patch.r * .7, patch.r * .35, '#9a9167');
@@ -1171,11 +1312,16 @@ export function createRenderer(canvas) {
     }
     if (room.switch) {
       const plate = room.switch;
-      ctx.fillStyle = plate.on ? '#b6e2a2' : '#d9b779';
+      ctx.fillStyle = ruins ? RUIN_COLORS[plate.color].color : plate.on ? '#b6e2a2' : '#d9b779';
       ctx.fillRect(plate.x - .5, plate.y - .3, 1, .6);
       ellipse(plate.x, plate.y - .1, .26, .18, plate.on ? '#5b9b73' : '#8c7fa8');
       line([[plate.x, plate.y - .1], [plate.x + (plate.on ? .2 : -.2), plate.y - .6]], '#fff1b6', .1);
-      if (!plate.on) {
+      if (ruins) {
+        ctx.fillStyle = '#244a65';
+        ctx.font = 'bold .42px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(RUIN_COLORS[plate.color].symbol + (plate.on ? ' ✓' : ''), plate.x, plate.y + .7);
+      } else if (!plate.on) {
         line([[plate.x, plate.y - .8], [plate.x, 2.7]], '#ead38f66', .04);
       }
     }
@@ -1238,27 +1384,30 @@ export function createRenderer(canvas) {
       polygon([[x - .45, 1.2], [x + .45, 1.2], [x + .45, 2.2], [x, 2.55], [x - .45, 2.2]], '#8175a7');
       polygon([[x, 1.4], [x + .2, 1.8], [x, 2.2], [x - .2, 1.8]], '#e1d5a2');
     }
-    const clear = room.enemies.every((e) => e.hp <= 0);
-    ctx.fillStyle = clear ? '#c1cdae' : '#718580';
-    ctx.fillRect(14.5, 5.1, 1, 1.8);
-    ctx.strokeStyle = clear ? '#e0d19a' : '#93a99a';
-    ctx.lineWidth = .13;
-    ctx.beginPath();
-    ctx.roundRect(14.5, 5, 1, 1.9, [.5, .5, 0, 0]);
-    ctx.stroke();
-    if (clear) {
-      for (let i = 0; i < 4; i++) line([[14.7, 5.6 + i * .28], [15.2, 5.6 + i * .28]], '#f0e4b0', .05);
+    if (game.room < 3) {
+      const clear = room.enemies.every((e) => e.hp <= 0);
+      ctx.fillStyle = clear ? '#c1cdae' : '#718580';
+      ctx.fillRect(14.5, 5.1, 1, 1.8);
+      ctx.strokeStyle = clear ? '#e0d19a' : '#93a99a';
+      ctx.lineWidth = .13;
+      ctx.beginPath();
+      ctx.roundRect(14.5, 5, 1, 1.9, [.5, .5, 0, 0]);
+      ctx.stroke();
+      if (clear) {
+        for (let i = 0; i < 4; i++) line([[14.7, 5.6 + i * .28], [15.2, 5.6 + i * .28]], '#f0e4b0', .05);
+      }
     }
-    if (game.room === 1) {
+    if (game.room === 1 && game.rooms[3].exists !== false) {
+      const wallX = ruins ? 6.5 : 8;
       ctx.strokeStyle = '#dfd7b4';
       ctx.lineWidth = .08;
       ctx.beginPath();
-      ctx.moveTo(7.7, .5);
-      ctx.lineTo(8.1, 1);
-      ctx.lineTo(7.8, 1.4);
-      ctx.lineTo(8.3, 1.8);
+      ctx.moveTo(wallX - .3, .5);
+      ctx.lineTo(wallX + .1, 1);
+      ctx.lineTo(wallX - .2, 1.4);
+      ctx.lineTo(wallX + .3, 1.8);
       ctx.stroke();
-      ellipse(7.3, 1.2, .3, .12, '#93ac8f');
+      ellipse(wallX - .7, 1.2, .3, .12, '#93ac8f');
     }
     if (game.room === 3) {
       ctx.fillStyle = '#9ab7a6';
@@ -1299,6 +1448,10 @@ export function createRenderer(canvas) {
       }
       ellipse(enemy.x, enemy.y + .12, .52, .25, '#253d4944');
       const bob = reduced ? 0 : forest && enemy.phase === 'dash' ? -.3 * Math.abs(Math.sin(enemy.timer * 8)) : Math.sin(game.time * 5 + enemy.x) * .06;
+      if (ruins) {
+        drawRuinCreature(enemy, bob);
+        continue;
+      }
       const body = ctx.createRadialGradient(enemy.x - .2, enemy.y - .35, .05, enemy.x, enemy.y, .6);
       body.addColorStop(0, enemy.phase === 'warn' ? '#f6e7b7' : forest ? '#d3efad' : '#d2e6d3');
       body.addColorStop(1, enemy.phase === 'warn' ? '#b7a778' : forest ? '#67ae6d' : '#80b7ae');

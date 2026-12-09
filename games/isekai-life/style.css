@@ -366,3 +366,16 @@ body[data-interior="true"] #scene-label { pointer-events: none; }
   font-weight: 600;
   color: #52775b;
 }
+.ruin-entry {
+  background: linear-gradient(135deg, #e1edf2, #f3edf8);
+  border: 1px solid #b5cbd9;
+}
+#ruin-status:not(:empty) {
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #e1edf2;
+  color: #31536a;
+  font-weight: 600;
+  font-size: 13px;
+}

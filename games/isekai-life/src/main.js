@@ -4,7 +4,7 @@ import { rockGlow, poweredPipes, deliveryRoute } from './sim/planet-jobs.js';
 import { createJob, stepJob, jobQuality } from './sim/jobs.js';
 import { SEA_LIFE, nearestCreature } from './sim/ocean.js';
 import { RAINBOW_COLORS, spaceportReady } from './sim/rainbow.js';
-import { createDungeon, stepDungeon, DUNGEON_LEVELS, DUNGEONS, dungeonUnlock, treasureFor } from './sim/dungeon.js';
+import { createDungeon, stepDungeon, DUNGEON_LEVELS, DUNGEONS, RUIN_COLORS, dungeonUnlock, treasureFor, lightFloorState } from './sim/dungeon.js';
 import { residentScene, residentComment, RESIDENTS, townResidents } from './sim/residents.js';
 import { residentFriendship, residentRequests, arrivalGoal } from './sim/resident-social.js';
 import { achievements } from './sim/collections.js';
@@ -544,13 +544,16 @@ function renderPets() {
 
 function renderDungeonEntry() {
   if (rankIndex(state.earned) < dungeonUnlock(dungeonLevel)) dungeonLevel = 1;
+  const locked = rankIndex(state.earned) < (DUNGEONS[dungeonKind].rank || 0);
+  const rewardDescription = dungeonKind === 'ruins' ? '大宝箱は5階のばんにんから。ひみつのへやは小さな宝石と回復。' : '大宝箱は各階の3部屋目とひみつの部屋に。生き物からは小さな宝石やこう石。';
   panel.innerHTML = `<h2>冒険のとびら</h2><p>生き物の動きを見て、進む道をえらぼう。戦わず見つかるお宝もあるよ。</p>
-    <label>行き先<select id="dungeon-kind">${Object.entries(DUNGEONS).map(([id, d]) => `<option value="${id}" ${id === dungeonKind ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label><p class="muted">${DUNGEONS[dungeonKind].text}</p>
+    <label>行き先<select id="dungeon-kind">${Object.entries(DUNGEONS).map(([id, d]) => `<option value="${id}" ${id === dungeonKind ? 'selected' : ''}>${d.name}${d.rank ? '（ゴールドから）' : ''}</option>`).join('')}</select></label><p class="muted">${DUNGEONS[dungeonKind].text}</p>
+    ${dungeonKind === 'ruins' ? `<div class="card ruin-entry"><strong>☁ そらにうかぶ 5階のいせき</strong><p>ゴールド・累計1000万円でひらくよ。${locked ? `あと${money(10000000 - state.earned)}` : 'とびらが ひらいた！'}</p><p>ひびのかべに ひみつのへやがあるかも。<br>相棒は近くのかぎを光でおしらせ。</p></div>` : ''}
     <label>難しさを選ぶ<select id="dungeon-level">${DUNGEON_LEVELS.map((level, i) => `<option value="${i + 1}" ${dungeonLevel === i + 1 ? 'selected' : ''} ${rankIndex(state.earned) < dungeonUnlock(i + 1) ? 'disabled' : ''}>Lv${i + 1} · ${level.name}${dungeonUnlock(i + 1) ? `（${RANKS[dungeonUnlock(i + 1)][0]}から）` : ''}</option>`).join('')}</select></label>
-    <p class="reward-range">大宝箱のお宝1こ：${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 1)).value)}〜${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 0)).value)}<br>大宝箱は各階の3部屋目とひみつの部屋に。生き物からは小さな宝石やこう石。奥ほどめずらしいお宝に出会えるよ。</p>
+    <p class="reward-range">大宝箱のお宝1こ：${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 1, dungeonKind)).value)}〜${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 0, dungeonKind)).value)}<br>${rewardDescription}奥ほどめずらしいお宝に出会えるよ。</p>
     <div class="card"><strong>準備はできた？</strong><p class="muted">体力 ${state.hp}/100 · そうび ${state.equipment === 'wand' ? '星のステッキ' : state.equipment === 'sword' ? '木の剣' : '旅のつえ'}<br>相棒：${escape(state.pets.find((p) => p.id === state.activePet)?.name || 'ひとりで冒険')}<br>いちばん深いところ：地下${state.deepest}階</p>${button('無料で休んで回復', 'rest')}</div>
-    ${button('冒険へ出発', 'dungeonStart', '', 'primary full')}
-    <p class="muted">入口のスイッチ宝箱は、行き先ごとに1回の発見。奥の階の宝箱は何度でも見つかるよ。<br>途中帰還はいつでもOK。たおれても街・お金・ペット・そうびは失いません。今回のお宝だけ半分になります。中断すると持ち帰り前のお宝は残りません。</p>`;
+    ${button(locked ? 'ゴールドで ひらくよ' : '冒険へ出発', 'dungeonStart', locked ? 'disabled' : '', 'primary full')}
+    <p class="muted">${dungeonKind === 'ruins' ? '大宝箱は5階のばんにんから。ひみつのへやは各階でたまに見つかるよ。光の床で落ちても、へやの入口へふわっともどるだけ。' : '入口のスイッチ宝箱は、行き先ごとに1回の発見。奥の階の宝箱は何度でも見つかるよ。'}<br>途中帰還はいつでもOK。たおれても街・お金・ペット・そうびは失いません。今回のお宝だけ半分になります。中断すると持ち帰り前のお宝は残りません。</p>`;
 }
 
 function renderPanel() {
@@ -718,8 +721,9 @@ function finishJob() {
 
 function startDungeon() {
   const level = +$('#dungeon-level').value;
-  if (rankIndex(state.earned) < dungeonUnlock(level)) return;
+  if (rankIndex(state.earned) < dungeonUnlock(level, dungeonKind)) return;
   dungeon = createDungeon(state.seed + state.adventures * 331, level, state.equipment, state.hp, state.activePet ? Math.max(.03, petBonus(state, 'dungeon')) : 0, dungeonKind, !state.collection.includes(`cache:${dungeonKind}`));
+  dungeon.expectedAdventures = state.adventures;
   scene = 'dungeon';
   canvas.setAttribute('aria-label', '冒険。矢印で移動、スペースで攻撃、Eで宝箱や扉');
   $('#scene').dataset.mode = 'dungeon';
@@ -731,20 +735,36 @@ function startDungeon() {
   $('#dodge').hidden = false;
   $('#guide').textContent = dungeon.message;
   $('#scene-label').innerHTML = `<small style="color:#d5e2d5">難しさ${level}</small><strong style="color:#f8e9c0">${DUNGEONS[dungeonKind].name}</strong>`;
-  panel.innerHTML = `<h2>${dungeonKind === 'forest' ? '森を探検' : '洞窟を探検'}</h2><div id="dungeon-status"></div><p class="muted">Space / J：やさしく攻撃<br>Shift / K：回避 · E：アクション<br>${DUNGEONS[dungeonKind].text}<br>扉・宝箱・スイッチ・ひび壁の近くでアクション。</p><div id="dungeon-food"></div>${button('お宝を持って帰還する', 'dungeonReturn', '', 'primary full')}<p class="muted">右の扉は、生き物と力くらべを終えると開きます。3部屋目の階段で地下5階まで進めるよ。</p>`;
+  panel.innerHTML = `<h2>${dungeonKind === 'ruins' ? 'そらのいせきへ' : dungeonKind === 'forest' ? '森を探検' : '洞窟を探検'}</h2><div id="ruin-status" role="status"></div><div id="dungeon-status"></div><p class="muted">Space / J：やさしく攻撃<br>Shift / K：回避 · E：アクション<br>${DUNGEONS[dungeonKind].text}<br>扉・宝箱・スイッチ・ひび壁の近くでアクション。</p><div id="dungeon-food"></div>${button('お宝を持って帰還する', 'dungeonReturn', '', 'primary full')}<p class="muted">右の扉は、生き物と力くらべを終えると開きます。3部屋目の階段で5階まで進めるよ。</p>`;
   updateDungeonUI();
   canvas.focus({ preventScroll: true });
 }
 
 function updateDungeonUI() {
-  $('#scene-label small').textContent = `LV${dungeon.level} · 地下${dungeon.floor}階 · 体力 ${Math.max(0, Math.ceil(dungeon.player.hp))} / 100`;
-  $('#dungeon-status').innerHTML = `<div class="card"><div class="row spread"><strong>地下${dungeon.floor}階 · 部屋${dungeon.room + 1}</strong><span>Lv${dungeon.level}</span></div><p>体力 ${Math.max(0, Math.ceil(dungeon.player.hp))} / 100</p><div class="meter"><span style="width:${Math.max(0, dungeon.player.hp)}%"></span></div><p class="materials">お宝 ${dungeon.loot.length}こ · 帰還前の発見<br>${dungeon.loot.map((id) => TREASURES.find((t) => t.id === id).name).join('、') || 'まだ見つかっていないよ'}</p></div>`;
+  const floorName = `${dungeon.kind === 'ruins' ? 'そらの' : '地下'}${dungeon.floor}階`;
+  const room = dungeon.rooms[dungeon.room];
+  const light = lightFloorState(dungeon);
+  let ruinStatus = '';
+  if (room.door) ruinStatus = `${RUIN_COLORS[room.door.color].symbol} ${RUIN_COLORS[room.door.color].name}：スイッチ${room.switch.on ? '✓' : 'まだ'} · かぎ${room.key.taken ? '✓' : 'まだ'} · とびら${room.door.open ? 'ひらいた' : 'とじている'}`;
+  if (light) ruinStatus = light.solid ? '▰ 光の床：わたれる' : '⋯ 光の床：まってね';
+  const guardian = room.enemies.find((enemy) => enemy.species === 'guardian');
+  if (guardian) {
+    const guarding = ['warn', 'dash'].includes(guardian.phase);
+    ruinStatus = guardian.hp > 0 ? `いせきの ばんにん · あと${Math.ceil(guardian.hp)} · ${guarding ? 'まもり中！ よけよう' : 'いまが チャンス！'}` : 'ばんにんが おとなしくなった！';
+  }
+  const lootCounts = new Map();
+  for (const id of dungeon.loot) lootCounts.set(id, (lootCounts.get(id) || 0) + 1);
+  const lootText = [...lootCounts].map(([id, count]) => `${TREASURES.find((treasure) => treasure.id === id).name} ×${count}`).join('、');
+  if ($('#ruin-status').textContent !== ruinStatus) $('#ruin-status').textContent = ruinStatus;
+  $('#scene-label small').textContent = `LV${dungeon.level} · ${floorName} · 体力 ${Math.max(0, Math.ceil(dungeon.player.hp))} / 100`;
+  $('#dungeon-status').innerHTML = `<div class="card"><div class="row spread"><strong>${floorName} · 部屋${dungeon.room + 1}</strong><span>Lv${dungeon.level}</span></div><p>体力 ${Math.max(0, Math.ceil(dungeon.player.hp))} / 100</p><div class="meter"><span style="width:${Math.max(0, dungeon.player.hp)}%"></span></div><p class="materials">お宝 ${dungeon.loot.length}こ · 帰還前の発見<br>${lootText || 'まだ見つかっていないよ'}</p></div>`;
   $('#dungeon-food').innerHTML = Object.entries(state.food).filter(([, count]) => count > 0).map(([id, count]) => button(`${FOODS[id].name} ×${count}（+${FOODS[id].heal}）`, 'dungeonHeal', `data-id="${id}"`, 'full')).join('');
   $('#guide').textContent = dungeon.message;
 }
 
 function finishDungeon() {
-  change({ type: 'adventure', loot: dungeon.loot, failed: dungeon.failed, floor: dungeon.floor, hp: dungeon.player.hp, seen: dungeon.seen, kind: dungeon.kind, level: dungeon.level, completed: dungeon.completed, cacheFound: dungeon.cacheFound });
+  if (scene !== 'dungeon') return;
+  change({ type: 'adventure', expectedAdventures: dungeon.expectedAdventures, loot: dungeon.loot, failed: dungeon.failed, floor: dungeon.floor, hp: dungeon.player.hp, seen: dungeon.seen, kind: dungeon.kind, level: dungeon.level, completed: dungeon.completed, cacheFound: dungeon.cacheFound });
   scene = 'town';
   tab = 'dungeon';
   heldAttack = false;
@@ -1450,7 +1470,9 @@ function frame(now) {
       if (gameJob.ended) finishJob();
       else if (renderTimer > .1) updateJobUI();
     } else if (scene === 'dungeon') {
+      const falls = dungeon.falls;
       dungeon = stepDungeon(dungeon, dt, { ...input, ...pendingInput, attack: heldAttack || keys.has('Space') || keys.has('KeyJ') });
+      if (dungeon.falls !== falls) target = null;
       pendingInput = {};
       if (dungeon.ended) finishDungeon();
       else if (renderTimer > .2) updateDungeonUI();

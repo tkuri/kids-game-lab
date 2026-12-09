@@ -1,4 +1,4 @@
-import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANETS, CHESTS, jobPlanet } from '../data/content.js';
+import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, MONSTERS, STAGES, JOBS, PLANETS, CHESTS, jobPlanet } from '../data/content.js';
 import { nextRandom } from './random.js';
 import { FURNITURE } from '../data/furniture.js';
 import { editInterior, interiorBonus, roomOf } from './interior.js';
@@ -499,15 +499,16 @@ export function transact(state, action) {
       remember(next, `equip:${action.item}`);
       break;
     case 'adventure': {
+      requireRule(action.expectedAdventures === undefined || action.expectedAdventures === next.adventures, 'この冒険のお宝は受け取りずみだよ');
       requireRule(Array.isArray(action.loot) && action.loot.every((l) => TREASURES.some((t) => t.id === l)), 'お宝をたしかめてね');
       const loot = action.failed ? action.loot.slice(0, Math.ceil(action.loot.length / 2)) : action.loot;
       next.treasures.push(...loot);
       for (const id of loot) remember(next, `treasure:${id}`);
       if (action.cacheFound && ['cave', 'forest'].includes(action.kind)) remember(next, `cache:${action.kind}`);
       for (const id of action.seen || []) {
-        if (['mote', 'slime'].includes(id)) remember(next, `monster:${id}`);
+        if (MONSTERS.some((monster) => monster.id === id)) remember(next, `monster:${id}`);
       }
-      if (action.completed && !action.failed && action.floor === 5 && ['cave', 'forest'].includes(action.kind) && Number.isInteger(action.level) && action.level >= 1 && action.level <= 10) {
+      if (action.completed && !action.failed && action.floor === 5 && ['cave', 'forest', 'ruins'].includes(action.kind) && Number.isInteger(action.level) && action.level >= 1 && action.level <= 10) {
         remember(next, `clear:${action.kind}:${action.level}`);
       }
       next.adventures++;

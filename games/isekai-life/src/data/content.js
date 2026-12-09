@@ -128,11 +128,17 @@ export const TREASURES = [
   { id: 'comet', name: 'すい星のかけら', value: 4000000, color: '#8cdcd9' },
   { id: 'starCrystal', name: '星のクリスタル', value: 5000000, color: '#e2c0f5' },
   { id: 'sun', name: 'たいようの宝玉', value: 6000000, color: '#f5d078' },
+  { id: 'skyFeather', name: 'そらの はねかざり', value: 2000000, color: '#b9e4f2' },
+  { id: 'windBell', name: 'かぜの すず', value: 3000000, color: '#a2dfcd' },
+  { id: 'skyHeart', name: 'そらの こころ', value: 5000000, color: '#dbbff3' },
 ];
 
 export const MONSTERS = [
   { id: 'mote', name: 'ほしのひかり', text: '光ってからまっすぐ突進。横へよけてみよう。' },
   { id: 'slime', name: 'もりスライム', text: 'ぴょんと回りこむ。ぬかるみの外でむかえよう。' },
+  { id: 'pebble', name: 'こいしゴーレム', text: '小さな石の子。光のよこくのあと、まっすぐころん。' },
+  { id: 'windling', name: 'かぜのこ', text: 'ふんわり風のようせい。ななめにすいっと進むよ。' },
+  { id: 'guardian', name: 'いせきの ばんにん', text: 'そらの5階でまっているよ。長いよこくを見てよけ、おとなしくさせよう。' },
 ];
 
 export const JOBS = {
