@@ -5,6 +5,7 @@ import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
 import { SEA_LIFE } from './sim/ocean.js';
+import { RAINBOW_COLORS } from './sim/rainbow.js';
 import { facilityLabel } from './sim/town-guidance.js';
 import { WORLD_W, WORLD_H, inLand } from './sim/land.js';
 
@@ -26,6 +27,7 @@ export function createRenderer(canvas) {
   let dungeonLayout = { ox: 0, oy: 0, scale: 1 };
   let deliveryLayout = { ox: 0, oy: 0, size: 1 };
   let oceanLayout = { ox: 0, oy: 0, size: 1 };
+  let rainbowLayout = { ox: 0, oy: 0, sx: 1, sy: 1 };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -1356,6 +1358,10 @@ export function createRenderer(canvas) {
 
   function drawJob(game, state, reduced = false) {
     resize();
+    if (game.id === 'rainbow') {
+      drawRainbow(game, state, reduced);
+      return;
+    }
     if (game.id === 'ocean') {
       drawOcean(game, reduced);
       return;
@@ -1587,6 +1593,119 @@ export function createRenderer(canvas) {
     label(game.id === 'excavation' ? `見つけた宝石 ${game.success}こ` : `なおしたロボット ${game.success}たい`, width / 2, height - 15, '#eee8ff', '#3a365a', compact ? 11 : 13);
   }
 
+  function rainbowScreen(index) {
+    return [rainbowLayout.ox + index % 3 * rainbowLayout.sx, rainbowLayout.oy + Math.floor(index / 3) * rainbowLayout.sy];
+  }
+
+  function rainbowPoint(x, y) {
+    for (let i = 0; i < 9; i++) {
+      const [ix, iy] = rainbowScreen(i);
+      if (Math.abs(ix - x) <= rainbowLayout.sx * .44 && y >= iy - 42 && y <= iy + 30) return i;
+    }
+    return -1;
+  }
+
+  function drawRainbow(game, state, reduced) {
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, '#7caad2');
+    sky.addColorStop(.55, '#c5dce1');
+    sky.addColorStop(1, '#f4d9df');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    const sx = Math.min(205, (width - 65) / 3);
+    const sy = Math.min(140, (height - 140) / 2.8);
+    rainbowLayout = { ox: width / 2 - sx, oy: 110 + Math.max(0, (height - 160 - sy * 3) / 2), sx, sy };
+    for (let i = 0; i < 9; i++) {
+      const drift = reduced ? 0 : Math.sin(game.time * .15 + i) * 8;
+      const x = (i * 139 + 30) % width + drift;
+      const y = (i * 89 + 50) % height;
+      ellipse(x, y, 64, 13, '#ffffff50');
+      ellipse(x + 27, y - 6, 34, 17, '#ffffff50');
+    }
+    // The growing arch stays visible between rounds; completion needs no animation to read.
+    const bands = game.celebration > 0 || game.rainbows > 0 ? 7 : game.collected;
+    for (let i = 0; i < bands; i++) {
+      ctx.beginPath();
+      ctx.ellipse(width / 2, height - 10, width * .46 - i * 5, height * .73 - i * 5, 0, Math.PI, TAU);
+      ctx.strokeStyle = `${RAINBOW_COLORS[i].color}99`;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+    for (let i = 0; i < 9; i++) {
+      const [x, y] = rainbowScreen(i);
+      for (const neighbor of [i % 3 < 2 ? i + 1 : -1, i < 6 ? i + 3 : -1]) {
+        if (neighbor < 0) continue;
+        const [nx, ny] = rainbowScreen(neighbor);
+        ctx.setLineDash([3, 7]);
+        line([[x, y], [nx, ny]], '#ffffff90', 3);
+        ctx.setLineDash([]);
+      }
+    }
+    const radius = Math.min(48, sx * .4);
+    const nextColor = game.colorOrder[game.collected];
+    for (let i = 0; i < 9; i++) {
+      const [x, y] = rainbowScreen(i);
+      const color = game.fragments[i];
+      polygon([[x - radius, y + 2], [x + radius, y + 2], [x + radius * .5, y + 27], [x, y + 39], [x - radius * .6, y + 22]], '#a3a3bb');
+      ellipse(x, y + 1, radius, radius * .3, '#6d9c98');
+      ellipse(x, y - 3, radius, radius * .28, '#d8efd0');
+      if (color !== null) {
+        if (color === nextColor) {
+          ctx.beginPath();
+          ctx.ellipse(x, y - 8, radius + 4, radius * .45, 0, 0, TAU);
+          ctx.strokeStyle = '#fff8d2';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        const gem = RAINBOW_COLORS[color];
+        polygon([[x, y - 35], [x + 11, y - 22], [x, y - 9], [x - 11, y - 22]], gem.color);
+        line([[x, y - 32], [x - 6, y - 22]], '#ffffffb0', 2);
+        label(`${color + 1} ${gem.name}`, x, y + 20, '#31465c', '#fffdf0ed', width < 600 ? 10 : 12);
+      }
+    }
+    const [fromX, fromY] = rainbowScreen(game.hopFrom);
+    const [toX, toY] = rainbowScreen(game.island);
+    const progress = reduced ? 1 : 1 - game.hopRemaining / game.hopDuration;
+    const x = fromX + (toX - fromX) * progress;
+    const y = fromY + (toY - fromY) * progress - (reduced ? 0 : Math.sin(progress * Math.PI) * 26);
+    ellipse(x, y + 4, 13, 4, '#57768c44');
+    ellipse(x, y - 10, 9, 12, '#6486ad');
+    ellipse(x, y - 25, 9, 9, '#f6dfbc');
+    ellipse(x + 3, y - 26, 2, 2, '#394b61');
+    polygon([[x - 9, y - 30], [x + 10, y - 30], [x + 3, y - 38]], '#f0ce7e');
+    if (game.help > 0) {
+      const companion = state.pets.find((pet) => pet.id === state.activePet);
+      const species = PETS.find((pet) => pet.id === companion?.species);
+      const color = species?.color || '#fff0cf';
+      ellipse(x - 22, y - 7, 8, 7, color);
+      if (species?.id === 'dog') {
+        ellipse(x - 29, y - 8, 3, 6, '#b7895f');
+        ellipse(x - 15, y - 8, 3, 6, '#b7895f');
+      } else if (species?.id === 'rabbit') {
+        ellipse(x - 26, y - 15, 3, 6, color);
+        ellipse(x - 19, y - 15, 3, 6, color);
+      } else {
+        polygon([[x - 29, y - 11], [x - 28, y - 20], [x - 22, y - 12]], color);
+        polygon([[x - 22, y - 12], [x - 16, y - 20], [x - 15, y - 11]], color);
+      }
+      if (['dragon', 'starbird'].includes(species?.id)) {
+        polygon([[x - 27, y - 5], [x - 40, y - 18], [x - 34, y - 3]], '#d5e8cb');
+      }
+      ellipse(x - 19, y - 8, 1.5, 1.5, '#544d65');
+    }
+    if (game.fromSpaceport && game.time < 3) {
+      const rx = width - 24;
+      const ry = reduced ? 100 : 130 - game.time * 15;
+      ellipse(rx, ry, 10, 23, '#fff8e9');
+      ellipse(rx, ry - 5, 5, 7, '#94c5de');
+      polygon([[rx - 7, ry + 21], [rx, ry + 32], [rx + 7, ry + 21]], '#edc578');
+    }
+    let caption = `つぎ：${nextColor + 1} ${RAINBOW_COLORS[nextColor]?.name || ''}`;
+    if (game.celebration > 0) caption = `にじが かんせい！ ${game.rainbows}本め`;
+    else if (game.fromSpaceport && game.time < 3) caption = '宇宙港から とうちゃく！';
+    label(caption, width / 2, height - 20, '#37516c', '#fff7dfef', width < 600 ? 13 : 18);
+  }
+
   function drawOcean(game, reduced) {
     const sea = ctx.createLinearGradient(0, 0, 0, height);
     sea.addColorStop(0, '#91dfdb');
@@ -1666,5 +1785,5 @@ export function createRenderer(canvas) {
     return { x: Math.floor((x - deliveryLayout.ox) / deliveryLayout.size), y: Math.floor((y - deliveryLayout.oy) / deliveryLayout.size) };
   }
 
-  return { camera, project, unproject, resize, drawTown, drawDungeon, drawJob, dungeonPoint, deliveryPoint, oceanPoint };
+  return { camera, project, unproject, resize, drawTown, drawDungeon, drawJob, dungeonPoint, deliveryPoint, oceanPoint, rainbowPoint, rainbowScreen };
 }

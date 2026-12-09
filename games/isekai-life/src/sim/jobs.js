@@ -2,6 +2,7 @@ import { JOBS } from '../data/content.js';
 import { nextRandom } from './random.js';
 import { setupPlanetJob, stepPlanetJob } from './planet-jobs.js';
 import { setupOcean, stepOcean } from './ocean.js';
+import { setupRainbow, stepRainbow } from './rainbow.js';
 
 function roll(game, max) {
   const [seed, value] = nextRandom(game.seed);
@@ -43,6 +44,7 @@ export function createJob(id, seed, help = 0, duration) {
   order(game);
   setupPlanetJob(game);
   if (id === 'ocean') setupOcean(game);
+  if (id === 'rainbow') setupRainbow(game);
   return game;
 }
 
@@ -131,6 +133,7 @@ export function stepJob(original, dt, action = {}) {
   }
   if (['delivery', 'excavation', 'repair'].includes(game.id) && game.remaining > 0) stepPlanetJob(game, dt, action);
   if (game.id === 'ocean' && game.remaining > 0) stepOcean(game, dt, action);
+  if (game.id === 'rainbow' && game.remaining > 0) stepRainbow(game, dt, action);
   game.ended = game.remaining <= 0;
   return game;
 }

@@ -1,9 +1,149 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
+import { createLife, transact, suggestLand, jobReward } from '../../games/isekai-life/src/sim/life.js';
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
 import { landmarkTown } from '../../games/isekai-life/tests/phase4c-fixture.mjs';
+
+test('フェーズ4e：にじの星で色を集める→完成→宝箱→宇宙港から出発', async ({ browser }) => {
+  test.setTimeout(120000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const mobile = viewport.width === 390;
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: mobile, reducedMotion: 'reduce' });
+    try {
+      const town = landmarkTown();
+      town.settings.muted = true;
+      await context.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+        const Audio = window.AudioContext;
+        window.audioStarts = 0;
+        window.AudioContext = class extends Audio {
+          constructor(...args) { super(...args); window.audioStarts++; }
+        };
+      }, town);
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/games/isekai-life/?debug=1&duration=30');
+      await page.clock.install();
+      const action = (name, id) => page.locator(`[data-action="${name}"]${id === undefined ? '' : `[data-id="${id}"]`}`).first();
+      const press = async (name, id) => mobile ? action(name, id).tap() : action(name, id).click();
+      const snapshot = () => page.evaluate(() => {
+        const game = window.__isekai;
+        return { state: game.state, job: game.job, scene: game.scene };
+      });
+      const photo = async (name) => {
+        await page.locator('#panel').evaluate((element) => { element.scrollTop = 0; });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.clock.runFor(100);
+        await page.screenshot({ path: `artifacts/isekai-phase4e/${name}-${viewport.width}.png` });
+      };
+      const island = async (index) => {
+        await page.locator('#world').scrollIntoViewIfNeeded();
+        const [x, y] = await page.evaluate((i) => window.__isekai.rainbowScreen(i), index);
+        if (mobile) await page.locator('#world').tap({ position: { x, y } });
+        else await page.locator('#world').click({ position: { x, y } });
+        for (let i = 0; i < 30; i++) {
+          await page.clock.runFor(100);
+          const job = (await snapshot()).job;
+          if (!job.rainbowRoute.length && job.hopRemaining === 0) return;
+        }
+        throw new Error('Island route did not finish');
+      };
+      await press('continue');
+      await press('tab', 'work');
+      await expect(action('spaceportStart')).toHaveCount(0);
+      await expect(action('jobStart', 'rainbow')).toBeEnabled();
+      await expect(page.locator('.planet.rainbow')).toContainText('プラチナ · 累計3000万円');
+      await press('jobStart', 'rainbow');
+      await page.clock.runFor(100);
+      await photo('job');
+      let game = (await snapshot()).job;
+      const wrong = [1, 3, 5, 7].find((i) => game.fragments[i] !== null && game.fragments[i] !== game.colorOrder[0]);
+      await island(wrong);
+      await expect(page.locator('#job-message')).toContainText('ちがう色だよ');
+      expect((await snapshot()).job.success).toBe(0);
+      expect((await snapshot()).job.mistakes).toBe(0);
+      // Native direction buttons and both keyboard mappings move on the same safe grid.
+      await press('jobHop', wrong === 1 ? 2 : wrong === 7 ? 0 : wrong === 3 ? 1 : 3);
+      await page.clock.runFor(500);
+      expect((await snapshot()).job.island).toBe(4);
+      if (!mobile) {
+        for (const code of ['ArrowLeft', 'KeyD']) {
+          await page.keyboard.down(code);
+          await page.clock.runFor(100);
+          await page.keyboard.up(code);
+          await page.clock.runFor(500);
+        }
+        expect((await snapshot()).job.island).toBe(4);
+      }
+      for (let i = 0; i < 7; i++) {
+        game = (await snapshot()).job;
+        if (game.rainbows > 0) break;
+        await island(game.fragments.indexOf(game.colorOrder[game.collected]));
+      }
+      game = (await snapshot()).job;
+      expect(game.rainbows).toBe(1);
+      expect(game.success).toBe(7);
+      await expect(page.locator('#rainbow-next')).toContainText('にじが かんせい');
+      await photo('rainbow-complete');
+      await page.clock.runFor(2100);
+      expect((await snapshot()).job.collected).toBe(0);
+      const before = (await snapshot()).state;
+      const quality = Math.max(.5, game.success / 21);
+      await page.clock.runFor(((await snapshot()).job.remaining + .2) * 1000);
+      await expect(page.getByRole('heading', { name: 'お仕事、おつかれさま！' })).toBeVisible();
+      const paid = (await snapshot()).state;
+      expect(paid.chest.rainbow).toBe(before.chest.rainbow + 1);
+      expect(paid.money).toBe(before.money + jobReward(before, 'rainbow', quality));
+      expect(paid.earned - before.earned).toBe(paid.money - before.money);
+      expect(paid.pending).toEqual([]);
+      await photo('result');
+      await page.clock.runFor(2000);
+      expect((await snapshot()).state).toEqual(paid);
+      await page.locator('#close-modal').click();
+      await press('tab', 'hub');
+      await press('collection');
+      await press('collectionTab', 'planets');
+      await expect(page.locator('#modal-content')).toContainText('発見した星：にじの星');
+      await expect(page.locator('#modal-content')).toContainText('雲のむこうに');
+      await page.locator('.collection-card').last().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `artifacts/isekai-phase4e/planet-collection-${viewport.width}.png` });
+      await page.locator('#close-modal').click();
+      await press('tab', 'build');
+      await page.locator('#district-select').selectOption('south');
+      await page.locator('#recipe-select').selectOption('spaceport');
+      await page.locator('#build-x').fill('1');
+      await page.locator('#build-y').fill('20');
+      await press('preview');
+      await press('place');
+      expect((await snapshot()).state.buildings.some((b) => b.recipe === 'spaceport')).toBe(true);
+      await press('tab', 'hub');
+      await press('spaceportStart');
+      await page.clock.runFor(100);
+      await expect(page.locator('#toast')).toBeEmpty();
+      await expect(page.locator('#scene-label')).toContainText('宇宙港から しゅっぱつ');
+      await photo('spaceport-arrival');
+      const staticCanvas = await page.locator('#world').evaluate((canvas) => canvas.toDataURL());
+      await page.clock.runFor(500);
+      expect(await page.locator('#world').evaluate((canvas) => canvas.toDataURL())).toBe(staticCanvas);
+      await press('jobEnd');
+      const aborted = (await snapshot()).state;
+      expect(aborted.jobs).toBe(paid.jobs);
+      expect(aborted.chest.rainbow).toBe(paid.chest.rainbow);
+      await page.reload();
+      await press('continue');
+      expect((await snapshot()).state).toEqual(aborted);
+      expect(await page.evaluate(() => window.audioStarts)).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('フェーズ4d：家具を買う→宝箱→へやで置く・回す→再読込で保持', async ({ browser }) => {
   test.setTimeout(120000);

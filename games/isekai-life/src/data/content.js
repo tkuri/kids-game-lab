@@ -122,6 +122,7 @@ export const MONSTERS = [
 ];
 
 export const JOBS = {
+  rainbow: { name: 'にじのかけら集め', planet: 'にじの星', seconds: 75, target: 21, text: '小島をタップして、色のじゅんにかけらを集めよう。矢印・WASDでもぴょん！', color: '#c18cbe' },
   bakery: { name: 'パン屋さん', planet: '地球', seconds: 60, target: 7, text: '注文の順にパンを選んで、焼き色のよいところでお届け！', color: '#cf895f' },
   flowers: { name: 'お花屋さん', planet: '地球', seconds: 60, target: 6, text: '色と本数を見て花束を作ろう。余分な花はタップで戻せるよ。', color: '#c982a7' },
   farm: { name: '宇宙農園', planet: '火星', seconds: 75, target: 10, text: '植える → 青いしずくで水やり → 金色になったら収穫！', color: '#bc725d' },
@@ -137,6 +138,7 @@ export const PLANETS = {
   crystal: { name: 'クリスタル星', unlock: 1, color: '#ac93d0', text: '岩の下に光る宝石。光のヒントを重ねて推理しよう。', material: 'crystal', discovery: '足もとできらり。光る宝石の谷を発見！' },
   robot: { name: 'ロボット星', unlock: 2, color: '#79b4c3', text: 'やさしいロボットの工房。回路をつなぐと目がかがやく。', material: 'space', discovery: '小さな工房で、ロボットが手をふった！' },
   ocean: { name: '海底星', unlock: 2, color: '#65c7c7', text: '光のゆれる海。泳いで生き物を見つけ、記録しよう。', material: 'seaGlass', discovery: 'さんごの海に、ふしぎな生き物がいっぱい！' },
+  rainbow: { name: 'にじの星', unlock: 4, color: '#df9ed0', text: '空にうかぶ小島。色をつないで、大きなにじをかけよう。', material: 'rainbow', discovery: '雲のむこうに、にじ色の小島を発見！' },
 };
 
 export function jobPlanet(id) {

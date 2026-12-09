@@ -411,6 +411,8 @@ export function transact(state, action) {
     }
     case 'job': {
       requireRule(Object.hasOwn(JOBS, action.job), '仕事を選んでね');
+      // The optional completion guard uses the existing counter, preserving old callers/saves.
+      requireRule(action.expectedJobs === undefined || action.expectedJobs === next.jobs, 'この仕事のおれいは受けとったよ');
       const planetId = jobPlanet(action.job);
       const planet = PLANETS[planetId];
       requireRule(rankIndex(next.earned) >= planet.unlock, `${planet.name}は${RANKS[planet.unlock][0]}で行けるよ`);

@@ -139,6 +139,12 @@ dialog button { margin: 5px 0; }
 .direction-pad { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
 .direction-pad button { min-width: 48px; min-height: 48px; }
 .planet.ocean::before { background: radial-gradient(circle at 30% 30%, #c8f2d9, #469cae 60%, #18486c); }
+.planet.rainbow::before { background: conic-gradient(#e87885, #edcf65, #75bd94, #69b6d8, #898bd0, #bb8bcb, #e87885); }
+.rainbow-order { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 12px 0; }
+.rainbow-order > span { text-align: center; border: 2px solid transparent; border-radius: 8px; background: var(--fragment-color); padding: 7px 0; color: #263b50; font-weight: 800; }
+.rainbow-order small { display: block; font-size: 9px; letter-spacing: -.04em; }
+.rainbow-order .next { border-color: #36576e; outline: 2px solid #fff8d2; }
+.rainbow-order .collected { background: #dce8dc; }
 .rock-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .rock-grid button { min-width: 0; min-height: 43px; padding: 5px 0; font-size: 12px; background: #d9d1e5; border: 2px solid #b0a4c3; }
 .rock-grid .fragile { background: repeating-linear-gradient(115deg, #a79fbc 0 12px, #cdc4dc 12px 15px); color: #34304a; }
@@ -206,6 +212,10 @@ dialog button { margin: 5px 0; }
   #scene[data-mode="job"] { height: 26dvh; min-height: 200px; }
   #scene[data-mode="job"][data-job="delivery"] { height: 40dvh; min-height: 310px; }
   #scene[data-mode="job"][data-job="ocean"] { height: 38dvh; min-height: 300px; }
+  #scene[data-mode="job"][data-job="rainbow"] { height: 39dvh; min-height: 320px; }
+  #scene[data-mode="job"][data-job="rainbow"] ~ #panel > p:first-of-type { display: none; }
+  #scene[data-mode="job"][data-job="rainbow"] ~ #panel { padding-top: 12px; }
+  #scene[data-mode="job"][data-job="rainbow"] ~ #panel h2 { display: none; }
   #scene[data-mode="job"][data-job="ocean"] + #panel > p:first-of-type { display: none; }
   #scene[data-mode="job"][data-job="excavation"], #scene[data-mode="job"][data-job="repair"] { height: 170px; min-height: 170px; }
   #scene[data-mode="job"][data-job="delivery"] + #panel > p:first-of-type,
