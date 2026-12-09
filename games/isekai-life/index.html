@@ -17,7 +17,8 @@
     </header>
     <main>
       <section id="scene" aria-label="ゲームの世界">
-        <canvas id="world" tabindex="0" aria-label="街。WASDか矢印で移動、スペースでアクション"></canvas>
+        <canvas id="world" tabindex="0" aria-label="街。WASDか矢印で移動、スペースでアクション" aria-describedby="town-description"></canvas>
+        <p id="town-description" class="sr-only">街をタップ、WASD・矢印・移動スティックで歩き、近くでSpaceかアクション。施設は下のメニューからも選べます。北は星のゲートと建材・植物・魔法のお店、東はマーケット・食べもの・くすり・ペット、南はかいとり・そうび。土地の看板は広場の南西。川の橋をわたると、ゴールドで土地を買える「ほしぞらの丘」です。</p>
         <div id="scene-label"></div>
         <button id="escape-run" hidden>帰還する</button>
         <div id="guide"></div>
@@ -25,7 +26,7 @@
           <div id="stick" aria-label="移動スティック"><span></span></div>
           <div class="actions"><button id="dodge">回避</button><button id="attack">やさしく<br>たたかう</button><button id="interact">アクション</button></div>
         </div>
-        <div id="camera"><button data-camera="out" aria-label="縮小">−</button><button data-camera="home" aria-label="街を中心に">⌖</button><button data-camera="in" aria-label="拡大">＋</button></div>
+        <div id="camera"><button data-camera="out" aria-label="縮小">−</button><button data-camera="home" aria-label="街を中心に">⌖</button><button data-camera="in" aria-label="拡大">＋</button><button data-camera="help" aria-label="街の歩きかたを表示">？</button></div>
       </section>
       <div id="toast" role="status" aria-live="polite"></div>
       <aside id="panel" aria-label="メニュー"></aside>

@@ -149,6 +149,7 @@ export const PLACES = [
   { id: 'equipment', name: 'そうび屋', x: 15, y: 22, color: '#858dae' },
   { id: 'dungeon', name: 'ほしあかりの洞窟', x: 3, y: 18, color: '#817d9a', type: 'cave' },
   { id: 'land', name: '土地の看板', x: 8, y: 9, color: '#d4ab6d', type: 'sign' },
+  { id: 'southLand', name: 'ほしぞらの丘', x: 12, y: 28, color: '#b8a1cd', type: 'sign' },
 ];
 
 export const STAGES = ['はじまりの土地', '小さな家', '小さな村', 'にぎやかな村', '小さな街', '大きな街', '夢の都市', '異世界の楽園'];

@@ -1,5 +1,6 @@
 import { MATERIALS, PETS, FOODS, TREASURES, RECIPES } from '../data/content.js';
 import { VERSION, createLife, inLand, key, connected, buildingCells, customRecipe } from './life.js';
+import { DISTRICTS, districtCells, districtForKey } from './land.js';
 
 function check(condition) {
   if (!condition) throw new Error('セーブの内容を確認できませんでした。今のデータはそのままです。');
@@ -36,13 +37,19 @@ export function validateSave(raw) {
   check(state.seed <= 4294967295 && state.nextId > 0 && integer(state.hp, 100));
   check(['stick', 'sword', 'wand'].includes(state.equipment));
   check(plain(state.settings) && typeof state.settings.muted === 'boolean' && typeof state.settings.reduced === 'boolean');
-  check(Array.isArray(state.land) && state.land.length <= 120 && new Set(state.land).size === state.land.length);
+  check(Array.isArray(state.land) && state.land.length <= 240 && new Set(state.land).size === state.land.length);
   check(state.land.every((cell) => {
     if (typeof cell !== 'string') return false;
     const [x, y] = cell.split(',').map(Number);
     return inLand(x, y) && key(x, y) === cell;
   }));
-  check(!state.land.length || connected(state.land));
+  for (const district of DISTRICTS) {
+    const cells = districtCells(state, district);
+    check(!cells.length || connected(cells));
+    if (district.id === 'south' && cells.length) {
+      check(state.earned >= 10000000 && cells.some((cell) => district.entrance.includes(cell)));
+    }
+  }
   counts(state.chest, MATERIALS);
   check(state.chestStyle === null || integer(state.chestStyle, 4));
   counts(state.food, FOODS);
@@ -51,13 +58,13 @@ export function validateSave(raw) {
     check(plain(item) && Object.hasOwn(MATERIALS, item.item) && integer(item.count, 999) && item.count > 0);
     check(item.paid === MATERIALS[item.item].price * item.count);
   }
-  check(Array.isArray(state.buildings) && state.buildings.length <= 119);
+  check(Array.isArray(state.buildings) && state.buildings.length <= 239);
   const occupied = new Set(state.land.length ? [state.land[0]] : []);
   const ids = new Set();
   for (const building of state.buildings) {
     check(plain(building) && integer(building.id) && building.id > 0 && !ids.has(building.id));
     ids.add(building.id);
-    check(integer(building.x, 11) && integer(building.y, 9) && integer(building.rotation, 3) && color(building.color));
+    check(inLand(building.x, building.y) && integer(building.rotation, 3) && color(building.color));
     check(building.roof === undefined || ['triangle', 'flat', 'dome'].includes(building.roof));
     check(building.door === undefined || ['round', 'square'].includes(building.door));
     const expected = building.recipe === 'custom' ? customRecipe(building) : RECIPES[building.recipe];
@@ -65,6 +72,7 @@ export function validateSave(raw) {
     counts(building.cost, MATERIALS);
     check(JSON.stringify(Object.entries(building.cost).sort()) === JSON.stringify(Object.entries(expected.cost).sort()));
     for (const cell of buildingCells(building)) {
+      check(districtForKey(cell) === districtForKey(key(building.x, building.y)));
       check(state.land.includes(cell) && !occupied.has(cell));
       occupied.add(cell);
     }

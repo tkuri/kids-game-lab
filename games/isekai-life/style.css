@@ -60,6 +60,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 348px; height: calc(
 .tag { display: inline-block; padding: 5px 9px; border-radius: 7px; background: #edf3e8; color: #4a7869; font-size: 11px; }
 #guide { position: absolute; bottom: 97px; left: 22px; max-width: min(460px, calc(100% - 44px)); pointer-events: none; font-size: 12px; color: #365c56; background: #fffdf0ec; border: 1px solid #dfdfc9; padding: 10px 14px; border-radius: 11px; box-shadow: 0 5px 18px #354d3f12; }
 #guide:empty { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#scene:is([data-mode="town"], [data-mode="build"]) #scene-label.compact { padding: 6px 9px; background: #f6f6e4bd; }
+#scene:is([data-mode="town"], [data-mode="build"]) #scene-label.compact strong { font-size: 12px; letter-spacing: .03em; }
 #camera { position: absolute; top: 24px; right: 18px; display: flex; gap: 4px; }
 #camera button { padding: 4px 10px; background: #fffdf2d9; }
 #panel { background: #fbfaf4; padding: 26px 24px; overflow-y: auto; border-left: 1px solid #d6dfd5; }

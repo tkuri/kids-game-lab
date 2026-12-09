@@ -82,17 +82,17 @@ test('ocean records repopulate, finish at the time limit and marine rewards buil
   assert.equal(state.chest.seaGlass, 1);
 });
 
-test('stress fixture is a valid disposable full parcel with 40 buildings and five pets', () => {
+test('stress fixture is a valid disposable pair of parcels with 80 buildings and five pets', () => {
   const state = stressTown();
-  assert.equal(state.land.length, 120);
-  assert.equal(state.buildings.length, 40);
+  assert.equal(state.land.length, 240);
+  assert.equal(state.buildings.length, 80);
   assert.equal(state.pets.length, 5);
   assert.deepEqual(validateSave(state), state);
   assert.equal(residentScene(state, 12, null, 10).length, 10);
 });
 
 test('enclosed destinations stay on the reachable side and rebuilt towns invalidate routes', () => {
-  const blocked = new Set(Array.from({ length: 28 }, (_, y) => `14,${y}`));
+  const blocked = new Set(Array.from({ length: 40 }, (_, y) => `14,${y}`));
   const route = gridRoute(blocked, [10.5, 10.5], [18.5, 10.5]);
   assert.ok(route.every(([x]) => x < 14));
   assert.equal(route.at(-1)[0], 13.5);

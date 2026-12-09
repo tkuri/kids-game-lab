@@ -5,6 +5,8 @@ import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
 import { SEA_LIFE } from './sim/ocean.js';
+import { facilityLabel } from './sim/town-guidance.js';
+import { WORLD_W, WORLD_H, inLand } from './sim/land.js';
 
 const TAU = Math.PI * 2;
 
@@ -692,18 +694,20 @@ export function createRenderer(canvas) {
         line([[ix + 25, iy + 5], [ix + 25, iy + 62]], '#dcf9f080', 5);
         line([[ix + 24, iy + 5], [ix + 24, iy + 62]], '#ffffffaa', 1);
       }
-      const edge = [project(0, 0), project(28, 0), project(28, 28), project(0, 28)];
+      const edge = [project(0, 0), project(WORLD_W, 0), project(WORLD_W, WORLD_H), project(0, WORLD_H)];
       polygon([edge[1], edge[2], [edge[2][0], edge[2][1] + 65], [edge[1][0], edge[1][1] + 65]], '#7c8e71');
       polygon([edge[2], edge[3], [edge[3][0], edge[3][1] + 65], [edge[2][0], edge[2][1] + 65]], '#98a57b');
-      for (let y = 0; y < 28; y++) {
-        for (let x = 0; x < 28; x++) {
-          const road = x === 6 || x === 21 || y === 6 || y === 21 || (x >= 11 && x <= 16 && y >= 6 && y <= 9);
-          const water = y >= 26 && x > 5 && x < 25;
-          const reserve = x >= 8 && x < 20 && y >= 10 && y < 20;
+      for (let y = 0; y < WORLD_H; y++) {
+        for (let x = 0; x < WORLD_W; x++) {
+          const [tx, ty] = project(x + .5, y + .5);
+          if (tx < -70 || tx > width + 70 || ty < -40 || ty > height + 40) continue;
+          const road = (y < 26 && (x === 6 || x === 21 || y === 6 || y === 21 || (x >= 11 && x <= 16 && y >= 6 && y <= 9))) || (y >= 21 && y < 26 && x >= 13 && x < 15);
+          const water = y >= 26 && y < 28;
+          const reserve = inLand(x - 8, y - 10);
           const local = key(x - 8, y - 10);
           const owned = reserve && state.land.includes(local);
           const noise = Math.floor(grain(x, y) * 4);
-          tile(x, y, water ? ['#68b8c2', '#75c3c7'][noise % 2] : road ? '#b8b297' : owned ? '#a6c579' : reserve ? '#b3ce8e' : ['#91b978', '#9bc17f', '#a6c887', '#96ba7b'][noise]);
+          tile(x, y, water ? ['#68b8c2', '#75c3c7'][noise % 2] : road ? '#b8b297' : owned ? '#a6c579' : reserve ? (y >= 28 ? '#bfcf9f' : '#b3ce8e') : y >= 28 ? ['#a4ba91', '#afc69a', '#b6cea0', '#a4bd8c'][noise] : ['#91b978', '#9bc17f', '#a6c887', '#96ba7b'][noise]);
           groundDetail(x, y, road, water, time);
           if (season === 'winter' && !water) tile(x, y, road ? '#eff6e63d' : '#e6f2e780');
           if (water && noise === 1) {
@@ -716,12 +720,30 @@ export function createRenderer(canvas) {
           }
         }
       }
+      // A permanent public bridge leaves both banks in the original coordinate space.
+      for (let y = 25; y < 28; y++) {
+        for (let x = 13; x < 15; x++) tile(x, y, '#d2b184', '#aa895f', 3);
+        for (let step = 0; step < 5; step++) {
+          line([project(13, y + step / 5, 3), project(15, y + step / 5, 3)], '#a58b69', 1);
+        }
+      }
+      for (const x of [13, 15]) {
+        line([project(x, 25, 14), project(x, 28, 14)], '#ead7ad', 3 * camera.zoom);
+        for (let y = 25; y <= 28; y++) line([project(x, y, 0), project(x, y, 18)], '#b1926b', 3 * camera.zoom);
+      }
       scenery.width = canvas.width;
       scenery.height = canvas.height;
       scenery.getContext('2d').drawImage(canvas, 0, 0);
       sceneryKey = nextSceneryKey;
     }
     const objects = [];
+    for (let i = 0; i < 12; i++) {
+      const x = 7.4 + i;
+      objects.push({ depth: x + 38.5, draw: () => flowers(x, 38.5, ['#d1b5e5', '#fff1bf', '#e9bace'][i % 3], 5) });
+    }
+    for (const [x, y] of [[5, 31], [22, 34], [6, 38], [23, 38]]) {
+      objects.push({ depth: x + y, draw: () => tree(x, y, .9, '#98ad83') });
+    }
     for (const [x, y] of [[7, 7], [19.7, 7], [7, 20.5], [21.7, 14], [10, 22]]) {
       objects.push({ depth: x + y, draw: () => lamp(x, y, night) });
     }
@@ -757,7 +779,7 @@ export function createRenderer(canvas) {
       }), '#ffe49a', '#d5b366');
       for (let i = 0; i < 4; i++) line([[fx + Math.cos(i * 1.6 + time) * 14 * s, fy - 30 * s], [fx + Math.cos(i * 1.6 + time) * 22 * s, fy - 8 * s]], '#c8e8de', 1.4 * s);
       ellipse(fx + Math.sin(time) * 3 * s, fy - 7 * s, 22 * s, 6 * s, '#e5fff133');
-      label('星の広場', fx, fy + 29 * s);
+      if (!view.showGrid && Math.hypot(view.player.x - 13.5, view.player.y - 7.5) < 4) label('星の広場', fx, fy + 29 * s);
     } });
     for (const place of PLACES) objects.push({ depth: place.x + place.y + 2, draw: () => {
       const [sx, sy] = project(place.x + 1, place.y + 1);
@@ -778,9 +800,18 @@ export function createRenderer(canvas) {
         crystal(place.x + 1.7, place.y + .3, .7);
       } else if (place.type === 'sign') {
         line([[sx, sy], [sx, sy - 30 * s]], '#a38c5d', 5 * s);
+        ctx.fillStyle = place.id === 'southLand' ? '#d8c7e4' : '#edd8ac';
+        ctx.fillRect(sx - 15 * s, sy - 39 * s, 30 * s, 18 * s);
+        label(place.id === 'southLand' ? '☆' : '⚑', sx, sy - 30 * s, '#7b6e59', '#ffffff00', 11);
       } else {
         house(place.x, place.y, 2, 1.6, { color: place.color, kind: 'shop', night });
         flowers(place.x - .2, place.y + 1.5, '#e0a9b1', 5);
+        // Small facade symbols stay readable as shops even without floating names.
+        const symbols = { basic: '▰', luxury: '◇', garden: '❀', magic: '✦', market: '▦', food: '●', medicine: '＋', pets: '♡', treasure: '◆', equipment: '⚔' };
+        ctx.font = `bold ${16 * s}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff2cb';
+        ctx.fillText(symbols[place.id] || '◇', sx + 12 * s, sy - 27 * s);
       }
     } });
     for (let i = 0; i < RESIDENTS.length; i++) {
@@ -872,9 +903,11 @@ export function createRenderer(canvas) {
     if (celebrating && festivalKind !== 'spring') drawFestival(festivalKind, view.reduced ? 0 : view.festivalElapsed, view.reduced);
     // Facility signs are an overlay, so nearer roofs cannot hide their prices or names.
     for (const place of PLACES) {
+      if (view.showGrid) continue;
+      const nearby = facilityLabel(place, view.player, camera.zoom, view.focusedPlace);
       const [sx, sy] = project(place.x + 1, place.y + 1);
-      if (place.type === 'sign') label('土地 1㎡ 2万円', sx, sy - 30 * s);
-      label(place.name, sx, sy + 20 * s, '#3b5a52', '#fff9e8ee', Math.max(9, Math.min(11, 10 * s)));
+      if (place.type === 'sign' && ((place.id === 'land' && !state.land.length) || nearby)) label(place.id === 'southLand' && state.earned < 10000000 ? 'ゴールド・累計1000万円でひらく' : '土地 1㎡ 2万円', sx, sy - 52 * s);
+      if (nearby) label(place.name, sx, sy + 20 * s, '#3b5a52', '#fff9e8ee', Math.max(9, Math.min(11, 10 * s)));
     }
     // A compact map keeps the reserved town and world destinations easy to locate.
     if (height < 350 || (height < 400 && width < 500)) return;
@@ -889,9 +922,15 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#d8d6ac';
     ctx.fillRect(mapX + 9, mapY + 22, 63, 3);
     ctx.fillStyle = '#628d79';
-    ctx.fillRect(mapX + 27, mapY + 30, 27, 20);
-    for (const place of PLACES) ellipse(mapX + 9 + place.x * 2.2, mapY + 9 + place.y * 2, 2, 2, '#a48d6b');
-    ellipse(mapX + 9 + view.player.x * 2.2, mapY + 9 + view.player.y * 2, 3, 3, '#f6e6b2');
+    ctx.fillRect(mapX + 27, mapY + 23, 27, 14);
+    ctx.fillStyle = '#8dbac0';
+    ctx.fillRect(mapX + 9, mapY + 45.4, 63, 2.8);
+    ctx.fillStyle = '#d7b995';
+    ctx.fillRect(mapX + 37.6, mapY + 44, 4.4, 5.6);
+    ctx.fillStyle = state.earned >= 10000000 ? '#8f9f80' : '#b2adbb';
+    ctx.fillRect(mapX + 27, mapY + 48.2, 27, 14);
+    for (const place of PLACES) ellipse(mapX + 9 + place.x * 2.2, mapY + 9 + place.y * 1.4, 2, 2, '#a48d6b');
+    ellipse(mapX + 9 + view.player.x * 2.2, mapY + 9 + view.player.y * 1.4, 3, 3, '#f6e6b2');
   }
 
   function drawDungeon(game, reduced = false) {

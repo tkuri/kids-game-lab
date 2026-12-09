@@ -12,6 +12,9 @@ import { importSave } from './sim/save.js';
 import { loadSave, writeSave, restoreBackup, replaceSave } from './storage.js';
 import { createRenderer } from './render.js';
 import { stressTown } from './debug-town.js';
+import { WALK_GUIDE, initialWalkGuide } from './sim/town-guidance.js';
+import { DISTRICTS, WORLD_W, WORLD_H, inLand, districtAt, riverBlocked } from './sim/land.js';
+import { townRoute } from './sim/town-paths.js';
 
 const $ = (selector) => document.querySelector(selector);
 const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -67,6 +70,26 @@ let chestSearch = '';
 let directDelivery = false;
 let festivalSince = null;
 let festivalKind = 'spring';
+let guideVisited = false;
+let guideUntil = 0;
+let focusedPlace = null;
+let districtId = 'north';
+let walkRoute = [];
+
+function centerDistrict() {
+  renderer.camera.x = 14;
+  renderer.camera.y = districtId === 'south' ? 32 : 14;
+  if (renderer.camera.zoom < .45) renderer.camera.zoom = canvas.clientWidth < 600 ? .62 : .86;
+}
+
+function districtPicker() {
+  return `<label>地区<select id="district-select">${DISTRICTS.map((district) => `<option value="${district.id}" ${district.id === districtId ? 'selected' : ''}>${district.name}${district.id === 'south' && rankIndex(state.earned) < 3 ? '（ゴールドでひらく）' : ''}</option>`).join('')}</select></label>`;
+}
+
+function showWalkGuide() {
+  guideUntil = time + 8;
+  $('#guide').textContent = WALK_GUIDE;
+}
 
 function notify(text) {
   $('#toast').textContent = text;
@@ -154,6 +177,7 @@ function help() {
 }
 
 function renderTitle() {
+  $('#scene-label').classList.remove('compact');
   scene = 'title';
   $('#scene').dataset.mode = 'town';
   $('#escape-run').hidden = true;
@@ -188,12 +212,13 @@ function openTab(id) {
   }
   scene = 'town';
   tab = id;
+  target = null;
+  walkRoute = [];
   preview = null;
   movingBuilding = null;
-  if (tab === 'land') landSelection = suggestLand(state, Math.min(20, 120 - state.land.length));
+  if (tab === 'land') landSelection = suggestLand(state, 20, districtId);
   if (tab === 'land' || tab === 'build' || tab === 'chest') {
-    renderer.camera.x = 13;
-    renderer.camera.y = 14;
+    centerDistrict();
   }
   if (tab === 'work') renderer.camera.x = 10;
   renderPanel();
@@ -202,6 +227,11 @@ function openTab(id) {
 function begin() {
   scene = 'town';
   tab = 'hub';
+  if (!guideVisited && initialWalkGuide(state)) {
+    guideUntil = time + 8;
+    change({ type: 'guideSeen' });
+  }
+  guideVisited = true;
   renderPanel();
   if (loaded.message) notify(loaded.message);
 }
@@ -217,6 +247,8 @@ function applyTown(next) {
   movingBuilding = null;
   landSelection = [];
   target = null;
+  walkRoute = [];
+  districtId = 'north';
   pointer = null;
   pendingInput = {};
   heldAttack = false;
@@ -282,14 +314,17 @@ function renderWork() {
 }
 
 function renderLand() {
-  const sign = landSign(state, landSelection);
+  const sign = landSign(state, landSelection, districtId);
   panel.innerHTML = `<h2>土地の看板</h2>
+    ${districtPicker()}
+    <p class="tag">${sign.name} · 所有 ${sign.owned} / ${sign.maximum}㎡ · 全地区 ${state.land.length} / 240㎡</p>
+    ${!sign.unlocked ? '<p class="card">ほしぞらの丘はゴールド（累計1000万円）でひらくよ。橋をわたって、花の丘を見に行こう！</p>' : ''}
     <p>1マス＝1㎡＝2万円。<br>自分の土地のとなりへ広げよう。<br>20㎡は40万円。使い切っても、おしごとは無料で行けるよ。</p>
     <div class="card"><div class="stat"><span>選んだ面積</span><strong id="land-area">${sign.area}㎡</strong></div><div class="stat"><span>購入代金</span><strong id="land-price">${money(sign.price)}</strong></div><p class="muted">${sign.owner}<br>${sign.surroundings}<br>拡張：${sign.directions}<br>最大 ${sign.maximum}㎡（残り ${sign.remaining}㎡）</p></div>
     <label>おすすめの面積 <input id="land-count" type="number" min="1" max="20" value="${Math.min(20, sign.remaining)}" /></label>
     <div class="row">${button('つながる土地を選ぶ', 'suggestLand')}${button('選択を消す', 'clearLand')}</div>
     <p class="muted">草色の予約地をタップして1マスずつ選ぶこともできます。金色が今回の購入分。1回最大20㎡。</p>
-    ${button('この土地を買う', 'buyLand', sign.area ? '' : 'disabled', 'primary full')}
+    ${button('この土地を買う', 'buyLand', sign.area && sign.unlocked ? '' : 'disabled', 'primary full')}
     <p class="muted">最初の購入で、自分専用の宝箱が無料でつきます。AI住民はこの予約地を買いません。</p>`;
 }
 
@@ -342,6 +377,8 @@ function selectBuilding(id) {
   rotation = building.rotation;
   buildColor = building.color;
   preview = { ...building };
+  districtId = districtAt(building.x, building.y).id;
+  centerDistrict();
 }
 
 function bonusText(rating) {
@@ -355,6 +392,7 @@ function renderBuild() {
   const valid = preview && canPlace(state, preview, movingBuilding);
   const affordable = movingBuilding || Object.entries(recipe.cost).every(([id, count]) => (state.chest[id] || 0) >= count);
   panel.innerHTML = `<h2>${movingBuilding ? `${escape(recipe.name)}を編集` : '街をつくる'}</h2>
+    ${districtPicker()}
     ${movingBuilding ? `<p class="muted build-note">移動・色・外観は無料。決定するまで元のままだよ。</p>${button('編集をやめる', 'cancelBuild', '', 'full')}` : `<label>つくりたいもの<select id="recipe-select">${Object.entries(BUILD_CATEGORIES).map(([kind, name]) => `<optgroup label="${name}">${Object.entries(RECIPES).filter(([, r]) => r.kind === kind).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${!recipeUnlocked(state, r, rating) ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${r.festival && !recipeUnlocked(state, r, rating) ? `（${FESTIVALS[r.festival].name}をひらくと作れる）` : ''}${r.unlock || r.rank ? `（評価${r.unlock}${r.rank ? `・${RANKS[r.rank][0]}` : ''}）` : ''}</option>`).join('')}</optgroup>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>`}
     ${!movingBuilding && recipeId === 'custom' ? `<div class="card"><div class="row"><label>はば <select id="custom-w">${[1, 2, 3].map((v) => `<option ${custom.w === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>奥行 <select id="custom-h">${[1, 2, 3].map((v) => `<option ${custom.h === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
     <label>壁<select id="custom-wall">${Object.entries(MATERIALS).map(([id, item]) => `<option value="${id}" ${custom.wall === id ? 'selected' : ''}>${item.name}</option>`).join('')}</select></label>
@@ -366,7 +404,7 @@ function renderBuild() {
     ${movingBuilding && ['home', 'shop', 'public', 'leisure', 'special'].includes(recipe.kind) && !['star', 'petLand', 'rainbowGate'].includes(recipe.recipe) ? `<div class="row"><label>屋根<select id="edit-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${(preview.roof || 'triangle') === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>ドア<select id="edit-door"><option value="round" ${preview.door !== 'square' ? 'selected' : ''}>まるい</option><option value="square" ${preview.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
     <p class="materials">${movingBuilding ? '編集に材料はいりません。' : `必要な材料：${costText(recipe.cost)}<br>宝箱：${Object.entries(recipe.cost).map(([id, count]) => `${MATERIALS[id].name} ${state.chest[id] || 0}/${count}`).join(' · ')}`}</p>
     <p class="muted">土地か建てたものをタップ。矢印は入口の向き。背景ドラッグでカメラ移動。</p>
-    <div class="row"><label>横 <input id="build-x" type="number" min="0" max="11" value="${preview?.x ?? 1}" /></label><label>縦 <input id="build-y" type="number" min="0" max="9" value="${preview?.y ?? 1}" /></label>${button('位置を見る', 'preview')}</div>
+    <div class="row"><label>横 <input id="build-x" type="number" min="0" max="11" value="${preview?.x ?? 1}" /></label><label>縦 <input id="build-y" type="number" min="${districtId === 'south' ? 18 : 0}" max="${districtId === 'south' ? 27 : 9}" value="${preview?.y ?? (districtId === 'south' ? 18 : 1)}" /></label>${button('位置を見る', 'preview')}</div>
     ${button(movingBuilding ? '変更を決定（無料）' : 'ここに建てる', 'place', valid && affordable ? '' : 'disabled', 'primary full')}
     <p class="muted" role="status">${!preview ? '土地を選んでね。' : !valid ? 'ここは重なるか、土地の外だよ。別の場所や向きを試そう。' : !affordable ? '材料がたりないよ。お店と宝箱を見てね。' : 'ここに置けるよ！'}</p>
     <h3>建てたもの · ${rating.stage}</h3>${state.buildings.map((b) => `<div class="card"><strong>${escape(b.name)}</strong><p class="muted">位置 ${b.x}, ${b.y} · ${b.rotation * 90}°</p><div class="row">${button('動かす', 'moveBuilding', `data-id="${b.id}"`)}${button('色・外観を編集', 'editBuilding', `data-id="${b.id}"`)}${button('撤去', 'removeBuilding', `data-id="${b.id}"`)}</div></div>`).join('')}
@@ -401,8 +439,9 @@ function renderPanel() {
   $('#escape-run').hidden = true;
   $('#attack').hidden = true;
   $('#dodge').hidden = true;
-  $('#scene-label').innerHTML = '<small>あなただけの、小さな世界</small><strong>ほしあかりの街</strong>';
-  $('#guide').textContent = tab === 'land' ? '金色の土地を購入。自分で1マスずつ選ぶこともできます。' : tab === 'build' ? '土地をタップ → プレビュー → 建てる。背景ドラッグでカメラ移動。' : 'WASD・矢印・タップで歩く ／ 近くで Space・アクション';
+  $('#scene-label').innerHTML = '<strong>ほしあかりの街</strong>';
+  $('#scene-label').classList.add('compact');
+  $('#guide').textContent = tab === 'land' ? '金色の土地を購入。自分で1マスずつ選ぶこともできます。' : tab === 'build' ? '土地をタップ → プレビュー → 建てる。背景ドラッグでカメラ移動。' : time < guideUntil ? WALK_GUIDE : '';
   renderNav();
   if (tab === 'hub') renderHub();
   if (tab === 'work') renderWork();
@@ -412,8 +451,6 @@ function renderPanel() {
   if (tab === 'build') renderBuild();
   if (tab === 'pets') renderPets();
   if (tab === 'dungeon') renderDungeonEntry();
-  if (!state.jobs) $('#guide').textContent = '下の「おしごと」から地球へ。お金はなくても大丈夫！';
-  else if (state.pending.length) $('#guide').textContent = '買った材料は、下の「宝箱」に入れて保存しよう。';
   if (tab === 'work') panel.insertAdjacentHTML('afterbegin', '<p class="tag">お金が0円でも、無料で何度でも行けるよ。</p>');
   updateWallet();
 }
@@ -591,8 +628,13 @@ function nearbyAction() {
   }
   const place = [...PLACES].sort((a, b) => Math.hypot(a.x + 1 - player.x, a.y + 1 - player.y) - Math.hypot(b.x + 1 - player.x, b.y + 1 - player.y))[0];
   if (Math.hypot(place.x + 1 - player.x, place.y + 1 - player.y) < 4) {
-    if (['work', 'pets', 'land', 'dungeon'].includes(place.id)) openTab(place.id);
-    else {
+    if (place.id === 'southLand') {
+      districtId = 'south';
+      openTab('land');
+    } else if (['work', 'pets', 'land', 'dungeon'].includes(place.id)) {
+      if (place.id === 'land') districtId = 'north';
+      openTab(place.id);
+    } else {
       shop = place.id;
       openTab('shops');
     }
@@ -626,6 +668,8 @@ function collection(category = 'planets') {
 }
 
 function resetGame() {
+  guideVisited = false;
+  guideUntil = 0;
   const fresh = createLife(debug ? +(params.get('seed') || 42) : 123456);
   try {
     replaceSave(storage, fresh);
@@ -740,7 +784,7 @@ function dispatch(action, id) {
       collection('achievements');
       return;
     case 'suggestLand':
-      landSelection = suggestLand(state, Math.max(1, Math.min(20, +$('#land-count').value || 1)));
+      landSelection = suggestLand(state, Math.max(1, Math.min(20, +$('#land-count').value || 1)), districtId);
       break;
     case 'clearLand': landSelection = []; break;
     case 'buyLand':
@@ -862,7 +906,14 @@ $('#modal').addEventListener('cancel', (event) => {
 
 document.addEventListener('change', async (event) => {
   const input = event.target;
-  if (input.id === 'dungeon-kind' || input.id === 'dungeon-level') {
+  if (input.id === 'district-select') {
+    districtId = input.value;
+    if (movingBuilding) makePreview(5, districtId === 'south' ? 19 : 1);
+    else preview = null;
+    landSelection = suggestLand(state, 20, districtId);
+    centerDistrict();
+    renderPanel();
+  } else if (input.id === 'dungeon-kind' || input.id === 'dungeon-level') {
     dungeonKind = $('#dungeon-kind').value;
     dungeonLevel = +$('#dungeon-level').value;
     renderDungeonEntry();
@@ -935,6 +986,7 @@ document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   target = null;
+  walkRoute = [];
   if (event.repeat) return;
   if (scene === 'job') {
     if (gameJob.id === 'ocean' && ['KeyE', 'Space'].includes(event.code)) {
@@ -987,6 +1039,7 @@ $('#stick').addEventListener('pointermove', (event) => {
   if (event.currentTarget.hasPointerCapture(event.pointerId)) updateStick(event);
 });
 function updateStick(event) {
+  walkRoute = [];
   const rect = $('#stick').getBoundingClientRect();
   let x = (event.clientX - rect.left - rect.width / 2) / (rect.width * .38);
   let y = (event.clientY - rect.top - rect.height / 2) / (rect.height * .38);
@@ -1006,20 +1059,28 @@ for (const type of ['pointerup', 'pointercancel']) $('#stick').addEventListener(
 });
 
 document.querySelectorAll('[data-camera]').forEach((element) => element.addEventListener('click', () => {
+  if (element.dataset.camera === 'help') {
+    showWalkGuide();
+    return;
+  }
   if (element.dataset.camera === 'home') {
-    renderer.camera.x = 13;
-    renderer.camera.y = 14;
-  } else renderer.camera.zoom = Math.max(.45, Math.min(2, renderer.camera.zoom * (element.dataset.camera === 'in' ? 1.2 : 1 / 1.2)));
+    renderer.camera.x = 14;
+    renderer.camera.y = 20;
+    renderer.camera.zoom = Math.min(canvas.clientWidth / ((WORLD_W + WORLD_H) * 26 + 100), (canvas.clientHeight - 50) / ((WORLD_W + WORLD_H) * 13 + 100));
+  } else renderer.camera.zoom = Math.max(.18, Math.min(2, renderer.camera.zoom * (element.dataset.camera === 'in' ? 1.2 : 1 / 1.2)));
 }));
 canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
-  renderer.camera.zoom = Math.max(.45, Math.min(2, renderer.camera.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08)));
+  renderer.camera.zoom = Math.max(.18, Math.min(2, renderer.camera.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08)));
 }, { passive: false });
 canvas.addEventListener('pointerdown', (event) => {
   canvas.setPointerCapture(event.pointerId);
   pointer = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, dragged: false };
 });
 canvas.addEventListener('pointermove', (event) => {
+  const rect = canvas.getBoundingClientRect();
+  const ground = renderer.unproject(event.clientX - rect.left, event.clientY - rect.top);
+  focusedPlace = PLACES.find((place) => Math.hypot(place.x + 1 - ground.x, place.y + 1 - ground.y) < 1.7)?.id || null;
   if (!pointer || !canvas.hasPointerCapture(event.pointerId)) return;
   if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 7) pointer.dragged = true;
   if (pointer.dragged && scene !== 'dungeon' && scene !== 'job') {
@@ -1027,10 +1088,13 @@ canvas.addEventListener('pointermove', (event) => {
     const dy = (event.clientY - pointer.lastY) / (renderer.camera.hh * renderer.camera.zoom);
     renderer.camera.x -= (dx + dy) / 2;
     renderer.camera.y -= (dy - dx) / 2;
+    renderer.camera.x = Math.max(0, Math.min(WORLD_W, renderer.camera.x));
+    renderer.camera.y = Math.max(0, Math.min(WORLD_H, renderer.camera.y));
   }
   pointer.lastX = event.clientX;
   pointer.lastY = event.clientY;
 });
+canvas.addEventListener('pointerleave', () => { focusedPlace = null; });
 canvas.addEventListener('pointerup', (event) => {
   if (!pointer || pointer.dragged || paused) {
     pointer = null;
@@ -1056,7 +1120,7 @@ canvas.addEventListener('pointerup', (event) => {
     const lx = Math.floor(ground.x) - 8;
     const ly = Math.floor(ground.y) - 10;
     const cell = key(lx, ly);
-    if (lx >= 0 && ly >= 0 && lx < 12 && ly < 10 && !state.land.includes(cell)) {
+    if (inLand(lx, ly) && districtAt(lx, ly).id === districtId && !state.land.includes(cell)) {
       if (landSelection.includes(cell)) landSelection = landSelection.filter((c) => c !== cell);
       else if (landSelection.length < 20) landSelection.push(cell);
       else notify('1回に買えるのは20㎡までだよ');
@@ -1068,8 +1132,16 @@ canvas.addEventListener('pointerup', (event) => {
     if (selected) selectBuilding(selected.id);
     else makePreview(Math.floor(ground.x) - 8, Math.floor(ground.y) - 10);
     renderBuild();
-  } else if (scene === 'town') target = ground;
-  else if (scene === 'dungeon') {
+  } else if (scene === 'town') {
+    walkRoute = [];
+    focusedPlace = PLACES.find((place) => Math.hypot(place.x + 1 - ground.x, place.y + 1 - ground.y) < 2)?.id || null;
+    target = ground;
+    // Crossing the river follows the public bridge, including on touch screens.
+    if (Math.min(player.y, ground.y) < 28 && Math.max(player.y, ground.y) >= 26) {
+      walkRoute = townRoute(state, RESIDENTS.map((resident) => resident.home), [player.x, player.y], [ground.x, ground.y]).slice(1).map(([x, y]) => ({ x, y }));
+      target = walkRoute.shift() || null;
+    }
+  } else if (scene === 'dungeon') {
     target = renderer.dungeonPoint(x, y);
   }
   pointer = null;
@@ -1081,7 +1153,7 @@ function movement() {
   if (target) {
     const actor = scene === 'dungeon' ? dungeon.player : player;
     const distance = Math.hypot(target.x - actor.x, target.y - actor.y);
-    if (distance < .2) target = null;
+    if (distance < .2) target = scene === 'town' ? walkRoute.shift() || null : null;
     else {
       x = (target.x - actor.x) / distance;
       y = (target.y - actor.y) / distance;
@@ -1116,9 +1188,12 @@ function frame(now) {
     } else if (scene === 'town') {
       const active = state.pets.find((pet) => pet.id === state.activePet);
       const speed = active?.species === 'rabbit' ? 4.6 : 4;
-      player.x = Math.max(.5, Math.min(27.5, player.x + input.x * speed * dt));
-      player.y = Math.max(.5, Math.min(27.5, player.y + input.y * speed * dt));
+      const nx = Math.max(.5, Math.min(WORLD_W - .5, player.x + input.x * speed * dt));
+      const ny = Math.max(.5, Math.min(WORLD_H - .5, player.y + input.y * speed * dt));
+      if (!riverBlocked(nx, player.y)) player.x = nx;
+      if (!riverBlocked(player.x, ny)) player.y = ny;
       if (Math.hypot(input.x, input.y) > .1) {
+        guideUntil = 0;
         walkTime += dt;
         if (walkTime >= 60) {
           walkTime = 0;
@@ -1132,9 +1207,10 @@ function frame(now) {
     }
     if (renderTimer > .2) renderTimer = 0;
   }
+  if (scene === 'town' && !['build', 'land'].includes(tab) && time >= guideUntil) $('#guide').textContent = '';
   if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced);
   else if (scene === 'job') renderer.drawJob(gameJob, state, reduced);
-  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, festivalKind, residentCount: debug && params.get('view') === 'stress' ? 10 : 3, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
+  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, focusedPlace, festivalKind, residentCount: debug && params.get('view') === 'stress' ? 10 : 3, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
   requestAnimationFrame(frame);
 }
 

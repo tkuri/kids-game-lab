@@ -4,6 +4,120 @@ import { createLife, transact, suggestLand } from '../../games/isekai-life/src/s
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
 
+test('フェーズ4b：南地区を購入して建物を置き、再読込で保持する', async ({ browser }) => {
+  test.setTimeout(120000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: viewport.width === 390 });
+    try {
+      const town = { ...createLife(42), money: 3000000, earned: 10000000, jobs: 20, chest: { wood: 100, stone: 20 } };
+      town.land = suggestLand(town, 20);
+      await context.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+      }, town);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/games/isekai-life/?debug=1');
+      const activate = (locator) => viewport.width === 390 ? locator.tap() : locator.click();
+      await activate(page.locator('[data-action="continue"]'));
+      await expect(page.locator('#guide')).toBeEmpty();
+      await activate(page.locator('#nav [data-id="land"]'));
+      await page.locator('#district-select').selectOption('south');
+      await expect(page.locator('#panel')).toContainText('ほしぞらの丘');
+      await expect(page.locator('#land-area')).toHaveText('20㎡');
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `artifacts/isekai-phase4b/south-selected-${viewport.width}.png` });
+      await activate(page.locator('[data-action="buyLand"]'));
+      await expect(page.locator('#panel')).toContainText('所有 20 / 120㎡');
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `artifacts/isekai-phase4b/south-purchased-${viewport.width}.png` });
+      await activate(page.locator('#nav [data-id="build"]'));
+      await page.locator('#build-x').fill('6');
+      await page.locator('#build-y').fill('19');
+      await activate(page.locator('[data-action="preview"]'));
+      await activate(page.locator('[data-action="place"]'));
+      const before = await page.evaluate(() => window.__isekai.state);
+      expect(before.land).toContain('5,18');
+      expect(before.land.length).toBe(40);
+      expect(before.buildings.at(-1)).toMatchObject({ x: 6, y: 19, recipe: 'house' });
+      expect(before.money).toBe(town.money - 400000);
+      expect(before.earned).toBe(town.earned);
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `artifacts/isekai-phase4b/south-built-${viewport.width}.png` });
+      await activate(page.getByRole('button', { name: '街を中心に', exact: true }));
+      await page.screenshot({ path: `artifacts/isekai-phase4b/south-overall-${viewport.width}.png` });
+      await page.reload();
+      await activate(page.locator('[data-action="continue"]'));
+      expect(await page.evaluate(() => window.__isekai.state)).toEqual(before);
+      await page.clock.install();
+      await activate(page.getByRole('button', { name: '街を中心に', exact: true }));
+      await page.clock.runFor(50);
+      async function walkTo(x, y, seconds) {
+        const point = await page.evaluate(([x, y]) => {
+          const [px, py] = window.__isekai.project(x, y);
+          return { x: px, y: py };
+        }, [x, y]);
+        if (viewport.width === 390) await page.locator('#world').tap({ position: point });
+        else await page.locator('#world').click({ position: point });
+        for (let i = 0; i < seconds; i++) {
+          await page.clock.runFor(1000);
+          const player = await page.evaluate(() => window.__isekai.player);
+          expect(Number.isFinite(player.x) && Number.isFinite(player.y)).toBe(true);
+          if (player.y >= 26 && player.y < 28) expect(player.x >= 13 && player.x < 15).toBe(true);
+        }
+      }
+      await walkTo(13.5, 29.5, 8);
+      expect((await page.evaluate(() => window.__isekai.player)).y).toBeGreaterThanOrEqual(28);
+      await walkTo(14.5, 24.5, 3);
+      expect((await page.evaluate(() => window.__isekai.player)).y).toBeLessThan(26);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('フェーズ4b：初回の歩きかたが移動と8秒で消え、キーとタッチで再表示できる', async ({ browser }) => {
+  test.setTimeout(60000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: viewport.width === 390 });
+    try {
+      const page = await context.newPage();
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      const activate = (locator) => viewport.width === 390 ? locator.tap() : locator.click();
+      await activate(page.locator('[data-action="new"]'));
+      await expect(page.locator('#guide')).toContainText('WASD');
+      if (viewport.width === 390) {
+        const rect = await page.locator('#world').boundingBox();
+        await page.locator('#world').tap({ position: { x: rect.width / 2 + 35, y: rect.height / 2 } });
+      } else {
+        await page.locator('#world').focus();
+        await page.keyboard.down('ArrowRight');
+      }
+      await page.clock.runFor(200);
+      await page.keyboard.up('ArrowRight');
+      await expect(page.locator('#guide')).toBeEmpty();
+      await activate(page.getByRole('button', { name: '街の歩きかたを表示' }));
+      await expect(page.locator('#guide')).toContainText('WASD');
+      // Finish the short touch walk before checking the help timeout.
+      await page.clock.runFor(1500);
+      await activate(page.getByRole('button', { name: '街の歩きかたを表示' }));
+      await page.clock.runFor(8200);
+      await expect(page.locator('#guide')).toBeEmpty();
+      await page.reload();
+      await activate(page.locator('[data-action="continue"]'));
+      await expect(page.locator('#guide')).toBeEmpty();
+      await expect(page.locator('#world')).toHaveAttribute('aria-describedby', 'town-description');
+      await expect(page.locator('#town-description')).toContainText('Space');
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('季節のおまつり：花火大会をひらき、宝箱とちょうちんを保存する', async ({ browser }) => {
   test.setTimeout(60000);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {

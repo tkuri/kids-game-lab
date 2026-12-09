@@ -1,6 +1,6 @@
 import { PLACES } from '../data/content.js';
+import { WORLD_W, WORLD_H } from './land.js';
 
-const SIZE = 28;
 const cellKey = (x, y) => `${x},${y}`;
 const cache = new WeakMap();
 
@@ -24,16 +24,17 @@ export function townObstacles(state, homes = []) {
     const h = building.rotation % 2 ? building.w : building.h;
     rectangle(8 + building.x, 10 + building.y, w, h);
   }
-  rectangle(6, 26, 19, 2);
+  rectangle(0, 26, 13, 2);
+  rectangle(15, 26, WORLD_W - 15, 2);
   return blocked;
 }
 
 export function gridRoute(blocked, from, to) {
-  const free = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && !blocked.has(cellKey(x, y));
+  const free = (x, y) => x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H && !blocked.has(cellKey(x, y));
   const distance = (point, target) => Math.abs(point[0] + .5 - target[0]) + Math.abs(point[1] + .5 - target[1]);
   const cells = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) if (free(x, y)) cells.push([x, y]);
+  for (let y = 0; y < WORLD_H; y++) {
+    for (let x = 0; x < WORLD_W; x++) if (free(x, y)) cells.push([x, y]);
   }
   const start = cells.sort((a, b) => distance(a, from) - distance(b, from))[0];
   if (!start) return [];
@@ -69,13 +70,13 @@ export function townRoute(state, homes, from, to) {
         const nx = x + dx;
         const ny = y + dy;
         const id = cellKey(nx, ny);
-        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE || blocked.has(id) || reachable.has(id)) continue;
+        if (nx < 0 || ny < 0 || nx >= WORLD_W || ny >= WORLD_H || blocked.has(id) || reachable.has(id)) continue;
         reachable.add(id);
         queue.push([nx, ny]);
       }
     }
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) if (!reachable.has(cellKey(x, y))) blocked.add(cellKey(x, y));
+    for (let y = 0; y < WORLD_H; y++) {
+      for (let x = 0; x < WORLD_W; x++) if (!reachable.has(cellKey(x, y))) blocked.add(cellKey(x, y));
     }
     entry = { blocked, routes: new Map() };
     cache.set(state.buildings, entry);
@@ -85,8 +86,8 @@ export function townRoute(state, homes, from, to) {
     const endpoints = [from, to].map((target) => {
       let nearest = [12.5, 8.5];
       let best = Infinity;
-      for (let y = 0; y < SIZE; y++) {
-        for (let x = 0; x < SIZE; x++) {
+      for (let y = 0; y < WORLD_H; y++) {
+        for (let x = 0; x < WORLD_W; x++) {
           const distance = Math.abs(x + .5 - target[0]) + Math.abs(y + .5 - target[1]);
           if (entry.blocked.has(cellKey(x, y)) || distance >= best) continue;
           nearest = [x + .5, y + .5];
@@ -96,6 +97,7 @@ export function townRoute(state, homes, from, to) {
       return nearest;
     });
     entry.routes.set(id, gridRoute(entry.blocked, ...endpoints));
+    if (entry.routes.size > 128) entry.routes.delete(entry.routes.keys().next().value);
   }
   return entry.routes.get(id);
 }

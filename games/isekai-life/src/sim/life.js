@@ -3,14 +3,12 @@ import { nextRandom } from './random.js';
 import { achievements } from './collections.js';
 import { RESIDENTS } from './residents.js';
 import { calendar, festivalStatus, festivalKey, festivalHeld } from './festivals.js';
+import { LAND_W, LAND_H, DISTRICTS, key, inLand, districtForKey, districtCells } from './land.js';
+export { LAND_W, LAND_H, key, inLand } from './land.js';
 
 export { calendar } from './festivals.js';
 
 export const VERSION = 2;
-export const LAND_W = 12;
-export const LAND_H = 10;
-export const key = (x, y) => `${x},${y}`;
-export const inLand = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < LAND_W && y < LAND_H;
 export const rankIndex = (earned) => RANKS.findLastIndex((rank) => earned >= rank[1]);
 export const rank = (state) => RANKS[rankIndex(state.earned)];
 
@@ -78,35 +76,67 @@ export function connected(cells) {
   return remaining.size === 0;
 }
 
-export function landSign(state, selection = []) {
+export function landSign(state, selection = [], districtId = districtForKey(selection[0])?.id || 'north') {
+  const district = DISTRICTS.find((item) => item.id === districtId) || DISTRICTS[0];
+  const owned = districtCells(state, district).length;
   return {
+    district: district.id,
+    name: district.name,
+    unlocked: rankIndex(state.earned) >= district.rank,
+    owned,
     area: selection.length,
     price: selection.length * 20000,
     owner: 'あなた専用の予約地（未購入）',
-    surroundings: '広場・森・星のゲート。南には小川。',
-    directions: '東西南北の空きマスへ',
+    surroundings: district.surroundings,
+    directions: district.id === 'south' && !owned ? '最初は橋のたもとの金色のマスから' : '東西南北の空きマスへ',
     maximum: LAND_W * LAND_H,
-    remaining: LAND_W * LAND_H - state.land.length,
+    remaining: LAND_W * LAND_H - owned,
+    totalMaximum: 240,
   };
 }
 
-export function suggestLand(state, amount = 20) {
+export function suggestLand(state, amount = 20, districtId = 'north') {
+  const district = DISTRICTS.find((item) => item.id === districtId);
+  if (!district || rankIndex(state.earned) < district.rank) return [];
   const selected = [];
   const owned = new Set(state.land);
-  // Breadth-first growth keeps every suggested purchase attached to the town.
-  const queue = state.land.length ? [...state.land] : ['0,0'];
-  const seen = new Set(queue);
-  for (let i = 0; i < queue.length && selected.length < amount; i++) {
-    const cell = queue[i];
+  const localOwned = districtCells(state, district);
+  const frontier = localOwned.length ? [...localOwned] : [district.entrance[0]];
+  const visited = new Set(frontier);
+  for (let i = 0; i < frontier.length && selected.length < amount; i++) {
+    const cell = frontier[i];
     if (!owned.has(cell)) selected.push(cell);
     const [x, y] = cell.split(',').map(Number);
     for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const neighbor = key(x + dx, y + dy);
-      if (inLand(x + dx, y + dy) && !seen.has(neighbor)) {
-        seen.add(neighbor);
-        queue.push(neighbor);
+      if (districtForKey(neighbor) === district && !visited.has(neighbor)) {
+        visited.add(neighbor);
+        frontier.push(neighbor);
       }
     }
+  }
+  if (!selected.length || connected(selected)) return selected;
+  selected.length = 0;
+  const neighbors = (cell) => {
+    const [x, y] = cell.split(',').map(Number);
+    return [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dy]) => key(x + dx, y + dy)).filter((next) => districtForKey(next) === district && !owned.has(next));
+  };
+  // Grow one connected empty patch. A multi-source frontier can split a purchase.
+  const starts = localOwned.length ? [...new Set(localOwned.flatMap(neighbors))] : [district.entrance[0]];
+  for (const start of starts) {
+    const queue = [start];
+    const seen = new Set(queue);
+    for (let i = 0; i < queue.length && i < amount; i++) {
+      for (const neighbor of neighbors(queue[i])) {
+        if (!seen.has(neighbor)) {
+          seen.add(neighbor);
+          queue.push(neighbor);
+        }
+      }
+    }
+    const candidate = queue.slice(0, amount);
+    if (candidate.length > selected.length) selected.splice(0, selected.length, ...candidate);
+    if (selected.length >= amount) break;
   }
   return selected;
 }
@@ -135,6 +165,8 @@ export function customRecipe(options) {
 export function canPlace(state, building, ignoreId = null) {
   if (!Number.isInteger(building.x) || !Number.isInteger(building.y) || !Number.isInteger(building.rotation) || building.rotation < 0 || building.rotation > 3) return false;
   const occupied = new Set(state.buildings.filter((b) => b.id !== ignoreId).flatMap(buildingCells));
+  const district = districtForKey(key(building.x, building.y));
+  if (!district || !buildingCells(building).every((cell) => districtForKey(cell) === district)) return false;
   return buildingCells(building).every((cell) => state.land.includes(cell) && !occupied.has(cell) && cell !== state.land[0]);
 }
 
@@ -249,7 +281,12 @@ export function transact(state, action) {
         const [x, y] = cell.split(',').map(Number);
         return key(x, y) === cell && inLand(x, y) && !next.land.includes(cell);
       }), '空いているマスを選んでね');
-      requireRule(connected(cells) && connected([...next.land, ...cells]), '土地はとなり同士につなげよう');
+      const district = districtForKey(cells[0]);
+      requireRule(cells.every((cell) => districtForKey(cell) === district), '1回に買う土地は同じ地区で選んでね');
+      requireRule(rankIndex(next.earned) >= district.rank, 'ほしぞらの丘はゴールド（累計1000万円）でひらくよ');
+      const owned = districtCells(next, district);
+      requireRule(connected(cells) && connected([...owned, ...cells]), '土地はとなり同士につなげよう');
+      requireRule(district.id !== 'south' || owned.length || cells.some((cell) => district.entrance.includes(cell)), '最初は橋のたもとから買おう');
       pay(next, cells.length * 20000);
       next.land.push(...cells);
       remember(next, 'first-land');
@@ -464,6 +501,9 @@ export function transact(state, action) {
     case 'walk':
       next.walk++;
       bond(next);
+      break;
+    case 'guideSeen':
+      remember(next, 'guide:walk');
       break;
     case 'settings':
       next.settings = { ...next.settings, ...action.settings };
