@@ -1,5 +1,6 @@
 import { PLACES, PETS, CHESTS } from './data/content.js';
-import { key, buildingCells, chestProgress } from './sim/life.js';
+import { key, buildingCells, chestProgress, calendar } from './sim/life.js';
+import { FESTIVALS } from './sim/festivals.js';
 import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
@@ -9,6 +10,7 @@ const TAU = Math.PI * 2;
 
 export function createRenderer(canvas) {
   let chestState = null;
+  let season = 'spring';
   let chestLook = CHESTS[0];
   let ctx = canvas.getContext('2d');
   const houseSprites = new Map();
@@ -146,19 +148,28 @@ export function createRenderer(canvas) {
   function tree(x, y, size = 1, tint = '#64976a') {
     const [sx, sy] = project(x, y);
     const s = camera.zoom * size;
+    const palette = {
+      spring: ['#648e68', '#97b87c'],
+      summer: ['#367c56', '#4c955f'],
+      autumn: ['#bb794c', '#dda851'],
+      winter: ['#75968c', '#a6b7a5'],
+    }[season];
+    tint = palette[grain(x, y) > .5 ? 0 : 1];
     ellipse(sx, sy + 1, 20 * s, 8 * s, '#365a4024');
     line([[sx, sy], [sx, sy - 34 * s]], '#82694f', 7 * s);
     line([[sx - 2 * s, sy - 2 * s], [sx - 2 * s, sy - 30 * s]], '#b79b69', 2 * s);
     line([[sx, sy - 20 * s], [sx + 17 * s, sy - 40 * s]], '#82694f', 4 * s);
-    ellipse(sx - 10 * s, sy - 35 * s, 18 * s, 21 * s, '#4e815c');
+    ellipse(sx - 10 * s, sy - 35 * s, 18 * s, 21 * s, palette[0]);
     ellipse(sx + 12 * s, sy - 35 * s, 17 * s, 19 * s, tint);
     ellipse(sx - 2 * s, sy - 49 * s, 21 * s, 22 * s, tint);
     ellipse(sx - 8 * s, sy - 55 * s, 10 * s, 8 * s, '#b4c67a55');
     for (let i = 0; i < 19; i++) {
       const px = sx + Math.sin(i * 2.4) * (9 + i * .6) * s;
       const py = sy - (35 + grain(x, y, i) * 32) * s;
-      ellipse(px, py, (5 + i % 3) * s, (3 + i % 2) * s, ['#c9dc8944', '#a8c87b88', '#38765a33'][i % 3]);
+      const highlights = season === 'spring' ? ['#f6cfdd', '#e7b8ca', '#fff0d7'] : season === 'autumn' ? ['#f1d87988', '#e7955388', '#aa684533'] : ['#c9dc8944', '#a8c87b88', '#38765a33'];
+      ellipse(px, py, (season === 'spring' ? 3 : 5 + i % 3) * s, (3 + i % 2) * s, highlights[i % 3]);
     }
+    if (season === 'winter') ellipse(sx - 2 * s, sy - 63 * s, 16 * s, 7 * s, '#f0f7e5dd');
   }
 
   function crystal(x, y, size = 1, tint = '#a4cadd') {
@@ -184,7 +195,7 @@ export function createRenderer(canvas) {
 
   function house(x, y, w = 2, h = 2, options = {}) {
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-    const spriteKey = JSON.stringify([w, h, options, camera.zoom, dpr]);
+    const spriteKey = JSON.stringify([w, h, options, camera.zoom, dpr, season]);
     const [sx, sy] = project(x, y);
     const z = (options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0);
     const left = sx - h * camera.hw * camera.zoom - 30;
@@ -282,10 +293,12 @@ export function createRenderer(canvas) {
     const roof = options.color || '#5c8eac';
     if (options.roof === 'flat') {
       polygon([az, bz, cz, dz], roof, '#5d8080');
+      if (season === 'winter') polygon([az, bz, cz, dz], '#f0f7e5bb');
       line([az, bz, cz], '#dce5c4', 3 * s);
     } else if (options.roof === 'dome') {
       const center = project(x + w / 2, y + h / 2, z);
       ellipse(center[0], center[1], (w + h) * 13 * s, 30 * s, roof);
+      if (season === 'winter') ellipse(center[0], center[1] - 16 * s, (w + h) * 10 * s, 12 * s, '#f0f7e5cc');
       line([[center[0], center[1] - 30 * s], [center[0], center[1] - 38 * s]], '#d5bc72', 3 * s);
     } else {
       const r1 = project(x + w / 2, y - 0.18, z + 29);
@@ -304,6 +317,11 @@ export function createRenderer(canvas) {
       }
       line([e2, r2, e3], '#e0d8b8', 3 * s);
       line([r1, r2], '#d7dfd1', 2 * s);
+      if (season === 'winter') {
+        const snowEdge = (ridge, eave) => [ridge[0] + (eave[0] - ridge[0]) * .42, ridge[1] + (eave[1] - ridge[1]) * .42];
+        polygon([r1, snowEdge(r1, e1), snowEdge(r2, e2), r2], '#f0f7e5cc');
+        polygon([r1, snowEdge(r1, e4), snowEdge(r2, e3), r2], '#f0f7e5dd');
+      }
       // Short staggered seams read as roof tiles rather than a single flat plane.
       for (let row = 1; row < 6; row++) {
         const t = row / 6;
@@ -454,6 +472,44 @@ export function createRenderer(canvas) {
     const [sx, sy] = project(x + .5, y + .5);
     const s = camera.zoom;
     switch (building.recipe) {
+      case 'flowerArch':
+        line([[sx - 16 * s, sy], [sx - 16 * s, sy - 30 * s], [sx - 10 * s, sy - 42 * s], [sx + 10 * s, sy - 42 * s], [sx + 16 * s, sy - 30 * s], [sx + 16 * s, sy]], '#d6bb83', 4 * s);
+        for (let i = 0; i < 9; i++) {
+          const angle = Math.PI + i / 8 * Math.PI;
+          const px = sx + Math.cos(angle) * 16 * s;
+          const py = sy - 28 * s + Math.sin(angle) * 14 * s;
+          ellipse(px, py, 5 * s, 5 * s, i % 2 ? '#eaa5bd' : '#fff0c7');
+          ellipse(px, py, 1.5 * s, 1.5 * s, '#dcb653');
+        }
+        break;
+      case 'lantern':
+        line([[sx - 10 * s, sy], [sx - 10 * s, sy - 48 * s], [sx + 9 * s, sy - 48 * s]], '#8f7554', 3 * s);
+        line([[sx + 6 * s, sy - 48 * s], [sx + 6 * s, sy - 41 * s]], '#c6ae7c', 2 * s);
+        ellipse(sx + 6 * s, sy - 30 * s, 11 * s, 14 * s, '#f0bd7277');
+        ellipse(sx + 6 * s, sy - 30 * s, 8 * s, 12 * s, '#e8a16e');
+        line([[sx + 6 * s, sy - 39 * s], [sx + 6 * s, sy - 21 * s]], '#ffe1a0', 3 * s);
+        line([[sx + 1 * s, sy - 42 * s], [sx + 11 * s, sy - 42 * s]], '#91694e', 2 * s);
+        line([[sx + 1 * s, sy - 18 * s], [sx + 11 * s, sy - 18 * s]], '#91694e', 2 * s);
+        break;
+      case 'scarecrow':
+        line([[sx, sy], [sx, sy - 37 * s]], '#b18d5c', 3 * s);
+        line([[sx - 16 * s, sy - 27 * s], [sx + 16 * s, sy - 27 * s]], '#b18d5c', 3 * s);
+        polygon([[sx - 8 * s, sy - 31 * s], [sx + 8 * s, sy - 31 * s], [sx + 10 * s, sy - 13 * s], [sx - 10 * s, sy - 13 * s]], '#a5b990');
+        ellipse(sx, sy - 40 * s, 8 * s, 8 * s, '#efdaac');
+        ellipse(sx, sy - 46 * s, 14 * s, 3 * s, '#d1b473');
+        polygon([[sx - 8 * s, sy - 46 * s], [sx, sy - 57 * s], [sx + 8 * s, sy - 46 * s]], '#d1b473');
+        ellipse(sx - 3 * s, sy - 40 * s, s, s, '#6f7564');
+        ellipse(sx + 3 * s, sy - 40 * s, s, s, '#6f7564');
+        line([[sx - 3 * s, sy - 36 * s], [sx, sy - 35 * s], [sx + 3 * s, sy - 36 * s]], '#b98b6b', s);
+        break;
+      case 'snowman':
+        ellipse(sx, sy - 11 * s, 14 * s, 15 * s, '#e7f0e9');
+        ellipse(sx, sy - 31 * s, 10 * s, 10 * s, '#f6f8e9');
+        line([[sx - 9 * s, sy - 22 * s], [sx + 8 * s, sy - 22 * s], [sx + 9 * s, sy - 13 * s]], '#ca8d90', 4 * s);
+        ellipse(sx - 4 * s, sy - 32 * s, s, 1.5 * s, '#58717c');
+        ellipse(sx + 3 * s, sy - 32 * s, s, 1.5 * s, '#58717c');
+        polygon([[sx, sy - 30 * s], [sx + 9 * s, sy - 28 * s], [sx, sy - 27 * s]], '#dba36e');
+        break;
       case 'path':
         tile(x, y, '#cabd9f');
         groundDetail(x, y, true, false, 0);
@@ -551,16 +607,55 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawFestival(id, elapsed, reduced) {
+    if (id === 'summer') {
+      for (let i = 0; i < 3; i++) {
+        const phase = reduced ? .6 : (elapsed * .22 + i * .31) % 1;
+        const radius = 10 + phase * Math.min(58, width * .12);
+        const mobileBursts = [[.18, .3], [.52, .1], [.85, .43]];
+        const cx = width * (width < 600 ? mobileBursts[i][0] : .22 + i * .28);
+        const cy = height * (width < 600 ? mobileBursts[i][1] : i === 1 ? .08 : .18);
+        const color = ['#f7d389', '#e5b5d9', '#a7e0d9'][i];
+        ctx.save();
+        ctx.globalAlpha = reduced ? .95 : Math.sin(phase * Math.PI) * .5 + .45;
+        for (let ray = 0; ray < 16; ray++) {
+          const angle = ray / 16 * TAU;
+          const end = [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
+          line([[cx + Math.cos(angle) * radius * .55, cy + Math.sin(angle) * radius * .55], end], color, 1.8);
+          ellipse(...end, 2, 2, '#fff2c9');
+        }
+        ctx.restore();
+      }
+    } else {
+      // Coordinate noise gives a repeatable pattern; reduced motion never drifts.
+      for (let i = 0; i < 42; i++) {
+        const drift = reduced ? 0 : elapsed;
+        const px = (grain(i, 2) * width + Math.sin(drift * .6 + i) * 12 + width) % width;
+        const py = reduced ? height * (.45 + grain(i, 3) * .5) : (grain(i, 3) * height + drift * (12 + i % 5)) % height;
+        if (id === 'winter') {
+          ellipse(px, py, reduced ? 4 : 2 + i % 2, reduced ? 1.5 : 2 + i % 2, '#f6fff0d9');
+        } else {
+          polygon([[px - 5, py], [px, py - 4], [px + 5, py], [px, py + 7]], ['#d99b59cc', '#ebc872dd', '#b98050cc'][i % 3]);
+          line([[px, py - 2], [px, py + 5]], '#a78255', .7);
+        }
+      }
+    }
+    label(`${FESTIVALS[id].name} ♪`, width / 2, height - 32, '#6e6577', '#fff3e7', 12);
+  }
+
   function drawTown(state, view) {
     if (chestState !== state) {
       chestState = state;
       chestLook = CHESTS[chestProgress(state).style];
     }
     resize();
+    season = calendar(state).seasonId;
     const time = view.reduced ? 0 : view.time;
-    const night = view.night ?? Math.floor(view.time / 180) % 2 === 1;
+    const celebrating = view.festivalElapsed !== null && view.festivalElapsed !== undefined;
+    const festivalKind = view.festivalKind || 'spring';
+    const night = (celebrating && festivalKind === 'summer') || (view.night ?? Math.floor(view.time / 180) % 2 === 1);
     // Cache the landscape; actors, fountain jets and lamps still animate every frame.
-    const nextSceneryKey = JSON.stringify([width, height, canvas.width, canvas.height, camera, night, view.showGrid, state.land, view.landSelection, Math.floor(time * 2)]);
+    const nextSceneryKey = JSON.stringify([width, height, canvas.width, canvas.height, camera, night, season, view.showGrid, state.land, view.landSelection, Math.floor(time * 2)]);
     if (sceneryKey === nextSceneryKey) {
       ctx.drawImage(scenery, 0, 0, width, height);
     } else {
@@ -610,6 +705,7 @@ export function createRenderer(canvas) {
           const noise = Math.floor(grain(x, y) * 4);
           tile(x, y, water ? ['#68b8c2', '#75c3c7'][noise % 2] : road ? '#b8b297' : owned ? '#a6c579' : reserve ? '#b3ce8e' : ['#91b978', '#9bc17f', '#a6c887', '#96ba7b'][noise]);
           groundDetail(x, y, road, water, time);
+          if (season === 'winter' && !water) tile(x, y, road ? '#eff6e63d' : '#e6f2e780');
           if (water && noise === 1) {
             const [sx, sy] = project(x + .3, y + .5);
             line([[sx - 7, sy], [sx + 7, sy]], '#d3e8d799');
@@ -712,12 +808,13 @@ export function createRenderer(canvas) {
       const [cx, cy] = state.land[0].split(',').map(Number);
       objects.push({ depth: cx + cy + 19, draw: () => chest(cx + 8.5, cy + 10.5, false, chestLook) });
     }
-    for (const resident of residentScene(state, time, view.festivalElapsed ?? null, view.residentCount ?? 3)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
+    const gatheringTime = celebrating && view.reduced ? 7 : view.festivalElapsed ?? null;
+    for (const resident of residentScene(state, time, gatheringTime, view.residentCount ?? 3, festivalKind)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
       character(resident.x, resident.y, resident.color, false, time);
       character(resident.companion.x, resident.companion.y, resident.pet, true, time + 1);
       if (resident.visiting) {
         const [rx, ry] = project(resident.x, resident.y, 1.2);
-        label(resident.use || '♪', rx, ry - 35 * s, '#597c60', '#fff9e8e0', 10);
+        label(celebrating && festivalKind !== 'spring' ? '♪' : resident.use || '♪', rx, ry - 35 * s, '#597c60', '#fff9e8e0', 10);
       }
     } });
     objects.push({ depth: view.player.x + view.player.y + .4, draw: () => {
@@ -738,7 +835,7 @@ export function createRenderer(canvas) {
       } });
     }
     objects.sort((a, b) => a.depth - b.depth).forEach((object) => object.draw());
-    if (view.festivalElapsed !== null && view.festivalElapsed !== undefined) {
+    if (celebrating && festivalKind === 'spring') {
       for (const b of state.buildings.filter((building) => building.recipe === 'flower')) {
         const [fx, fy] = project(b.x + 8.5, b.y + 10.5);
         for (let i = 0; i < 8; i++) {
@@ -772,6 +869,7 @@ export function createRenderer(canvas) {
       ctx.fillRect(0, 0, width, height);
       for (let i = 0; i < 28; i++) ellipse((i * 137) % width, (i * 47) % (height * .4), 1, 1, '#fff3b8');
     }
+    if (celebrating && festivalKind !== 'spring') drawFestival(festivalKind, view.reduced ? 0 : view.festivalElapsed, view.reduced);
     // Facility signs are an overlay, so nearer roofs cannot hide their prices or names.
     for (const place of PLACES) {
       const [sx, sy] = project(place.x + 1, place.y + 1);

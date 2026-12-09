@@ -2,6 +2,9 @@ import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANET
 import { nextRandom } from './random.js';
 import { achievements } from './collections.js';
 import { RESIDENTS } from './residents.js';
+import { calendar, festivalStatus, festivalKey, festivalHeld } from './festivals.js';
+
+export { calendar } from './festivals.js';
 
 export const VERSION = 2;
 export const LAND_W = 12;
@@ -136,7 +139,7 @@ export function canPlace(state, building, ignoreId = null) {
 }
 
 export function recipeUnlocked(state, recipe, rating = evaluation(state)) {
-  return rating.score >= recipe.unlock && rankIndex(state.earned) >= (recipe.rank || 0);
+  return rating.score >= recipe.unlock && rankIndex(state.earned) >= (recipe.rank || 0) && (!recipe.festival || festivalHeld(state, recipe.festival));
 }
 
 export function chestProgress(state) {
@@ -144,18 +147,6 @@ export function chestProgress(state) {
   const level = CHESTS.findLastIndex((chest) => state.land.length >= chest.area && score >= chest.score);
   const style = state.chestStyle === null || state.chestStyle === undefined ? level : Math.min(level, state.chestStyle);
   return { level, style, ...CHESTS[style], delivery: state.land.length >= 40 && score >= 25 };
-}
-
-export function calendar(state) {
-  const elapsed = state.jobs + state.adventures;
-  const year = 1 + Math.floor(elapsed / 28);
-  return {
-    year,
-    day: 1 + elapsed % 28,
-    season: ['はる', 'なつ', 'あき', 'ふゆ'][Math.floor(elapsed % 28 / 7)],
-    flowers: state.buildings.filter((b) => b.recipe === 'flower').length,
-    celebrated: state.collection.includes(`festival:${year}`),
-  };
 }
 
 // Shared edges count, including the full footprint of rotated buildings.
@@ -198,19 +189,22 @@ export function townBonuses(state) {
 export function evaluation(state) {
   const buildings = state.buildings;
   const count = buildings.length;
-  const kinds = new Set(buildings.map((b) => b.recipe));
+  // Small souvenirs add a little beauty without replacing homes and facilities.
+  const weight = (b) => RECIPES[b.recipe]?.festival ? .25 : 1;
+  const weightedCount = buildings.reduce((sum, b) => sum + weight(b), 0);
+  const kinds = [...new Map(buildings.map((b) => [b.recipe, weight(b)])).values()].reduce((sum, value) => sum + value, 0);
   const nature = buildings.filter((b) => b.kind === 'nature').length;
   const homes = buildings.filter((b) => b.kind === 'home').length;
   const shops = buildings.filter((b) => b.kind === 'shop' || b.kind === 'public').length;
-  const density = count / Math.max(1, state.land.length);
-  const harmony = buildings.filter((b) => buildings.some((other) => other.id !== b.id && Math.hypot(other.x - b.x, other.y - b.y) <= 3)).length;
+  const density = weightedCount / Math.max(1, state.land.length);
+  const harmony = buildings.filter((b) => buildings.some((other) => other.id !== b.id && Math.hypot(other.x - b.x, other.y - b.y) <= 3)).reduce((sum, b) => sum + weight(b), 0);
   const bonuses = townBonuses(state);
   const values = [
     Math.min(100, homes * 18 + shops * 8 + harmony * 3 + bonuses.neighborhood * 10 + bonuses.roads * 12 + bonuses.village * 6),
-    Math.min(100, kinds.size * 7 + harmony * 3 + density * 30 + bonuses.waterside * 12),
+    Math.min(100, kinds * 7 + harmony * 3 + density * 30 + bonuses.waterside * 12),
     Math.min(100, nature * 18 + nature / Math.max(1, count) * 20 + bonuses.waterside * 10 + bonuses.village * 8),
-    Math.min(100, shops * 18 + count * 3 + bonuses.neighborhood * 8 + bonuses.roads * 10),
-    Math.min(100, kinds.size * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12),
+    Math.min(100, shops * 18 + weightedCount * 3 + bonuses.neighborhood * 8 + bonuses.roads * 10),
+    Math.min(100, kinds * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12),
   ].map(Math.round);
   const score = Math.round(values.reduce((a, b) => a + b, 0) / 5);
   let stage = homes ? 1 : 0;
@@ -280,11 +274,15 @@ export function transact(state, action) {
       next.chestStyle = action.style;
       break;
     case 'festival': {
+      const id = action.festival ?? 'spring';
+      const festival = festivalStatus(next, id);
       const today = calendar(next);
-      requireRule(!today.celebrated && today.flowers >= 2, '花畑を2つ作ると、毎年お祭りをひらけるよ');
-      next.chest.rainbow = (next.chest.rainbow || 0) + 2;
-      remember(next, `festival:${today.year}`);
-      remember(next, 'material:rainbow');
+      requireRule(festival && !festival.celebrated && festival.ready, 'じゅんびと、今年のおまつりをたしかめてね');
+      for (const [material, count] of Object.entries(festival.reward)) {
+        next.chest[material] = (next.chest[material] || 0) + count;
+        remember(next, `material:${material}`);
+      }
+      remember(next, festivalKey(id, today.year));
       bond(next);
       break;
     }
@@ -304,7 +302,7 @@ export function transact(state, action) {
       break;
     case 'build': {
       const recipe = action.recipe === 'custom' ? customRecipe(action.options) : RECIPES[action.recipe];
-      requireRule(recipe && recipeUnlocked(next, recipe), '街の評価とランクを上げると作れるよ');
+      requireRule(recipe && recipeUnlocked(next, recipe), '街の評価・ランクと、おまつりのじゅんびをたしかめてね');
       const building = { ...recipe, cost: { ...recipe.cost }, recipe: action.recipe, id: next.nextId++, x: action.x, y: action.y, rotation: action.rotation || 0, color: action.color || '#548eae' };
       requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
       requireRule(canPlace(next, building), '宝箱以外の、自分の空き地に置こう');

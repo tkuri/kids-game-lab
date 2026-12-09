@@ -6,6 +6,7 @@ import { SEA_LIFE, nearestCreature } from './sim/ocean.js';
 import { createDungeon, stepDungeon, DUNGEON_LEVELS, DUNGEONS, dungeonUnlock, treasureFor } from './sim/dungeon.js';
 import { residentScene, residentComment, RESIDENTS } from './sim/residents.js';
 import { achievements } from './sim/collections.js';
+import { FESTIVALS, festivalStatus } from './sim/festivals.js';
 import { friendshipLevel, petReaction } from './sim/pets.js';
 import { importSave } from './sim/save.js';
 import { loadSave, writeSave, restoreBackup, replaceSave } from './storage.js';
@@ -65,6 +66,7 @@ let chestFilter = 'all';
 let chestSearch = '';
 let directDelivery = false;
 let festivalSince = null;
+let festivalKind = 'spring';
 
 function notify(text) {
   $('#toast').textContent = text;
@@ -72,20 +74,21 @@ function notify(text) {
   toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 5000);
 }
 
-function sound(high = false) {
+function sound(high = false, firework = false) {
   if (state.settings.muted) return;
   try {
     audio ??= new (globalThis.AudioContext || globalThis.webkitAudioContext)();
     void audio.resume();
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(high ? 784 : 523, audio.currentTime);
+    oscillator.type = firework ? 'triangle' : 'sine';
+    oscillator.frequency.setValueAtTime(firework ? 180 : high ? 784 : 523, audio.currentTime);
+    if (firework) oscillator.frequency.exponentialRampToValueAtTime(45, audio.currentTime + .6);
     gain.gain.setValueAtTime(.035, audio.currentTime);
-    gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .13);
+    gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + (firework ? .6 : .13));
     oscillator.connect(gain).connect(audio.destination);
     oscillator.start();
-    oscillator.stop(audio.currentTime + .14);
+    oscillator.stop(audio.currentTime + (firework ? .65 : .14));
   } catch { /* Sound is optional. */ }
 }
 
@@ -104,7 +107,7 @@ function change(action, message = '') {
     state = next;
     persist();
     updateWallet();
-    sound();
+    sound(false, action.type === 'festival' && action.festival === 'summer');
     if (message) notify(message);
     return true;
   } catch (error) {
@@ -249,7 +252,21 @@ function renderHub() {
     <div class="row">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
     <p class="muted">${bonusText(rating)}</p><h3>あなたの足あと</h3>${title ? `<span class="tag">✦ ${title.title}</span>` : ''}<p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.filter((id) => !id.startsWith('title:') && !id.startsWith('achievement:')).length}こ<br>体力 ${state.hp} / 100</p>
     ${button('コレクションを見る', 'collection', '', 'full')}
-    <h3>街のカレンダー</h3><div class="card"><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p class="muted">仕事や冒険を終えると1日。28日で次の年へ。花祭りは好きな季節にひらけるよ。逃してもなくなりません。</p>${button('花祭りのじゅんび', 'festivalInfo', '', 'full')}</div>`;
+    <h3>街のカレンダー</h3><div class="card"><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p class="muted">仕事や冒険を終えると1日。28日で次の年へ。おまつりはどの季節でも、毎年1回ずつひらけるよ。</p>${button('季節のおまつりを見る', 'festivalInfo', '', 'full')}</div>`;
+}
+
+function festivalCards() {
+  return Object.keys(FESTIVALS).map((id) => {
+    const festival = festivalStatus(state, id);
+    const conditions = festival.conditions.map((condition) => `${condition.met ? '✓' : '○'} ${condition.name} ${condition.count}/${condition.required}`).join(festival.any ? ' または ' : ' · ');
+    const openAction = id === 'spring' ? 'festival' : 'seasonFestival';
+    return `<article class="card" data-festival="${id}">
+      ${festival.current ? '<span class="tag gold">★ いまの季節</span><br>' : ''}
+      <strong>${festival.name}</strong><p>${conditions}<br>おれい：${costText(festival.reward)}こ<br>はじめてで「${festival.decoration}」が作れるよ。</p>
+      <p class="muted">${festival.celebrated ? '今年は開催したよ。また来年！' : '今年はまだひらいていないよ'}</p>
+      ${button(`${id === 'spring' ? '花祭り' : festival.name}をひらく`, openAction, `data-id="${id}" ${festival.celebrated || !festival.ready ? 'disabled' : ''}`, 'primary full')}
+    </article>`;
+  }).join('');
 }
 
 function renderWork() {
@@ -338,7 +355,7 @@ function renderBuild() {
   const valid = preview && canPlace(state, preview, movingBuilding);
   const affordable = movingBuilding || Object.entries(recipe.cost).every(([id, count]) => (state.chest[id] || 0) >= count);
   panel.innerHTML = `<h2>${movingBuilding ? `${escape(recipe.name)}を編集` : '街をつくる'}</h2>
-    ${movingBuilding ? `<p class="muted build-note">移動・色・外観は無料。決定するまで元のままだよ。</p>${button('編集をやめる', 'cancelBuild', '', 'full')}` : `<label>つくりたいもの<select id="recipe-select">${Object.entries(BUILD_CATEGORIES).map(([kind, name]) => `<optgroup label="${name}">${Object.entries(RECIPES).filter(([, r]) => r.kind === kind).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${!recipeUnlocked(state, r, rating) ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${r.unlock || r.rank ? `（評価${r.unlock}${r.rank ? `・${RANKS[r.rank][0]}` : ''}）` : ''}</option>`).join('')}</optgroup>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>`}
+    ${movingBuilding ? `<p class="muted build-note">移動・色・外観は無料。決定するまで元のままだよ。</p>${button('編集をやめる', 'cancelBuild', '', 'full')}` : `<label>つくりたいもの<select id="recipe-select">${Object.entries(BUILD_CATEGORIES).map(([kind, name]) => `<optgroup label="${name}">${Object.entries(RECIPES).filter(([, r]) => r.kind === kind).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${!recipeUnlocked(state, r, rating) ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${r.festival && !recipeUnlocked(state, r, rating) ? `（${FESTIVALS[r.festival].name}をひらくと作れる）` : ''}${r.unlock || r.rank ? `（評価${r.unlock}${r.rank ? `・${RANKS[r.rank][0]}` : ''}）` : ''}</option>`).join('')}</optgroup>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>`}
     ${!movingBuilding && recipeId === 'custom' ? `<div class="card"><div class="row"><label>はば <select id="custom-w">${[1, 2, 3].map((v) => `<option ${custom.w === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>奥行 <select id="custom-h">${[1, 2, 3].map((v) => `<option ${custom.h === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
     <label>壁<select id="custom-wall">${Object.entries(MATERIALS).map(([id, item]) => `<option value="${id}" ${custom.wall === id ? 'selected' : ''}>${item.name}</option>`).join('')}</select></label>
     <label>屋根<select id="custom-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${custom.roof === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
@@ -627,12 +644,25 @@ function dispatch(action, id) {
   switch (action) {
     case 'festivalInfo': {
       const today = calendar(state);
-      modal(`<h2>街の花祭り</h2><p>花畑を2つつくって、みんなを招待しよう！<br>おれいは、にじのクリスタル2こ。毎年1回、好きなときにひらけるよ。</p><p>いまの花畑 ${today.flowers}/2 · ${today.celebrated ? '今年は開催したよ。また来年！' : '今年はまだ開催していないよ'}</p>${button('花祭りをひらく', 'festival', today.celebrated || today.flowers < 2 ? 'disabled' : '', 'primary full')}`);
+      modal(`<h2>街のカレンダー</h2><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p>どの季節でも、毎年1回ずつ。おれいは同じだよ。逃しても来年またひらけるよ。</p>${festivalCards()}`);
+      return;
+    }
+    case 'seasonFestival': {
+      const festival = festivalStatus(state, id);
+      if (!festival) return;
+      if (change({ type: 'festival', festival: id }, `${festival.name}！ おれいを宝箱に保存したよ。`)) {
+        festivalSince = time;
+        festivalKind = id;
+        closeModal();
+        modal(`<h2>${festival.name}へようこそ！</h2><p>みんなが街へあつまるよ。${costText(festival.reward)}こを宝箱に保存したよ。</p><p>「${festival.decoration}」も作れるよ。街をかざってみよう！</p>`);
+      }
+      renderHub();
       return;
     }
     case 'festival':
       if (change({ type: 'festival' }, '花祭り！ にじのクリスタル2こを宝箱に保存したよ。')) {
         festivalSince = time;
+        festivalKind = 'spring';
         closeModal();
         modal('<h2>花いっぱいの、あなたの街！</h2><p>リラたちとなかまが、花畑でおいわい。にじのクリスタルで、にじ色のおうちも設計できるよ。</p>');
       }
@@ -1104,7 +1134,7 @@ function frame(now) {
   }
   if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced);
   else if (scene === 'job') renderer.drawJob(gameJob, state, reduced);
-  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, residentCount: debug && params.get('view') === 'stress' ? 10 : 3, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
+  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, festivalKind, residentCount: debug && params.get('view') === 'stress' ? 10 : 3, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
   requestAnimationFrame(frame);
 }
 

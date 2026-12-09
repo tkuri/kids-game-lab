@@ -198,7 +198,7 @@ dialog button { margin: 5px 0; }
 @media (max-width: 600px) {
   .color-palette { display: flex; }
   main { display: flex; flex-direction: column; height: auto; min-height: calc(100dvh - 135px); }
-  #scene { height: 43dvh; min-height: 285px; flex-shrink: 0; }
+  #scene { height: 51dvh; min-height: 340px; flex-shrink: 0; }
   #scene[data-mode="dungeon"] { height: 62dvh; min-height: 420px; }
   #scene[data-mode="job"] { height: 26dvh; min-height: 200px; }
   #scene[data-mode="job"][data-job="delivery"] { height: 40dvh; min-height: 310px; }
@@ -220,7 +220,8 @@ dialog button { margin: 5px 0; }
   #stick span { inset: 23px; }
   .actions button { width: 58px; height: 58px; font-size: 10px; }
   #interact { width: 84px; height: 43px; }
-  #toast { bottom: 80px; }
+  /* Keep notices in the page flow so they never cover ratings or actions. */
+  #toast { position: static; transform: none; max-width: none; margin: 10px 12px 0; padding: 10px 12px; font-size: 12px; line-height: 1.6; flex-shrink: 0; }
   #scene-label small { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {

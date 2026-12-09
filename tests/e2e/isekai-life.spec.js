@@ -2,6 +2,68 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
+import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
+
+test('季節のおまつり：花火大会をひらき、宝箱とちょうちんを保存する', async ({ browser }) => {
+  test.setTimeout(60000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: viewport.width === 390 });
+    try {
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const town = festivalTown();
+      await page.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+      }, town);
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      const action = (name) => page.locator(`[data-action="${name}"]`);
+      const tab = (id) => page.locator(`[data-action="tab"][data-id="${id}"]`).click();
+      await action('continue').click();
+      await tab('build');
+      await expect(page.locator('#recipe-select option[value="lantern"]')).toBeDisabled();
+      await expect(page.locator('#recipe-select option[value="lantern"]')).toContainText('花火大会をひらくと作れる');
+      await tab('hub');
+      await action('festivalInfo').click();
+      const summer = page.locator('[data-festival="summer"]');
+      await expect(summer).toContainText('いまの季節');
+      await expect(summer).toContainText('池・滝 1/1');
+      await expect(summer).toContainText('街灯 1/1');
+      await summer.getByRole('button').click();
+      await expect(page.locator('#modal-content')).toContainText('宝箱に保存したよ');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kids-game-lab:isekai-life:v1')));
+      expect(saved.chest.crystal).toBe(town.chest.crystal + 1);
+      expect(saved.collection).toContain('festival:summer:1');
+      expect(saved.earned).toBe(town.earned);
+      await page.locator('#close-modal').click();
+      await action('festivalInfo').click();
+      await expect(summer.getByRole('button')).toBeDisabled();
+      await page.locator('#close-modal').click();
+      await tab('chest');
+      await expect(page.locator('#panel')).toContainText('光るクリスタル');
+      await tab('build');
+      await expect(page.locator('#recipe-select option[value="lantern"]')).toBeEnabled();
+      await page.locator('#recipe-select').selectOption('lantern');
+      await page.locator('#build-x').fill('0');
+      await page.locator('#build-y').fill('1');
+      await action('preview').click();
+      await action('place').click();
+      const before = await page.evaluate(() => window.__isekai.state);
+      expect(before.buildings.at(-1).recipe).toBe('lantern');
+      expect(before.chest.wood).toBe(town.chest.wood - 2);
+      expect(before.chest.glass).toBe(town.chest.glass - 1);
+      await page.reload();
+      await action('continue').click();
+      expect(await page.evaluate(() => window.__isekai.state)).toEqual(before);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('海底星：タップとキーで泳ぎ、生き物を記録し、海の素材を持ち帰って保存する', async ({ browser }) => {
   test.setTimeout(180000);

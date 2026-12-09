@@ -1,5 +1,6 @@
 import { randomSource } from './random.js';
 import { townRoute, routePosition } from './town-paths.js';
+import { FESTIVALS } from './festivals.js';
 
 export const RESIDENTS = [
   { id: 'lila', name: 'リラ', color: '#b786aa', home: [7, 23], interest: '花畑', likes: ['flower', 'florist', 'tree', 'waterfall', 'museum'], personality: 'おだやかなお花好き', decor: 'flower', pet: '#eadac5' },
@@ -13,20 +14,22 @@ export function residentLand(index, progress) {
   return Array.from({ length: count }, (_, i) => [x + i % 3, y + Math.floor(i / 3)]);
 }
 
-export function residentScene(state, time, festivalElapsed = null, count = RESIDENTS.length) {
+export function residentScene(state, time, festivalElapsed = null, count = RESIDENTS.length, festivalKind = 'spring') {
   const random = randomSource(state.seed + 17);
   return Array.from({ length: count }, (_, visitor) => {
     const index = visitor % RESIDENTS.length;
     const resident = RESIDENTS[index];
     const offset = random() * 20 + visitor * 3;
     const celebrating = festivalElapsed !== null && festivalElapsed >= 0;
-    const flowers = state.buildings.filter((b) => b.recipe === 'flower');
+    const festival = FESTIVALS[festivalKind] || FESTIVALS.spring;
+    const gathering = festival.requirements.flatMap((condition) => condition.recipes);
+    const flowers = state.buildings.filter((b) => gathering.includes(b.recipe));
     const favorite = celebrating ? flowers[index % Math.max(1, flowers.length)] : resident.likes.map((recipe) => state.buildings.find((b) => b.recipe === recipe)).find(Boolean);
     const facility = favorite || state.buildings.find((b) => ['shop', 'public', 'leisure', 'transport', 'nature', 'special'].includes(b.kind));
     const w = facility?.rotation % 2 ? facility.h : facility?.w;
     const h = facility?.rotation % 2 ? facility.w : facility?.h;
     const visit = facility ? [8 + facility.x + w / 2, 10 + facility.y + h + .15] : [13, 7];
-    const use = celebrating ? '花祭り ♪' : { bookstore: '読書中 ♪', hall: '読書中 ♪', school: 'おべんきょう ♪', museum: '絵をみている ♪', cinema: '映画たのしい ♪', bus: 'バスをまつ ♪', observatory: '星をみつけた ☆', spaceport: '宇宙へしゅっぱつ ☆', petLand: 'ペットとあそぶ ♪', cafe: 'お茶のじかん ♪' }[facility?.recipe] || 'のんびり ♪';
+    const use = celebrating ? `${festival.name} ♪` : { bookstore: '読書中 ♪', hall: '読書中 ♪', school: 'おべんきょう ♪', museum: '絵をみている ♪', cinema: '映画たのしい ♪', bus: 'バスをまつ ♪', observatory: '星をみつけた ☆', spaceport: '宇宙へしゅっぱつ ☆', petLand: 'ペットとあそぶ ♪', cafe: 'お茶のじかん ♪' }[facility?.recipe] || 'のんびり ♪';
     const shop = [[16, 4], [20, 5], [23, 17]][index];
     const doorstep = [resident.home[0] + .5, resident.home[1] + 2.5];
     const stops = [doorstep, shop, [3.8, 5], doorstep, visit, [12.5, 8.5]];

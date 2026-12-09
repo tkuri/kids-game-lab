@@ -1,6 +1,8 @@
 import { PETS, PLANETS, TREASURES, JOBS } from '../data/content.js';
+import { FESTIVALS, festivalHeld } from './festivals.js';
 
 export const ACHIEVEMENTS = [
+  { id: 'festivals', name: '四季のまつり名人', title: '四季のまつり名人', hint: '4つのおまつりをひらいてみる（年はいつでも）', test: (s) => Object.keys(FESTIVALS).every((id) => festivalHeld(s, id)) },
   { id: 'earn40', name: 'はじめての40万円', title: 'はじめの一歩', hint: '好きな仕事やお宝で40万円', test: (s) => s.earned >= 400000 },
   { id: 'land', name: 'はじめての土地', title: '小さな創り手', hint: '好きな広さの土地を買ってみる', test: (s) => s.land.length > 0 },
   { id: 'home', name: 'マイホーム完成', title: 'おうちの設計士', hint: '家を建ててみる', test: (s) => s.buildings.some((b) => b.kind === 'home') },
