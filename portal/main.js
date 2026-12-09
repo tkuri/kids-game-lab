@@ -1,3 +1,12 @@
+// 配信時に index.html が main.js?v=<コミット> で読み込む。同じ印を
+// registry とサムネイルにも付けて、更新後に古いキャッシュが残らないようにする。
+const BUILD = new URL(import.meta.url).searchParams.get("v");
+
+function withBuild(url) {
+  if (!BUILD) return url;
+  return `${url}?v=${encodeURIComponent(BUILD)}`;
+}
+
 // 「◯ねんせい から」と、1〜6ねんせいの目盛りで対象の学年を見せる。
 function createAgeInfo(age) {
   const box = document.createElement("div");
@@ -31,7 +40,7 @@ function createGameCard(game, index) {
   link.className = "art-link";
   link.href = `games/${game.id}/${game.entry}`;
   const img = document.createElement("img");
-  img.src = `games/${game.id}/${game.thumbnail}`;
+  img.src = withBuild(`games/${game.id}/${game.thumbnail}`);
   img.alt = `${game.title}の ゲームの ようす`;
   img.width = 960;
   img.height = 600;
@@ -79,9 +88,9 @@ function createComingCard() {
 const container = document.querySelector("#games");
 // Resolve the registry relative to this module, including subdirectory deployments.
 try {
-  const response = await fetch(
-    new URL("../games/registry.json", import.meta.url),
-  );
+  const registryURL = new URL("../games/registry.json", import.meta.url);
+  registryURL.search = "";
+  const response = await fetch(withBuild(registryURL.href), { cache: "no-cache" });
   if (!response.ok) throw new Error("registry");
   const games = await response.json();
   container.replaceChildren();

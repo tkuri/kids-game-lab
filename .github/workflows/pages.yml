@@ -31,6 +31,9 @@ jobs:
           rm -rf _site/games/_template
           # Ship only what the games need at runtime: no design notes, reference art or tests.
           rm -rf _site/games/*/design _site/games/*/tests
+          # Load the portal files under a new URL on every deploy, so a reload never mixes in a stale cache.
+          sed -i "s#portal/style.css#portal/style.css?v=${GITHUB_SHA::8}#; s#portal/main.js#portal/main.js?v=${GITHUB_SHA::8}#" _site/index.html
+          grep -q "main.js?v=" _site/index.html
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
