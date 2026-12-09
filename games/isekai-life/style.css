@@ -65,7 +65,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 348px; height: calc(
 #scene:is([data-mode="town"], [data-mode="build"]) #scene-label.compact { padding: 6px 9px; background: #f6f6e4bd; }
 #scene:is([data-mode="town"], [data-mode="build"]) #scene-label.compact strong { font-size: 12px; letter-spacing: .03em; }
 #camera { position: absolute; top: 24px; right: 18px; display: flex; gap: 4px; }
-#camera button { padding: 4px 10px; background: #fffdf2d9; }
+#camera button { min-width: 44px; min-height: 44px; padding: 4px 10px; background: #fffdf2d9; }
 #panel { background: #fbfaf4; padding: 26px 24px; overflow-y: auto; border-left: 1px solid #d6dfd5; }
 #panel h1, #panel h2 { margin: 6px 0 12px; line-height: 1.5; letter-spacing: .025em; }
 #panel h1 { font-size: 30px; }
@@ -94,6 +94,16 @@ p { font-size: 13px; line-height: 1.8; margin: 10px 0 16px; }
 .found .collection-gem { color: var(--gem); background: #f0edda; }
 .collection-entries { min-width: 0; }
 .full { width: 100%; }
+.hub-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.hub-shortcuts button {
+  padding: 10px 8px;
+  font-size: 12px;
+}
 .rule { border-top: 1px solid #dee3d7; margin: 22px 0; }
 .stat { display: flex; justify-content: space-between; font-size: 12px; margin: 9px 0; }
 .meter { height: 6px; border-radius: 9px; overflow: hidden; background: #dde5d8; margin: 6px 0 12px; }
@@ -129,6 +139,16 @@ dialog { max-width: min(560px, 92vw); max-height: 85dvh; border: 1px solid #c5d4
 dialog::backdrop { background: #203f4470; backdrop-filter: blur(4px); }
 dialog h2 { font-size: 22px; }
 dialog button { margin: 5px 0; }
+#close-modal {
+  position: sticky;
+  bottom: 0;
+  display: block;
+  margin: 14px 0 0 auto;
+  min-height: 44px;
+  background: #fffdf7;
+  box-shadow: 0 0 0 5px #fbfaf1;
+  z-index: 2;
+}
 .planet { background: #182c44; color: #f9efce; border-radius: 15px; padding: 20px; margin: 14px 0; position: relative; overflow: hidden; }
 .planet::before { content: ''; position: absolute; width: 90px; height: 90px; border-radius: 50%; right: -10px; top: -10px; background: radial-gradient(circle at 30% 30%, #9ccec1, #356e87 60%, #152d4b); opacity: .9; }
 .planet.mars::before { background: radial-gradient(circle at 30% 30%, #e8bf8b, #be7761 60%, #734c60); }

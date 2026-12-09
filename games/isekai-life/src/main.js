@@ -79,6 +79,7 @@ let festivalSince = null;
 let festivalKind = 'spring';
 let guideVisited = false;
 let guideUntil = 0;
+let manualGuide = false;
 let focusedPlace = null;
 let districtId = 'north';
 let walkRoute = [];
@@ -190,6 +191,7 @@ function districtPicker() {
 }
 
 function showWalkGuide() {
+  manualGuide = true;
   guideUntil = time + 8;
   $('#guide').textContent = WALK_GUIDE;
 }
@@ -333,6 +335,10 @@ function openTab(id) {
   }
   if (tab === 'work') renderer.camera.x = 10;
   renderPanel();
+  panel.scrollTop = 0;
+  if (innerWidth <= 600 && panel.getBoundingClientRect().top < 0) {
+    panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
 }
 
 function begin() {
@@ -379,6 +385,8 @@ function applyTown(next) {
 function renderHub() {
   const rating = evaluation(state);
   const today = calendar(state);
+  const requests = residentRequests(state).filter((item) => !item.claimed);
+  // Before the first job, keep the single next step in focus; shortcuts appear afterwards.
   const title = achievements(state).find((a) => state.collection.includes(`title:${a.id}`));
   const goals = !state.jobs ? '地球で最初の仕事をしてみよう。' : !state.land.length ? '稼いだお金で、自分の土地を選ぼう。' : !state.buildings.length ? '材料を買って宝箱へ。小さな家を作ろう。' : !state.pets.length ? '相棒を迎える？ 花畑をつくる？ 次はあなた次第。' : rankIndex(state.earned) < 1 ? '仕事やお宝の売却でブロンズへ。火星への扉が開くよ。' : '火星の宇宙金属やお宝で、あなただけの建物を。';
   const houseReady = Object.entries(RECIPES.house.cost).every(([id, count]) => (state.chest[id] || 0) >= count);
@@ -390,13 +398,14 @@ function renderHub() {
   else if (state.money >= 100000 && !state.pets.length) nextTab = 'pets';
   panel.innerHTML = `<h2>おかえり、つくり手。</h2>${spaceportCard()}<p>${state.money === 0 ? 'お金が0円でも、おしごとは無料で行けるよ。' : goals}</p>
     ${button(`${tabs.find(([id]) => id === nextTab)[2]}へ行く`, 'nextTab', `data-id="${nextTab}"`, 'primary full')}
+    <div class="hub-shortcuts"${state.jobs ? '' : ' hidden'}>${button(`おねがい ${requests.length}件${requests.some((item) => item.ready) ? ' · できたよ！' : ''}`, 'residentRequests')}${button('カレンダー・おまつり', 'festivalInfo')}</div>
+    <p class="muted">${today.year}年め · ${today.season} · ${today.day}日。おしごとやぼうけんで1日すすむよ。</p>
     <div class="card"><div class="row spread"><strong>${rating.stage}</strong><span class="tag">${state.land.length}㎡</span></div><p class="muted">あなたの街のいま</p>
     ${['住みやすさ', '美しさ', '自然', 'にぎわい', '個性'].map((label, i) => `<div class="stat"><span>${label}</span><span>${rating.values[i]}</span></div><div class="meter"><span style="width:${rating.values[i]}%"></span></div>`).join('')}</div>
     <div class="row">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
-    ${residentTownCard(rating.score)}
+    ${residentTownCard(rating.score, false)}
     <p class="muted">${bonusText(rating)}</p><h3>あなたの足あと</h3>${title ? `<span class="tag">✦ ${title.title}</span>` : ''}<p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.filter((id) => !id.startsWith('title:') && !id.startsWith('achievement:')).length}こ<br>体力 ${state.hp} / 100</p>
-    ${button('コレクションを見る', 'collection', '', 'full')}
-    <h3>街のカレンダー</h3><div class="card"><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p class="muted">仕事や冒険を終えると1日。28日で次の年へ。おまつりはどの季節でも、毎年1回ずつひらけるよ。</p>${button('季節のおまつりを見る', 'festivalInfo', '', 'full')}</div>`;
+    ${button('コレクションを見る', 'collection', '', 'full')}`;
 }
 
 function festivalCards() {
@@ -455,7 +464,7 @@ function renderShops() {
   if (['basic', 'luxury', 'garden', 'magic'].includes(shop)) {
     wares.innerHTML = `<p class="muted">買った材料は未確定のもちものへ。自分の宝箱に入れてから建てよう。</p>${chestProgress(state).delivery ? `<label><input id="direct-delivery" type="checkbox" ${directDelivery ? 'checked' : ''} /> 宝箱へ直接お届け（無料・購入確定）</label>` : '<p class="muted">40㎡・評価25で直接お届けが解放。</p>'}` + Object.entries(MATERIALS).filter(([, item]) => item.shop === shop).map(([id, item]) => `<div class="card"><strong>${item.name}</strong><p class="muted">${item.quality} · ${money(item.price)} / こ</p><div class="row"><input aria-label="${item.name}の数" id="qty-${id}" type="number" min="1" max="999" value="${id === 'wood' ? 44 : id === 'stone' ? 6 : 1}" />${button('買う', 'buyMaterial', `data-id="${id}" ${rankIndex(state.earned) < (item.rank || 0) ? 'disabled' : ''}`)}${item.rank ? `<small>${RANKS[item.rank][0]}で解放</small>` : ''}</div></div>`).join('');
   } else if (shop === 'furniture') {
-    wares.innerHTML = `<div class="furniture-intro"><span class="eyebrow">LITTLE HOME ATELIER</span><h3>くらしに、すきなものを。</h3><p>買う → 宝箱に入れて保存 → おうちへ。<br>置く・動かす・しまうのは、いつでも無料。</p>${button('街のおみせを見る', 'locateFurniture')}</div>` + Object.entries(FURNITURE).map(([id, item]) => `<article class="card furniture-ware">${furnitureIcon(id)}<div><strong>${item.name}</strong><p class="muted">${money(item.price)} · ${item.w}×${item.h}マス<br>${item.rank ? `${RANKS[item.rank][0]}でひらく特別な家具` : 'ふだんのくらしの家具'}</p>${button('1こ買う', 'buyFurniture', `data-id="${id}" ${rankIndex(state.earned) < (item.rank || 0) ? 'disabled' : ''}`)}</div></article>`).join('');
+    wares.innerHTML = `<div class="furniture-intro"><span class="eyebrow">おうちの家具やさん</span><h3>くらしに、すきなものを。</h3><p>買う → 宝箱に入れて保存 → おうちへ。<br>置く・動かす・しまうのは、いつでも無料。</p>${button('街のおみせを見る', 'locateFurniture')}</div>` + Object.entries(FURNITURE).map(([id, item]) => `<article class="card furniture-ware">${furnitureIcon(id)}<div><strong>${item.name}</strong><p class="muted">${money(item.price)} · ${item.w}×${item.h}マス<br>${item.rank ? `${RANKS[item.rank][0]}でひらく特別な家具` : 'ふだんのくらしの家具'}</p>${button('1こ買う', 'buyFurniture', `data-id="${id}" ${rankIndex(state.earned) < (item.rank || 0) ? 'disabled' : ''}`)}</div></article>`).join('');
   } else if (['market', 'food', 'medicine'].includes(shop)) {
     wares.innerHTML = `<p class="muted">${shop === 'market' ? '食料も薬もまとめて買える便利なお店。専門店なら少し安いよ。' : '専門のお店だから、お手ごろ価格。'} 食べなくても仕事や街づくりはできます。</p>` + Object.entries(FOODS).filter(([id]) => shop === 'market' || (shop === 'food' ? ['bread', 'rice'].includes(id) : !['bread', 'rice'].includes(id))).map(([id, item]) => `<div class="card"><strong>${item.name}</strong><p>体力 +${item.heal} · ${money(shop === 'market' ? item.market : item.price)}<br><small>専門店なら1こ ${money(item.price)}（${money(item.market - item.price)}おとく）</small></p><div class="row"><input id="qty-${id}" aria-label="${item.name}の数" type="number" min="1" max="99" value="1" />${button('買う', 'buyFood', `data-id="${id}"`)}</div></div>`).join('');
   } else if (shop === 'treasure') {
@@ -846,10 +855,10 @@ function residentHearts(resident) {
   return `<p class="resident-hearts" aria-label="なかよし ${bond.hearts} / 5">${'♥'.repeat(bond.hearts)}${'♡'.repeat(5 - bond.hearts)} <small>${bond.hearts} / 5${bond.maximum ? '' : ` · つぎまで ${4 - bond.points % 4}`}</small></p>`;
 }
 
-function residentTownCard(score) {
+function residentTownCard(score, showRequests = true) {
   const goal = arrivalGoal(state, score);
   const requests = residentRequests(state).filter((item) => !item.claimed);
-  return `<section class="card resident-goal"><strong>街のなかま ${townResidents(state).length} / ${RESIDENTS.length}人</strong><p>${goal ? `つぎのおひっこし：${goal.resident.name}<br>${goal.conditions.map((condition) => `${condition.ready ? '✓' : '○'} ${condition.text}`).join('<br>')}` : 'みんなが おひっこししてきたよ！'}</p>${goal?.conditions.every((condition) => condition.ready) ? '<p class="muted">おはなしや街づくりをすると、むかえられるよ。</p>' : ''}${button(`おねがい ${requests.length}件${requests.some((item) => item.ready) ? ' · おれいをもらえるよ' : ''}`, 'residentRequests', '', 'full')}</section>`;
+  return `<section class="card resident-goal"><strong>街のなかま ${townResidents(state).length} / ${RESIDENTS.length}人</strong><p>${goal ? `つぎのおひっこし：${goal.resident.name}<br>${goal.conditions.map((condition) => `${condition.ready ? '✓' : '○'} ${condition.text}`).join('<br>')}` : 'みんなが おひっこししてきたよ！'}</p>${goal?.conditions.every((condition) => condition.ready) ? '<p class="muted">おはなしや街づくりをすると、むかえられるよ。</p>' : ''}${showRequests ? button(`おねがい ${requests.length}件${requests.some((item) => item.ready) ? ' · おれいをもらえるよ' : ''}`, 'residentRequests', '', 'full') : ''}</section>`;
 }
 
 function showResidentRequests() {
@@ -899,6 +908,7 @@ function collection(category = 'planets') {
 function resetGame() {
   guideVisited = false;
   guideUntil = 0;
+  manualGuide = false;
   const fresh = createLife(debug ? +(params.get('seed') || 42) : 123456);
   try {
     replaceSave(storage, fresh);
@@ -937,7 +947,7 @@ function dispatch(action, id) {
       break;
     case 'festivalInfo': {
       const today = calendar(state);
-      modal(`<h2>街のカレンダー</h2><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p>どの季節でも、毎年1回ずつ。おれいは同じだよ。逃しても来年またひらけるよ。</p>${festivalCards()}`);
+      modal(`<h2>街のカレンダー</h2><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p>どのおまつりも、好きな季節に毎年1回ひらけるよ。28日でつぎの年へ。おれいは季節で変わらないよ。</p>${festivalCards()}`);
       return;
     }
     case 'seasonFestival': {
@@ -1516,7 +1526,8 @@ function frame(now) {
       if (!riverBlocked(nx, player.y)) player.x = nx;
       if (!riverBlocked(player.x, ny)) player.y = ny;
       if (Math.hypot(input.x, input.y) > .1) {
-        guideUntil = 0;
+        // Explicit help stays readable during a tap walk; only the initial hint hides on movement.
+        if (!manualGuide) guideUntil = 0;
         walkTime += dt;
         if (walkTime >= 60) {
           walkTime = 0;
