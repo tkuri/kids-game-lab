@@ -4,6 +4,90 @@ import { createLife, transact, suggestLand, jobReward } from '../../games/isekai
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
 import { landmarkTown } from '../../games/isekai-life/tests/phase4c-fixture.mjs';
+import { socialTown } from '../../games/isekai-life/tests/phase4f-fixture.mjs';
+
+test('フェーズ4f：8人の街でおねがいを達成→おはなしでお礼→再読込で保持', async ({ browser }) => {
+  test.setTimeout(60000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const mobile = viewport.width === 390;
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: mobile, reducedMotion: 'reduce' });
+    try {
+      const town = socialTown(1);
+      town.settings.muted = true;
+      await context.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+      }, town);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const press = async (locator) => mobile ? locator.tap() : locator.click();
+      const action = (name) => page.locator(`#panel [data-action="${name}"]`);
+      const modalAction = (name) => page.locator(`#modal-content [data-action="${name}"]`);
+      const tab = (id) => press(page.locator(`[data-action="tab"][data-id="${id}"]`));
+      const snapshot = () => page.evaluate(() => window.__isekai.state);
+      const shot = async (name) => {
+        await page.clock.runFor(100);
+        await page.screenshot({ path: `artifacts/isekai-phase4f/${mobile ? 'mobile' : 'pc'}-${name}.png` });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      };
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      await press(action('continue'));
+      expect((await snapshot()).community.count).toBe(8);
+      await press(page.getByRole('button', { name: '街を中心に', exact: true }));
+      await shot('town');
+      await press(action('talk'));
+      await expect(page.locator('#modal-content')).toContainText('街のなかまたち · 8人');
+      await shot('neighbors');
+      await press(modalAction('residentRequests').first());
+      await expect(page.locator('.request-card')).toHaveCount(3);
+      await expect(page.locator('.request-card').filter({ hasText: 'ベンチ' })).toContainText('じゅんびちゅう');
+      await shot('requests-before');
+      await press(page.locator('#close-modal'));
+      await tab('build');
+      await page.locator('#recipe-select').selectOption('bench');
+      await page.locator('#build-x').fill('8');
+      await page.locator('#build-y').fill('6');
+      await press(action('preview'));
+      await press(action('place'));
+      const built = await snapshot();
+      expect(built.community.requests.items.find((item) => item.resident === 'lila').claimed).toBe(false);
+      await tab('hub');
+      await press(action('residentRequests'));
+      await expect(page.locator('.request-card').filter({ hasText: 'ベンチ' })).toContainText('できた！');
+      await shot('requests-ready');
+      await press(page.locator('[data-action="talkResident"][data-id="lila"]'));
+      await expect(page.locator('.request-reward')).toContainText('おねがい、ありがとう！');
+      const rewarded = await snapshot();
+      expect(rewarded.chest.wood).toBe(built.chest.wood + 1);
+      expect(rewarded.money).toBe(built.money);
+      expect(rewarded.earned).toBe(built.earned);
+      expect(rewarded.community.friends.lila.points).toBe(built.community.friends.lila.points + 4);
+      await shot('reward');
+      await press(modalAction('residentRequests'));
+      await expect(page.locator('.request-card').filter({ hasText: 'ベンチ' })).toContainText('うけとったよ');
+      await press(page.locator('#close-modal'));
+      await press(action('collection'));
+      await press(page.locator('[data-action="collectionTab"][data-id="residents"]'));
+      await expect(page.locator('#modal-content')).toContainText('くちぐせ');
+      await expect(page.locator('#modal-content')).toContainText('ルリ');
+      await shot('collection');
+      await page.locator('#modal').evaluate((element) => { element.scrollTop = element.scrollHeight; });
+      await shot('collection-last');
+      await page.reload();
+      await press(action('continue'));
+      expect(await snapshot()).toEqual(rewarded);
+      await press(action('talk'));
+      await press(page.locator('[data-action="talkResident"][data-id="lila"]'));
+      await expect(page.locator('.request-reward')).toHaveCount(0);
+      expect(await snapshot()).toEqual(rewarded);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('フェーズ4e：にじの星で色を集める→完成→宝箱→宇宙港から出発', async ({ browser }) => {
   test.setTimeout(120000);

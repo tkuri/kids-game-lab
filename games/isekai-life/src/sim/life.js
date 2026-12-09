@@ -3,7 +3,7 @@ import { nextRandom } from './random.js';
 import { FURNITURE } from '../data/furniture.js';
 import { editInterior, interiorBonus, roomOf } from './interior.js';
 import { achievements } from './collections.js';
-import { RESIDENTS } from './residents.js';
+import { syncResidents, talkToResident } from './resident-social.js';
 import { calendar, festivalStatus, festivalKey, festivalHeld, contestRibbon } from './festivals.js';
 import { LAND_W, LAND_H, DISTRICTS, key, inLand, districtForKey, districtCells } from './land.js';
 export { LAND_W, LAND_H, key, inLand } from './land.js';
@@ -173,7 +173,7 @@ export function canPlace(state, building, ignoreId = null) {
 }
 
 export function recipeUnlocked(state, recipe, rating = evaluation(state)) {
-  return rating.score >= recipe.unlock && rankIndex(state.earned) >= (recipe.rank || 0) && (!recipe.festival || festivalHeld(state, recipe.festival));
+  return rating.score >= recipe.unlock && rankIndex(state.earned) >= (recipe.rank || 0) && (!recipe.festival || festivalHeld(state, recipe.festival)) && (!recipe.resident || state.collection.includes(`residentGift:${recipe.resident}`));
 }
 
 export function chestProgress(state) {
@@ -224,7 +224,7 @@ export function evaluation(state) {
   const buildings = state.buildings;
   const count = buildings.length;
   // Small souvenirs add a little beauty without replacing homes and facilities.
-  const weight = (b) => RECIPES[b.recipe]?.festival ? .25 : 1;
+  const weight = (b) => RECIPES[b.recipe]?.festival || RECIPES[b.recipe]?.resident ? .25 : 1;
   const weightedCount = buildings.reduce((sum, b) => sum + weight(b), 0);
   const kinds = [...new Map(buildings.map((b) => [b.recipe, weight(b)])).values()].reduce((sum, value) => sum + value, 0);
   const nature = buildings.filter((b) => b.kind === 'nature').length;
@@ -466,9 +466,11 @@ export function transact(state, action) {
       }
       break;
     }
+    case 'residentVisit':
+      break;
     case 'talk':
-      requireRule(RESIDENTS.some((r) => r.id === action.id), '住民をえらんでね');
-      remember(next, `resident:${action.id}`);
+      syncResidents(next, evaluation(next).score);
+      talkToResident(next, action.id);
       break;
     case 'chooseTitle':
       requireRule(achievements(next).some((a) => a.id === action.id && a.earned), '見つけた称号をえらんでね');
@@ -545,6 +547,10 @@ export function transact(state, action) {
       break;
     default:
       throw new Error('その操作はできないよ');
+  }
+  // Keep old saves byte-for-byte in unrelated purchase/refund flows until social play starts.
+  if (next.community || ['job', 'adventure', 'build', 'editBuilding', 'remove', 'interior', 'sellTreasure', 'residentVisit'].includes(action.type)) {
+    syncResidents(next, evaluation(next).score);
   }
   for (const item of achievements(next)) {
     if (item.earned) remember(next, `achievement:${item.id}`);

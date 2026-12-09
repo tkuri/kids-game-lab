@@ -1,8 +1,12 @@
 import { PETS, PLANETS, TREASURES, JOBS } from '../data/content.js';
 import { FESTIVALS, SEASONS, festivalHeld } from './festivals.js';
 import { FURNITURE } from '../data/furniture.js';
+import { townResidents } from './residents.js';
+import { residentFriendship } from './resident-social.js';
 
 export const ACHIEVEMENTS = [
+  { id: 'neighbors', name: '8人のなかまたち', title: 'にぎやかなまちのつくり手', hint: 'おうち・街の評価・ランクをそろえて8人をむかえる', test: (s) => townResidents(s).length >= 8 },
+  { id: 'popular', name: 'みんなとなかよし', title: 'みんなのまちの人気者', hint: '住民5人とハート3つ以上のなかよしになる', test: (s) => townResidents(s).filter((r) => residentFriendship(s, r.id).hearts >= 3).length >= 5 },
   { id: 'interior', name: 'インテリア名人', title: 'インテリア名人', hint: '10しゅるいの家具をへやにおいてみる（しまってもきろくは残るよ）', test: (s) => Object.keys(FURNITURE).filter((id) => s.collection.includes(`furnished:${id}`)).length >= 10 },
   { id: 'festivals', name: '四季のまつり名人', title: '四季のまつり名人', hint: '4つのおまつりをひらいてみる（年はいつでも）', test: (s) => SEASONS.every((id) => festivalHeld(s, id)) },
   { id: 'events', name: 'イベントたつじん', title: 'イベントたつじん', hint: '7つのイベントをひらいてみる（年はいつでも）', test: (s) => Object.keys(FESTIVALS).every((id) => festivalHeld(s, id)) },

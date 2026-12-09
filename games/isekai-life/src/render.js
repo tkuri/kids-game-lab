@@ -1,7 +1,7 @@
 import { PLACES, PETS, CHESTS } from './data/content.js';
 import { key, buildingCells, chestProgress, calendar } from './sim/life.js';
 import { FESTIVALS, bestRibbon } from './sim/festivals.js';
-import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
+import { residentScene, townResidents, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
 import { SEA_LIFE } from './sim/ocean.js';
@@ -609,7 +609,7 @@ export function createRenderer(canvas) {
   function decor(building, x, y) {
     const [sx, sy] = project(x + .5, y + .5);
     const s = camera.zoom;
-    switch (building.recipe) {
+    switch (building.motif || building.recipe) {
       case 'petArch':
         line([[sx - 16 * s, sy], [sx - 16 * s, sy - 28 * s], [sx - 10 * s, sy - 39 * s], [sx + 10 * s, sy - 39 * s], [sx + 16 * s, sy - 28 * s], [sx + 16 * s, sy]], '#d9b67f', 5 * s);
         ellipse(sx, sy - 36 * s, 6 * s, 5 * s, '#bf8c9e');
@@ -989,8 +989,9 @@ export function createRenderer(canvas) {
         ctx.fillText(symbols[place.id] || '◇', sx + 12 * s, sy - 27 * s);
       }
     } });
-    for (let i = 0; i < RESIDENTS.length; i++) {
-      const resident = RESIDENTS[i];
+    const residents = townResidents(state);
+    for (let i = 0; i < residents.length; i++) {
+      const resident = residents[i];
       const land = residentLand(i, state.jobs + state.adventures);
       for (const [x, y] of land) tile(x, y, '#c4cf9d55', '#e4eac0aa');
       objects.push({ depth: resident.home[0] + resident.home[1] + 2, draw: () => {
@@ -1019,7 +1020,7 @@ export function createRenderer(canvas) {
       objects.push({ depth: cx + cy + 19, draw: () => chest(cx + 8.5, cy + 10.5, false, chestLook) });
     }
     const gatheringTime = celebrating && view.reduced ? 7 : view.festivalElapsed ?? null;
-    for (const resident of residentScene(state, time, gatheringTime, view.residentCount ?? 3, festivalKind)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
+    for (const resident of residentScene(state, time, gatheringTime, view.residentCount ?? residents.length, festivalKind)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
       character(resident.x, resident.y, resident.color, false, time);
       character(resident.companion.x, resident.companion.y, resident.pet, true, time + 1);
       if (resident.visiting && !(celebrating && festivalKind === 'pets')) {

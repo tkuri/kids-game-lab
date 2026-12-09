@@ -70,6 +70,20 @@ export const RECIPES = {
   castle: { name: 'おしろ', w: 4, h: 3, cost: { marble: 16, timber: 16, rainbow: 4, crystal: 2 }, kind: 'home', unlock: 50, rank: 4 },
 };
 
+// Friendship souvenirs reuse the town's small, program-drawn decorations.
+for (const [resident, name, motif] of [
+  ['lila', 'リラの はなかんむり', 'flowerArch'],
+  ['sora', 'ソラの ほしのしるし', 'starObject'],
+  ['moka', 'モカの なかまアーチ', 'petArch'],
+  ['kono', 'コノの おやすみベンチ', 'bench'],
+  ['fumi', 'フミの ものがたりランプ', 'lantern'],
+  ['nagi', 'ナギの みずべクリスタル', 'gem'],
+  ['poco', 'ポコの おやつのおうち', 'petHouse'],
+  ['ruri', 'ルリの きらめきトロフィー', 'trophy'],
+]) {
+  RECIPES[`${resident}Gift`] = { name, w: 1, h: 1, cost: { wood: 2, plant: 1 }, kind: 'decor', unlock: 0, resident, motif };
+}
+
 export const BUILD_CATEGORIES = { home: '住宅', shop: 'おみせ', public: '公共', leisure: 'あそび', transport: '交通', path: '道・橋', nature: '自然', special: '特別', decor: 'かざり' };
 
 // Appearance grows with the town; storage stays unlimited at every level.

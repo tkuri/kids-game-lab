@@ -3,6 +3,7 @@ import { VERSION, createLife, inLand, key, connected, buildingCells, customRecip
 import { DISTRICTS, districtCells, districtForKey } from './land.js';
 import { FURNITURE } from '../data/furniture.js';
 import { validInterior } from './interior.js';
+import { validCommunity } from './resident-social.js';
 
 function check(condition) {
   if (!condition) throw new Error('セーブの内容を確認できませんでした。今のデータはそのままです。');
@@ -102,6 +103,7 @@ export function validateSave(raw) {
   check(state.activePet === null || state.pets.some((p) => p.id === state.activePet));
   check(Array.isArray(state.treasures) && state.treasures.length <= 100000 && state.treasures.every((id) => TREASURES.some((t) => t.id === id)));
   check(Array.isArray(state.collection) && state.collection.length <= 1000 && state.collection.every((id) => typeof id === 'string' && id.length <= 80));
+  check(validCommunity(state));
   return state;
 }
 

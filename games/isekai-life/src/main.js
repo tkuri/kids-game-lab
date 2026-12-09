@@ -5,7 +5,8 @@ import { createJob, stepJob, jobQuality } from './sim/jobs.js';
 import { SEA_LIFE, nearestCreature } from './sim/ocean.js';
 import { RAINBOW_COLORS, spaceportReady } from './sim/rainbow.js';
 import { createDungeon, stepDungeon, DUNGEON_LEVELS, DUNGEONS, dungeonUnlock, treasureFor } from './sim/dungeon.js';
-import { residentScene, residentComment, RESIDENTS } from './sim/residents.js';
+import { residentScene, residentComment, RESIDENTS, townResidents } from './sim/residents.js';
+import { residentFriendship, residentRequests, arrivalGoal } from './sim/resident-social.js';
 import { achievements } from './sim/collections.js';
 import { FESTIVALS, festivalStatus, contestRibbon, bestRibbon } from './sim/festivals.js';
 import { friendshipLevel, petReaction } from './sim/pets.js';
@@ -227,11 +228,14 @@ function persist() {
 function change(action, message = '') {
   try {
     const next = transact(state, action);
+    const arrivals = townResidents(next).slice(townResidents(state).length);
+    const gifts = RESIDENTS.filter((r) => !state.collection.includes(`residentGift:${r.id}`) && next.collection.includes(`residentGift:${r.id}`));
     state = next;
     persist();
     updateWallet();
     sound(false, action.type === 'festival' && action.festival === 'summer');
-    if (message) notify(message);
+    const news = [message, arrivals.length ? `${arrivals.map((r) => r.name).join('・')}が おひっこししてきたよ！` : '', gifts.length ? `${gifts.map((r) => r.name).join('・')}の きねんレシピを おぼえたよ！` : ''].filter(Boolean).join(' ');
+    if (news) notify(news);
     return true;
   } catch (error) {
     notify(error.message);
@@ -246,14 +250,17 @@ function updateWallet() {
 
 function modal(html) {
   $('#modal-content').innerHTML = html;
+  $('#modal').classList.toggle('resident-dialog', html.includes('resident-') || html.includes('request-card'));
   paused = true;
   $('#modal').showModal();
+  $('#modal').scrollTop = 0;
   keys.clear();
 }
 
 function closeModal() {
   $('#modal').close();
   paused = false;
+  if (scene === 'town' && tab === 'hub') renderHub();
 }
 
 function settings() {
@@ -384,6 +391,7 @@ function renderHub() {
     <div class="card"><div class="row spread"><strong>${rating.stage}</strong><span class="tag">${state.land.length}㎡</span></div><p class="muted">あなたの街のいま</p>
     ${['住みやすさ', '美しさ', '自然', 'にぎわい', '個性'].map((label, i) => `<div class="stat"><span>${label}</span><span>${rating.values[i]}</span></div><div class="meter"><span style="width:${rating.values[i]}%"></span></div>`).join('')}</div>
     <div class="row">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
+    ${residentTownCard(rating.score)}
     <p class="muted">${bonusText(rating)}</p><h3>あなたの足あと</h3>${title ? `<span class="tag">✦ ${title.title}</span>` : ''}<p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.filter((id) => !id.startsWith('title:') && !id.startsWith('achievement:')).length}こ<br>体力 ${state.hp} / 100</p>
     ${button('コレクションを見る', 'collection', '', 'full')}
     <h3>街のカレンダー</h3><div class="card"><strong>${today.year}年め · ${today.season} · ${today.day}日</strong><p class="muted">仕事や冒険を終えると1日。28日で次の年へ。おまつりはどの季節でも、毎年1回ずつひらけるよ。</p>${button('季節のおまつりを見る', 'festivalInfo', '', 'full')}</div>`;
@@ -754,8 +762,7 @@ function nearbyAction() {
   const residents = residentScene(state, time);
   const resident = residents.find((r) => Math.hypot(r.x - player.x, r.y - player.y) < 1.7);
   if (resident) {
-    change({ type: 'talk', id: resident.id });
-    notify(`${resident.name}「${residentComment(resident, state)}」`);
+    talkResident(resident.id);
     return;
   }
   if (state.land.length) {
@@ -787,6 +794,47 @@ function nearbyAction() {
   }
 }
 
+function residentPortrait(resident) {
+  return `<span class="resident-portrait" style="--resident:${resident.color}" aria-hidden="true"><span>•‿•</span></span>`;
+}
+
+function residentLikes(resident, full = false) {
+  const places = full ? resident.likes.map((id) => RECIPES[id].name).join('・') : resident.interest;
+  return `${places}・${FURNITURE[resident.furniture].name}`;
+}
+
+function residentHearts(resident) {
+  const bond = residentFriendship(state, resident.id);
+  return `<p class="resident-hearts" aria-label="なかよし ${bond.hearts} / 5">${'♥'.repeat(bond.hearts)}${'♡'.repeat(5 - bond.hearts)} <small>${bond.hearts} / 5${bond.maximum ? '' : ` · つぎまで ${4 - bond.points % 4}`}</small></p>`;
+}
+
+function residentTownCard(score) {
+  const goal = arrivalGoal(state, score);
+  const requests = residentRequests(state).filter((item) => !item.claimed);
+  return `<section class="card resident-goal"><strong>街のなかま ${townResidents(state).length} / ${RESIDENTS.length}人</strong><p>${goal ? `つぎのおひっこし：${goal.resident.name}<br>${goal.conditions.map((condition) => `${condition.ready ? '✓' : '○'} ${condition.text}`).join('<br>')}` : 'みんなが おひっこししてきたよ！'}</p>${goal?.conditions.every((condition) => condition.ready) ? '<p class="muted">おはなしや街づくりをすると、むかえられるよ。</p>' : ''}${button(`おねがい ${requests.length}件${requests.some((item) => item.ready) ? ' · おれいをもらえるよ' : ''}`, 'residentRequests', '', 'full')}</section>`;
+}
+
+function showResidentRequests() {
+  if (!state.community && !change({ type: 'residentVisit' })) return;
+  const requests = residentRequests(state);
+  modal(`<h2>なかまの おねがい</h2><p class="muted">あと${requests[0]?.remaining || 4}回、おしごとやぼうけんをすると入れかわるよ。できなくても、なかよしは下がらないよ。</p>${requests.map((item) => {
+    const resident = RESIDENTS.find((r) => r.id === item.resident);
+    return `<article class="card request-card ${item.ready ? 'selected' : ''}"><div class="resident-heading">${residentPortrait(resident)}<strong>${resident.name}の おねがい</strong></div><p>「${item.text}」</p><p class="request-status">${item.claimed ? '✓ おれいを うけとったよ' : item.ready ? '✓ できた！ おはなしして、おれいをもらおう' : `じゅんびちゅう ${item.current} / ${item.count} · 街やもちものを自動でたしかめるよ`}</p>${!item.claimed ? button(item.ready ? `${resident.name}に できたよ！` : `${resident.name}と おはなし`, 'talkResident', `data-id="${resident.id}"`, item.ready ? 'primary full' : 'full') : ''}</article>`;
+  }).join('')}<p class="muted">おれい：木材か花と苗を1こ、なかよしもアップ。お宝は見せるだけで、なくならないよ。</p>${button('みんなのところへ', 'talk')}`);
+}
+
+function talkResident(id) {
+  const resident = RESIDENTS.find((r) => r.id === id);
+  if (!resident) return;
+  const before = state;
+  const request = residentRequests(before).find((item) => item.resident === id);
+  if (!change({ type: 'talk', id })) return;
+  const reported = request && !request.claimed && residentRequests(state).some((item) => item.resident === id && item.claimed);
+  const gift = !before.collection.includes(`residentGift:${id}`) && state.collection.includes(`residentGift:${id}`);
+  const gained = residentFriendship(state, id).points - residentFriendship(before, id).points;
+  modal(`<h2>${resident.name}とおはなし</h2><div class="resident-heading">${residentPortrait(resident)}<div><strong>${resident.name}</strong>${residentHearts(resident)}</div></div>${reported ? `<section class="card selected request-reward"><strong>おねがい、ありがとう！</strong><p>「${request.text}」<br>できたね！ おれいを宝箱に入れたよ。</p><p>${costText(Object.fromEntries(Object.entries(state.chest).map(([material, count]) => [material, count - (before.chest[material] || 0)]).filter(([, count]) => count > 0)))}</p></section>` : ''}<p>「${residentComment(resident, state)}」</p>${gained ? `<p class="resident-hearts">なかよし ＋${gained}</p>` : '<p class="muted">きょうも、おはなしありがとう。またあしたもあおうね。</p>'}${gift ? `<section class="card selected"><strong>とくべつな おくりもの！</strong><p>「${RECIPES[resident.gift].name}」のレシピをおぼえたよ。<br>「つくる」の「かざり」でつくれるよ。</p></section>` : ''}<p class="muted">すき：${residentLikes(resident)}<br>おはなしは1日1回、はじめておく好きな種類でもなかよしに。</p><div class="row">${button('おねがいをみる', 'residentRequests')}${button('みんなのところへ', 'talk')}</div>`);
+}
+
 function collection(category = 'planets') {
   const categories = [['pets', 'ペット'], ['planets', '惑星'], ['treasures', 'お宝'], ['monsters', '生き物'], ['materials', '素材'], ['buildings', '建物'], ['furniture', '家具'], ['residents', '住民'], ['achievements', '実績・称号']];
   const known = (prefix, id) => state.collection.includes(`${prefix}:${id}`);
@@ -802,7 +850,10 @@ function collection(category = 'planets') {
   if (category === 'monsters') content = MONSTERS.map((m) => entry(known('monster', m.id) ? m.name : 'まだ見ぬ生き物', known('monster', m.id) ? m.text : '冒険で出会って帰還すると登録されるよ', known('monster', m.id))).join('');
   if (category === 'materials') content = Object.entries(MATERIALS).map(([id, m]) => entry(m.name, known('material', id) || state.chest[id] > 0 ? `${m.quality} · 宝箱に${state.chest[id] || 0}こ` : 'おみせや星で見つけてみよう', known('material', id) || state.chest[id] > 0, m.color)).join('');
   if (category === 'buildings') content = [...Object.entries(RECIPES), ['custom', { name: 'じぶんの家', kind: 'home' }]].map(([id, r]) => entry(r.name, known('build', id) ? 'あなたの街に作ったことがあるよ' : '建築メニューで作ってみよう', known('build', id))).join('');
-  if (category === 'residents') content = RESIDENTS.map((r) => entry(r.name, known('resident', r.id) ? `${r.personality} · 好き：${r.interest}` : '街でおはなししてみよう', known('resident', r.id), r.color)).join('');
+  if (category === 'residents') content = residentTownCard(evaluation(state).score) + RESIDENTS.map((r) => {
+    const arrived = townResidents(state).includes(r);
+    return `<article class="card resident-card">${residentPortrait(r)}<div><strong>${r.name}${arrived ? '' : ' · これから'}</strong><p>${r.personality}<br>すき：${residentLikes(r, true)}<br>くちぐせ：${r.phrase}</p>${arrived ? `${residentHearts(r)}<p class="muted">${state.collection.includes(`residentGift:${r.id}`) ? `おくりもの：${RECIPES[r.gift].name}（つくる → かざり）` : `ハート5つで「${RECIPES[r.gift].name}」のレシピ`}</p>${button('おはなしする', 'talkResident', `data-id="${r.id}"`)}` : `<p class="muted">おうち${r.arrival.homes}こ・評価${r.arrival.score}・${RANKS[r.arrival.rank][0]}から、じゅんばんにおひっこし</p>`}</div></article>`;
+  }).join('');
   if (category === 'achievements') content = `<p>気になったあそびのヒントに。どれからでも、やらなくてもだいじょうぶ。</p><div class="card"><strong>けんちくコンテストのきろく</strong><p>${bestRibbon(state) ? `いままでのさいこう：${bestRibbon(state).name}` : 'たてもの10こで、街のくふうをおいわいしよう！'}</p></div>` + achievements(state).map((a) => `<div class="card ${a.earned ? 'selected' : ''}"><strong>${a.earned ? '✦ ' : ''}${a.name}</strong><p>${a.earned ? `称号「${a.title}」` : a.hint}</p>${a.earned ? button(known('title', a.id) ? 'この称号をつけているよ' : '称号をつける', 'chooseTitle', `data-id="${a.id}"`) : ''}</div>`).join('');
   modal(`<h2>あなたのコレクション</h2><div class="collection-tabs" aria-label="図鑑の種類">${categories.map(([id, name]) => button(name, 'collectionTab', `data-id="${id}" aria-pressed="${category === id}"`)).join('')}</div><div class="collection-entries">${content}</div>`);
 }
@@ -936,12 +987,15 @@ function dispatch(action, id) {
       return;
     case 'rest': change({ type: 'rest' }, '広場でひと休み。体力がぜんぶ回復したよ！'); break;
     case 'talk': {
-      modal(`<h2>街のなかまたち</h2>${residentScene(state, time).map((r) => `<div class="card"><strong>${r.name}</strong><p>${r.personality}<br>いま：${r.activity}</p>${button('おはなしする', 'talkResident', `data-id="${r.id}"`)}</div>`).join('')}`);
+      if (!state.community && !change({ type: 'residentVisit' })) return;
+      modal(`<h2>街のなかまたち · ${townResidents(state).length}人</h2>${button('おねがいをみる', 'residentRequests', '', 'primary full')}<div class="resident-list">${residentScene(state, time).map((r) => `<article class="card resident-card">${residentPortrait(r)}<div><strong>${r.name}</strong>${residentHearts(r)}<p>すき：${residentLikes(r)}<br>いま：${r.activity}</p>${button('おはなしする', 'talkResident', `data-id="${r.id}"`)}</div></article>`).join('')}</div>${residentTownCard(evaluation(state).score)}`);
       return;
     }
+    case 'residentRequests':
+      showResidentRequests();
+      return;
     case 'talkResident': {
-      const resident = RESIDENTS.find((r) => r.id === id);
-      if (change({ type: 'talk', id })) modal(`<h2>${resident.name}とおはなし</h2><p>「${residentComment(resident, state)}」</p><p class="muted">${resident.personality} · 自分のおにわも少しずつ作っているよ。</p>${button('みんなのところへ', 'talk')}`);
+      talkResident(id);
       return;
     }
     case 'collection': collection(); return;
@@ -1348,7 +1402,7 @@ canvas.addEventListener('pointerup', (event) => {
     target = ground;
     // Crossing the river follows the public bridge, including on touch screens.
     if (Math.min(player.y, ground.y) < 28 && Math.max(player.y, ground.y) >= 26) {
-      walkRoute = townRoute(state, RESIDENTS.map((resident) => resident.home), [player.x, player.y], [ground.x, ground.y]).slice(1).map(([x, y]) => ({ x, y }));
+      walkRoute = townRoute(state, townResidents(state).map((resident) => resident.home), [player.x, player.y], [ground.x, ground.y]).slice(1).map(([x, y]) => ({ x, y }));
       target = walkRoute.shift() || null;
     }
   } else if (scene === 'dungeon') {
@@ -1430,7 +1484,7 @@ function frame(now) {
     }
   } else if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced);
   else if (scene === 'job') renderer.drawJob(gameJob, state, reduced);
-  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, focusedPlace, festivalKind, residentCount: debug && params.get('view') === 'stress' ? 10 : 3, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
+  else renderer.drawTown(state, { player, time, reduced, moving, petMoment, focusedPlace, festivalKind, residentCount: debug && params.get('view') === 'stress' ? 10 : undefined, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
   requestAnimationFrame(frame);
 }
 

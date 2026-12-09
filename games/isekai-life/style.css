@@ -13,6 +13,7 @@ body { margin: 0; }
 button, input, select { font: inherit; }
 button, select, input[type="file"] { cursor: pointer; }
 button {
+  -webkit-tap-highlight-color: transparent;
   min-height: 43px;
   padding: 10px 15px;
   border: 1px solid #d9ded3;
@@ -310,4 +311,58 @@ body[data-interior="true"] #scene-label { pointer-events: none; }
   font-size: 32px;
   background: var(--ribbon);
   clip-path: polygon(0 0, 100% 0, 90% 100%, 50% 80%, 10% 100%);
+}
+.resident-portrait {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 55px;
+  align-items: flex-start;
+  justify-content: center;
+  border-radius: 24px 24px 14px 14px;
+  background: var(--resident);
+  box-shadow: inset 0 -8px 0 #ffffff25;
+}
+.resident-dialog {
+  width: min(720px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+.resident-portrait > span {
+  margin-top: 6px;
+  padding: 2px 3px;
+  border-radius: 50%;
+  color: #695448;
+  background: #f8dfb8;
+  font-size: 17px;
+}
+.resident-card, .resident-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.resident-card > div {
+  min-width: 0;
+}
+.resident-hearts {
+  color: #a55579;
+  letter-spacing: 2px;
+}
+.resident-hearts small {
+  color: #68796d;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.resident-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.resident-list .card {
+  margin: 0;
+}
+.request-status {
+  font-weight: 600;
+  color: #52775b;
 }

@@ -59,7 +59,8 @@ export function gridRoute(blocked, from, to) {
 
 export function townRoute(state, homes, from, to) {
   let entry = cache.get(state.buildings);
-  if (!entry) {
+  const layout = JSON.stringify([homes, state.jobs + state.adventures >= 6]);
+  if (!entry || entry.layout !== layout) {
     const blocked = townObstacles(state, homes);
     // Keep every stop on the plaza's connected network. Sealed courtyards must not
     // become the next journey's start after an unreachable facility visit.
@@ -78,7 +79,7 @@ export function townRoute(state, homes, from, to) {
     for (let y = 0; y < WORLD_H; y++) {
       for (let x = 0; x < WORLD_W; x++) if (!reachable.has(cellKey(x, y))) blocked.add(cellKey(x, y));
     }
-    entry = { blocked, routes: new Map() };
+    entry = { blocked, routes: new Map(), layout };
     cache.set(state.buildings, entry);
   }
   const id = JSON.stringify([from, to]);
