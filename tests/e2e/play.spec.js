@@ -15,7 +15,8 @@ test("portal → runner movement, pause / resume, hunter; responsive screenshots
   await expect(
     page.getByRole("heading", { name: "Kids Game Lab" }),
   ).toBeVisible();
-  await expect(page.locator(".game-card")).toHaveCount(3);
+  // New games keep joining the portal, so only require that the list is filled in.
+  await expect(page.locator(".game-card").nth(2)).toBeVisible();
   await expect(page.locator(".coming-card")).toBeVisible();
   // The portal lists several games; this spec covers the first one, とうそうちゅう.
   const card = page.locator(".game-card").filter({

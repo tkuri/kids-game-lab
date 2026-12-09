@@ -12,7 +12,8 @@ function watchErrors(page) {
 test("portal → plaza → runner movement → pause / resume → hunter → real result", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
-  await expect(page.locator(".game-card")).toHaveCount(3);
+  // New games keep joining the portal, so only require that the list is filled in.
+  await expect(page.locator(".game-card").nth(2)).toBeVisible();
   await page
     .locator(".game-card")
     .filter({ hasText: "とうそうちゅう2" })

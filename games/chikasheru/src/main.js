@@ -1,0 +1,275 @@
+// App core: canvas, loop, scenes, input, saving, HUD.
+import { createState } from './sim/state.js';
+import { loadSlot, writeSlot, SETTINGS_KEY } from './sim/save.js';
+import { checkMissions, checkAchievements, isNight } from './sim/progress.js';
+import { baseLevel } from './sim/score.js';
+import { initAudio, setMuted, setMusic, sfx, setTune } from './audio.js';
+import { $, toast, closePanel, panelOpen, yen } from './ui.js';
+import { titleScene } from './scenes/title.js';
+import { baseScene } from './scenes/base.js';
+import { townScene } from './scenes/town.js';
+import { gameScene } from './scenes/minigame.js';
+import { openMenu, openMissions, openRatings } from './panels/menu.js';
+
+const params = new URLSearchParams(location.search);
+const debug = params.get('debug') === '1';
+
+function safeStorage() {
+  try {
+    const s = window.localStorage;
+    return {
+      getItem: (k) => s.getItem(k),
+      setItem: (k, v) => s.setItem(k, v),
+      removeItem: (k) => s.removeItem(k),
+    };
+  } catch {
+    return { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem() {} };
+  }
+}
+
+const app = {
+  canvas: $('#world'),
+  ctx: null,
+  w: 0,
+  h: 0,
+  dpr: 1,
+  t: 0,
+  state: null,
+  scene: null,
+  scenes: {},
+  storage: safeStorage(),
+  settings: { muted: false, music: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches },
+  debug,
+  params,
+  saveOk: true,
+  keys: new Set(),
+};
+app.ctx = app.canvas.getContext('2d');
+window.__chika = app;
+
+// ---------- settings ----------
+try {
+  const s = JSON.parse(app.storage.getItem(SETTINGS_KEY) || 'null');
+  if (s && typeof s === 'object') Object.assign(app.settings, s);
+} catch {
+  // Settings are optional.
+}
+if (params.get('reduced') === '1') app.settings.reduced = true;
+if (params.get('mute') === '1') app.settings.muted = true;
+setMuted(app.settings.muted);
+setMusic(app.settings.music);
+
+app.saveSettings = () => {
+  try {
+    app.storage.setItem(SETTINGS_KEY, JSON.stringify(app.settings));
+  } catch {
+    // Not fatal.
+  }
+  setMuted(app.settings.muted);
+  setMusic(app.settings.music);
+};
+
+// ---------- saving ----------
+let saveTimer = null;
+app.save = (now = false) => {
+  if (!app.state || app.params.get('nosave') === '1') return;
+  clearTimeout(saveTimer);
+  const run = () => {
+    const ok = writeSlot(app.storage, app.state);
+    if (!ok && app.saveOk) toast('このたんまつに ほぞんできないよ。メニューの「ファイルに ほぞん」で のこせるよ。');
+    app.saveOk = ok;
+  };
+  if (now) run();
+  else saveTimer = setTimeout(run, 400);
+};
+addEventListener('pagehide', () => app.save(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) app.save(true);
+});
+
+app.startGame = (mode, { fresh = false, instant = false } = {}) => {
+  let state = null;
+  if (!fresh) {
+    const loaded = loadSlot(app.storage, mode);
+    state = loaded.state;
+    if (loaded.status === 'restored') toast('セーブを バックアップから もどしたよ', 'pink');
+    if (loaded.status === 'broken') toast('セーブが よめなかったので、あたらしく はじめるよ（もとの データは のこしてあるよ）', 'pink');
+  }
+  if (!state) {
+    const seed = Number(params.get('seed')) || (Date.now() % 1000000007);
+    state = createState(mode, seed);
+  }
+  app.state = state;
+  app.save(true);
+  const where = state.player.where === 'town' ? 'town' : 'base';
+  app.go(where, { arrive: true, instant });
+};
+
+// Called after any action that may change progress.
+app.after = () => {
+  if (!app.state) return;
+  const before = baseLevel(app.state).lv;
+  for (const m of checkMissions(app.state)) {
+    toast(`🎯 ミッション たっせい！「${m.text}」`, 'good');
+    sfx('good');
+  }
+  for (const a of checkAchievements(app.state)) toast(`🏅 じっせき「${a.text}」`, 'good');
+  const lv = baseLevel(app.state);
+  if (lv.lv > before) {
+    toast(`✨ きちレベル ${lv.lv}「${lv.name}」に なった！ あたらしい ものが かえるよ`, 'good');
+    sfx('great');
+  }
+  app.hud();
+  app.save();
+};
+
+// ---------- HUD ----------
+app.hud = () => {
+  const s = app.state;
+  const hud = $('#hud');
+  hud.hidden = !s || app.scene === app.scenes.title || app.scene?.fullscreen;
+  if (!s) return;
+  $('#money').textContent = s.mode === 'creator' ? 'じゆう' : yen(s.money);
+  const h = s.hour;
+  $('#clock').textContent = `${s.day}にちめ ${isNight(s) ? '🌙' : '☀️'} ${h}じ`;
+  const lv = baseLevel(s);
+  $('#level').replaceChildren(`⭐ Lv.${lv.lv}`, Object.assign(document.createElement('span'), { className: 'lvname', textContent: ` ${lv.name}` }));
+};
+$('#level').addEventListener('click', () => openRatings(app));
+$('#menu-btn').addEventListener('click', () => openMenu(app));
+$('#missions-btn').addEventListener('click', () => openMissions(app));
+$('#panel-close').addEventListener('click', () => closePanel());
+$('#panel').addEventListener('pointerdown', (e) => {
+  if (e.target === $('#panel')) closePanel();
+});
+
+// ---------- scenes ----------
+app.scenes = {
+  title: titleScene(app),
+  base: baseScene(app),
+  town: townScene(app),
+  game: gameScene(app),
+};
+
+let fading = false;
+app.go = (name, params2 = {}) => {
+  const next = app.scenes[name];
+  const swap = () => {
+    app.scene?.exit?.();
+    closePanel();
+    $('#bar').replaceChildren();
+    $('#tray').hidden = true;
+    $('#float-tools').hidden = true;
+    $('#where').textContent = '';
+    app.scene = next;
+    setTune(name === 'town' ? 'town' : name === 'game' ? 'game' : 'base');
+    next.enter?.(params2);
+    app.hud();
+  };
+  if (!app.scene || app.settings.reduced || params2.instant) {
+    swap();
+    return;
+  }
+  if (fading) return;
+  fading = true;
+  const fade = $('#fade');
+  fade.hidden = false;
+  requestAnimationFrame(() => fade.classList.add('on'));
+  setTimeout(() => {
+    swap();
+    fade.classList.remove('on');
+    setTimeout(() => {
+      fade.hidden = true;
+      fading = false;
+    }, 360);
+  }, 360);
+};
+
+// ---------- canvas and loop ----------
+function resize() {
+  app.dpr = Math.min(2, window.devicePixelRatio || 1);
+  app.w = window.innerWidth;
+  app.h = window.innerHeight;
+  app.canvas.width = Math.round(app.w * app.dpr);
+  app.canvas.height = Math.round(app.h * app.dpr);
+  app.scene?.resize?.();
+}
+addEventListener('resize', resize);
+resize();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  app.t += dt;
+  const ctx = app.ctx;
+  ctx.setTransform(app.dpr, 0, 0, app.dpr, 0, 0);
+  if (app.scene) {
+    app.scene.update?.(dt);
+    app.scene.draw(ctx);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- input ----------
+const pointers = new Map();
+function pos(e) {
+  const r = app.canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top, id: e.pointerId, type: e.pointerType };
+}
+app.canvas.addEventListener('pointerdown', (e) => {
+  initAudio();
+  app.canvas.focus({ preventScroll: true });
+  app.canvas.setPointerCapture?.(e.pointerId);
+  const p = pos(e);
+  pointers.set(e.pointerId, p);
+  app.scene?.pointerDown?.(p, pointers);
+});
+app.canvas.addEventListener('pointermove', (e) => {
+  const p = pos(e);
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+  app.scene?.pointerMove?.(p, pointers);
+});
+const up = (e) => {
+  const p = pos(e);
+  pointers.delete(e.pointerId);
+  app.scene?.pointerUp?.(p, pointers);
+};
+app.canvas.addEventListener('pointerup', up);
+app.canvas.addEventListener('pointercancel', up);
+app.canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  app.scene?.wheel?.(pos(e), e.deltaY);
+}, { passive: false });
+document.addEventListener('pointerdown', () => initAudio(), { once: true });
+
+addEventListener('keydown', (e) => {
+  initAudio();
+  if (e.key === 'Escape' && panelOpen()) {
+    closePanel();
+    return;
+  }
+  if (panelOpen()) return;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key) && document.activeElement?.tagName !== 'INPUT') e.preventDefault();
+  app.keys.add(e.key.toLowerCase());
+  app.scene?.key?.(e);
+});
+addEventListener('keyup', (e) => {
+  app.keys.delete(e.key.toLowerCase());
+  app.scene?.keyUp?.(e);
+});
+addEventListener('blur', () => app.keys.clear());
+
+// ---------- start ----------
+app.go('title', { instant: true });
+if (debug) {
+  const mode = params.get('mode') === 'creator' ? 'creator' : 'normal';
+  const scene = params.get('scene');
+  if (scene) {
+    app.startGame(mode, { fresh: params.get('fresh') === '1', instant: true });
+    if (params.get('money')) app.state.money = Number(params.get('money'));
+    if (scene.startsWith('job:') || scene.startsWith('play:')) app.go('game', { id: scene.split(':')[1], kind: scene.split(':')[0], instant: true });
+    else app.go(scene, { instant: true });
+  }
+}
+requestAnimationFrame(frame);
