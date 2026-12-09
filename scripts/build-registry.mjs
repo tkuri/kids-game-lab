@@ -28,6 +28,17 @@ export async function buildRegistry(directory = gamesDir) {
       !data.tags.every((t) => typeof t === "string")
     )
       throw new Error("Invalid tags");
+    // 対象の学年（しょうがく1〜6ねんせい から）。ポータルのカードに表示する。
+    const age = data.age;
+    if (
+      !age ||
+      !Number.isInteger(age.minGrade) ||
+      age.minGrade < 1 ||
+      age.minGrade > 6 ||
+      typeof age.note !== "string" ||
+      !age.note
+    )
+      throw new Error(`${folder.name}: age.minGrade (1-6) and age.note required`);
     for (const asset of [data.entry || "index.html", data.thumbnail]) {
       if (asset.includes("..") || /[:\\]/.test(asset) || asset.startsWith("/"))
         throw new Error("Paths must be relative");
