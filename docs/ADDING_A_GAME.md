@@ -7,5 +7,5 @@
 3. **spec作成**: 目標・操作・勝敗・ルール・演出・AI・保存・検証方法、原案から変える点と理由を記載。
 4. **実装**: 開始→遊び→結果→再挑戦を先に作る。独立ゲームとポータルへの相対リンク。別技術もゲーム単位で可、過剰な共通化は避ける。
 5. **検証**: 関連ロジック・必要なAI対戦、PC・スマホ横・縦の操作とスクショ、音・保存不能時を確認。子どもの感想で改善する。
-6. **登録**: game.jsonのtitle/titleKana/description/thumbnail/tags/author/status/version/themeColor/entry/addedAtを整える。entryとthumbnailはゲーム内相対パス。`npm run registry` → `npm run check`。一覧を手編集しない。
+6. **登録**: game.jsonのtitle/titleKana/description/thumbnail/tags/author/status/version/themeColor/entry/addedAtを整える。entryとthumbnailはゲーム内相対パス。サムネイルは原案に添付されたゲームのイメージ画像から作る: `scripts/thumbnails.mjs` に元画像と16:10の切り出し範囲を足して `npm run thumbnails`（ポータルのカード左下にはバッジが重なるので、タイトルが隠れない範囲を選ぶ）。`npm run registry` → `npm run check`。一覧を手編集しない。
 7. **記録**: 結果・バランス・課題をspec末尾へ。README/CLAUDE.mdに規約を重複させない。
