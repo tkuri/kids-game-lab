@@ -6,7 +6,7 @@ import { SEA_LIFE, nearestCreature } from './sim/ocean.js';
 import { createDungeon, stepDungeon, DUNGEON_LEVELS, DUNGEONS, dungeonUnlock, treasureFor } from './sim/dungeon.js';
 import { residentScene, residentComment, RESIDENTS } from './sim/residents.js';
 import { achievements } from './sim/collections.js';
-import { FESTIVALS, festivalStatus } from './sim/festivals.js';
+import { FESTIVALS, festivalStatus, contestRibbon, bestRibbon } from './sim/festivals.js';
 import { friendshipLevel, petReaction } from './sim/pets.js';
 import { importSave } from './sim/save.js';
 import { loadSave, writeSave, restoreBackup, replaceSave } from './storage.js';
@@ -294,7 +294,7 @@ function festivalCards() {
     const openAction = id === 'spring' ? 'festival' : 'seasonFestival';
     return `<article class="card" data-festival="${id}">
       ${festival.current ? '<span class="tag gold">★ いまの季節</span><br>' : ''}
-      <strong>${festival.name}</strong><p>${conditions}<br>おれい：${costText(festival.reward)}こ<br>はじめてで「${festival.decoration}」が作れるよ。</p>
+      <strong>${festival.name}</strong><p>${conditions}<br>おれい：${id === 'contest' ? '街の評価でリボン・高級大理石1〜3こ（評価50でぎん、75できん）' : `${costText(festival.reward)}こ`}${id === 'pets' ? '・みんなのなかよしアップ' : ''}<br>はじめてで「${festival.decoration}」が作れるよ。</p>
       <p class="muted">${festival.celebrated ? '今年は開催したよ。また来年！' : '今年はまだひらいていないよ'}</p>
       ${button(`${id === 'spring' ? '花祭り' : festival.name}をひらく`, openAction, `data-id="${id}" ${festival.celebrated || !festival.ready ? 'disabled' : ''}`, 'primary full')}
     </article>`;
@@ -401,7 +401,7 @@ function renderBuild() {
     <label>ドア<select id="custom-door"><option value="round" ${custom.door === 'round' ? 'selected' : ''}>まるい</option><option value="square" ${custom.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
     <div class="row"><label>屋根・飾りの色 <input id="build-color" type="color" value="${buildColor}" /></label>${button(`回転 ${rotation * 90}°`, 'rotate')}</div>
     <div class="row color-palette" aria-label="色をえらぶ">${[['#548eae', '青'], ['#bb6699', 'ピンク'], ['#78a279', '緑'], ['#d5b965', '黄色'], ['#9a86bd', 'むらさき'], ['#ede5d0', 'クリーム']].map(([color, name]) => `<button data-action="buildColor" data-id="${color}" style="--swatch:${color}" aria-label="${name}にする" aria-pressed="${buildColor === color}"><span></span></button>`).join('')}</div>
-    ${movingBuilding && ['home', 'shop', 'public', 'leisure', 'special'].includes(recipe.kind) && !['star', 'petLand', 'rainbowGate'].includes(recipe.recipe) ? `<div class="row"><label>屋根<select id="edit-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${(preview.roof || 'triangle') === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>ドア<select id="edit-door"><option value="round" ${preview.door !== 'square' ? 'selected' : ''}>まるい</option><option value="square" ${preview.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
+    ${movingBuilding && ['home', 'shop', 'public', 'leisure', 'special'].includes(recipe.kind) && !['star', 'petLand', 'rainbowGate', 'station', 'mansion', 'aquarium', 'amusementPark', 'castle'].includes(recipe.recipe) ? `<div class="row"><label>屋根<select id="edit-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${(preview.roof || 'triangle') === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>ドア<select id="edit-door"><option value="round" ${preview.door !== 'square' ? 'selected' : ''}>まるい</option><option value="square" ${preview.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
     <p class="materials">${movingBuilding ? '編集に材料はいりません。' : `必要な材料：${costText(recipe.cost)}<br>宝箱：${Object.entries(recipe.cost).map(([id, count]) => `${MATERIALS[id].name} ${state.chest[id] || 0}/${count}`).join(' · ')}`}</p>
     <p class="muted">土地か建てたものをタップ。矢印は入口の向き。背景ドラッグでカメラ移動。</p>
     <div class="row"><label>横 <input id="build-x" type="number" min="0" max="11" value="${preview?.x ?? 1}" /></label><label>縦 <input id="build-y" type="number" min="${districtId === 'south' ? 18 : 0}" max="${districtId === 'south' ? 27 : 9}" value="${preview?.y ?? (districtId === 'south' ? 18 : 1)}" /></label>${button('位置を見る', 'preview')}</div>
@@ -663,7 +663,7 @@ function collection(category = 'planets') {
   if (category === 'materials') content = Object.entries(MATERIALS).map(([id, m]) => entry(m.name, known('material', id) || state.chest[id] > 0 ? `${m.quality} · 宝箱に${state.chest[id] || 0}こ` : 'おみせや星で見つけてみよう', known('material', id) || state.chest[id] > 0, m.color)).join('');
   if (category === 'buildings') content = [...Object.entries(RECIPES), ['custom', { name: 'じぶんの家', kind: 'home' }]].map(([id, r]) => entry(r.name, known('build', id) ? 'あなたの街に作ったことがあるよ' : '建築メニューで作ってみよう', known('build', id))).join('');
   if (category === 'residents') content = RESIDENTS.map((r) => entry(r.name, known('resident', r.id) ? `${r.personality} · 好き：${r.interest}` : '街でおはなししてみよう', known('resident', r.id), r.color)).join('');
-  if (category === 'achievements') content = `<p>気になったあそびのヒントに。どれからでも、やらなくてもだいじょうぶ。</p>` + achievements(state).map((a) => `<div class="card ${a.earned ? 'selected' : ''}"><strong>${a.earned ? '✦ ' : ''}${a.name}</strong><p>${a.earned ? `称号「${a.title}」` : a.hint}</p>${a.earned ? button(known('title', a.id) ? 'この称号をつけているよ' : '称号をつける', 'chooseTitle', `data-id="${a.id}"`) : ''}</div>`).join('');
+  if (category === 'achievements') content = `<p>気になったあそびのヒントに。どれからでも、やらなくてもだいじょうぶ。</p><div class="card"><strong>けんちくコンテストのきろく</strong><p>${bestRibbon(state) ? `いままでのさいこう：${bestRibbon(state).name}` : 'たてもの10こで、街のくふうをおいわいしよう！'}</p></div>` + achievements(state).map((a) => `<div class="card ${a.earned ? 'selected' : ''}"><strong>${a.earned ? '✦ ' : ''}${a.name}</strong><p>${a.earned ? `称号「${a.title}」` : a.hint}</p>${a.earned ? button(known('title', a.id) ? 'この称号をつけているよ' : '称号をつける', 'chooseTitle', `data-id="${a.id}"`) : ''}</div>`).join('');
   modal(`<h2>あなたのコレクション</h2><div class="collection-tabs" aria-label="図鑑の種類">${categories.map(([id, name]) => button(name, 'collectionTab', `data-id="${id}" aria-pressed="${category === id}"`)).join('')}</div><div class="collection-entries">${content}</div>`);
 }
 
@@ -694,11 +694,18 @@ function dispatch(action, id) {
     case 'seasonFestival': {
       const festival = festivalStatus(state, id);
       if (!festival) return;
+      const rating = evaluation(state);
+      const ribbon = id === 'contest' ? contestRibbon(rating.score) : null;
       if (change({ type: 'festival', festival: id }, `${festival.name}！ おれいを宝箱に保存したよ。`)) {
         festivalSince = time;
         festivalKind = id;
+        if (id === 'pets' || id === 'contest') {
+          renderer.camera.x = 16;
+          renderer.camera.y = 10;
+        }
         closeModal();
-        modal(`<h2>${festival.name}へようこそ！</h2><p>みんなが街へあつまるよ。${costText(festival.reward)}こを宝箱に保存したよ。</p><p>「${festival.decoration}」も作れるよ。街をかざってみよう！</p>`);
+        const result = ribbon ? `<div class="card contest-result" data-ribbon="${ribbon.id}"><span class="ribbon" style="--ribbon:${ribbon.color}">✦</span><h3>${ribbon.name}！</h3><p>街の評価 ${rating.score}<br>${ribbon.message}</p><p>高級大理石${ribbon.marble}こを宝箱に保存したよ。<br>いままでのさいこう：${bestRibbon(state).name}</p></div>` : `<p>みんなが街へあつまるよ。${costText(festival.reward)}こを宝箱に保存したよ。${id === 'pets' ? 'なかまみんなの、なかよしがアップ！' : ''}</p>`;
+        modal(`<h2>${festival.name}${ribbon ? 'のけっか' : 'へようこそ！'}</h2>${result}<p>「${festival.decoration}」も作れるよ。街をかざってみよう！</p>`);
       }
       renderHub();
       return;

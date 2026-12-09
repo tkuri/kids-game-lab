@@ -236,3 +236,15 @@ dialog button { margin: 5px 0; }
   #scene-label small { display: none; }
   #camera { top: 12px; }
 }
+.contest-result { text-align: center; }
+.ribbon {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 72px;
+  margin: 8px;
+  color: #fff8df;
+  font-size: 32px;
+  background: var(--ribbon);
+  clip-path: polygon(0 0, 100% 0, 90% 100%, 50% 80%, 10% 100%);
+}

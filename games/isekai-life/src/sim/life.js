@@ -2,7 +2,7 @@ import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANET
 import { nextRandom } from './random.js';
 import { achievements } from './collections.js';
 import { RESIDENTS } from './residents.js';
-import { calendar, festivalStatus, festivalKey, festivalHeld } from './festivals.js';
+import { calendar, festivalStatus, festivalKey, festivalHeld, contestRibbon } from './festivals.js';
 import { LAND_W, LAND_H, DISTRICTS, key, inLand, districtForKey, districtCells } from './land.js';
 export { LAND_W, LAND_H, key, inLand } from './land.js';
 
@@ -315,12 +315,17 @@ export function transact(state, action) {
       const festival = festivalStatus(next, id);
       const today = calendar(next);
       requireRule(festival && !festival.celebrated && festival.ready, 'じゅんびと、今年のおまつりをたしかめてね');
-      for (const [material, count] of Object.entries(festival.reward)) {
+      const ribbon = id === 'contest' ? contestRibbon(evaluation(next).score) : null;
+      const reward = ribbon ? { marble: ribbon.marble } : festival.reward;
+      for (const [material, count] of Object.entries(reward)) {
         next.chest[material] = (next.chest[material] || 0) + count;
         remember(next, `material:${material}`);
       }
       remember(next, festivalKey(id, today.year));
-      bond(next);
+      if (ribbon) remember(next, `contest:ribbon:${ribbon.id}`);
+      if (id === 'pets') {
+        for (const pet of next.pets) pet.xp = Math.min(300, pet.xp + 3);
+      } else bond(next);
       break;
     }
     case 'deposit':

@@ -3,6 +3,96 @@ import { readFile } from 'node:fs/promises';
 import { createLife, transact, suggestLand } from '../../games/isekai-life/src/sim/life.js';
 import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
+import { landmarkTown } from '../../games/isekai-life/tests/phase4c-fixture.mjs';
+
+test('フェーズ4c：駅とおしろを回転し、けんちくコンテストのけっかと街を保存する', async ({ browser }) => {
+  test.setTimeout(60000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: viewport.width === 390 });
+    try {
+      const town = landmarkTown();
+      await context.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+      }, town);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      const activate = (locator) => viewport.width === 390 ? locator.tap() : locator.click();
+      const action = (name) => page.locator(`[data-action="${name}"]`);
+      await activate(action('continue'));
+      await activate(page.locator('#nav [data-id="build"]'));
+      await page.locator('#district-select').selectOption('south');
+      await page.locator('#recipe-select').selectOption('castle');
+      await expect(page.locator('#recipe-select option[value="castle"]')).toContainText('4×3（評価50・プラチナ）');
+      await page.locator('#build-x').fill('2');
+      await page.locator('#build-y').fill('20');
+      await activate(action('preview'));
+      await activate(action('rotate'));
+      await activate(action('place'));
+      const built = await page.evaluate(() => window.__isekai.state);
+      expect(built.buildings.at(-1)).toMatchObject({ recipe: 'castle', rotation: 1, x: 2, y: 20 });
+      expect(built.chest.rainbow).toBe(town.chest.rainbow - 4);
+      await page.locator('#world').scrollIntoViewIfNeeded();
+      await page.clock.runFor(100);
+      await page.screenshot({ path: `artifacts/isekai-phase4c/rotated-castle-${viewport.width}.png` });
+      await page.locator('#recipe-select').selectOption('station');
+      await page.locator('#build-x').fill('8');
+      await page.locator('#build-y').fill('20');
+      await activate(action('preview'));
+      await expect(action('rotate')).toHaveText('回転 90°');
+      await activate(action('place'));
+      const station = await page.evaluate(() => window.__isekai.state.buildings.at(-1));
+      expect(station).toMatchObject({ recipe: 'station', w: 3, h: 1, rotation: 1, x: 8, y: 20 });
+      const stationChest = await page.evaluate(() => window.__isekai.state.chest);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const rotation of [1, 3]) {
+        if (rotation === 3) {
+          await activate(page.locator(`[data-action="editBuilding"][data-id="${station.id}"]`));
+          await activate(action('rotate'));
+          await activate(action('rotate'));
+          await activate(action('place'));
+        }
+        expect(await page.evaluate(() => window.__isekai.state.buildings.at(-1).rotation)).toBe(rotation);
+        expect(await page.evaluate(() => window.__isekai.state.chest)).toEqual(stationChest);
+        await page.locator('#world').scrollIntoViewIfNeeded();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.clock.runFor(100);
+        await page.screenshot({ path: `artifacts/isekai-phase4c/rotated-station-${rotation * 90}-${viewport.width}.png` });
+      }
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await activate(page.locator('#nav [data-id="hub"]'));
+      await activate(action('festivalInfo'));
+      await expect(page.locator('[data-festival]')).toHaveCount(7);
+      await activate(page.locator('[data-festival="contest"] button'));
+      await expect(page.locator('.contest-result')).toHaveAttribute('data-ribbon', 'gold');
+      await expect(page.locator('#modal-content')).toContainText('きんのリボン');
+      await expect(page.locator('#modal-content')).toContainText('高級大理石3こ');
+      await page.screenshot({ path: `artifacts/isekai-phase4c/contest-result-${viewport.width}.png` });
+      const before = await page.evaluate(() => window.__isekai.state);
+      expect(before.chest.marble).toBe(town.chest.marble - 16 + 3);
+      expect(before.earned).toBe(town.earned);
+      expect(before.collection).toContain('contest:ribbon:gold');
+      expect(before.collection).toContain('festival:contest:1');
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kids-game-lab:isekai-life:v1')))).toEqual(before);
+      await page.locator('#close-modal').click();
+      await activate(action('festivalInfo'));
+      await expect(page.locator('[data-festival="contest"] button')).toBeDisabled();
+      await page.reload();
+      await activate(action('continue'));
+      expect(await page.evaluate(() => window.__isekai.state)).toEqual(before);
+      await activate(action('collection'));
+      await activate(page.locator('[data-action="collectionTab"][data-id="achievements"]'));
+      await expect(page.locator('#modal-content')).toContainText('いままでのさいこう：きんのリボン');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test('フェーズ4b：南地区を購入して建物を置き、再読込で保持する', async ({ browser }) => {
   test.setTimeout(120000);

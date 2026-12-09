@@ -1,6 +1,6 @@
 import { PLACES, PETS, CHESTS } from './data/content.js';
 import { key, buildingCells, chestProgress, calendar } from './sim/life.js';
-import { FESTIVALS } from './sim/festivals.js';
+import { FESTIVALS, bestRibbon } from './sim/festivals.js';
 import { residentScene, RESIDENTS, residentLand } from './sim/residents.js';
 import { petScene } from './sim/pets.js';
 import { DELIVERY_MAP } from './sim/planet-jobs.js';
@@ -9,6 +9,7 @@ import { facilityLabel } from './sim/town-guidance.js';
 import { WORLD_W, WORLD_H, inLand } from './sim/land.js';
 
 const TAU = Math.PI * 2;
+const LARGE_FACILITIES = ['station', 'mansion', 'aquarium', 'amusementPark', 'castle'];
 
 export function createRenderer(canvas) {
   let chestState = null;
@@ -197,7 +198,8 @@ export function createRenderer(canvas) {
 
   function house(x, y, w = 2, h = 2, options = {}) {
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-    const spriteKey = JSON.stringify([w, h, options, camera.zoom, dpr, season]);
+    const appearance = ['recipe', 'kind', 'wall', 'roof', 'windows', 'door', 'color', 'rotation', 'night'].map((field) => options[field]);
+    const spriteKey = JSON.stringify([w, h, appearance, camera.zoom, dpr, season]);
     const [sx, sy] = project(x, y);
     const z = (options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0);
     const left = sx - h * camera.hw * camera.zoom - 30;
@@ -212,7 +214,8 @@ export function createRenderer(canvas) {
       const destination = ctx;
       ctx = image.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
-      paintHouse(x, y, w, h, options);
+      if (LARGE_FACILITIES.includes(options.recipe)) paintFacility(x, y, w, h, options);
+      else paintHouse(x, y, w, h, options);
       ctx = destination;
       sprite = { image, width: image.width / dpr, height: image.height / dpr };
       // Camera zoom and edits can create variants; bound memory during long play.
@@ -220,6 +223,137 @@ export function createRenderer(canvas) {
       houseSprites.set(spriteKey, sprite);
     }
     ctx.drawImage(sprite.image, left, top, sprite.width, sprite.height);
+  }
+
+  function stationPoint(x, y, w, h, rotation, u, v, z = 0) {
+    // Use the same rotated platform coordinates for the roof, rails and train.
+    const [rx, ry] = [[u, v], [v, 1 - u], [1 - u, 1 - v], [1 - v, u]][rotation ?? 0];
+    return project(x + rx * w, y + ry * h, z);
+  }
+
+  function paintFacility(x, y, w, h, options) {
+    const s = camera.zoom;
+    const roof = options.color;
+    const point = (u, v, z = 0) => project(x + u * w, y + v * h, z);
+    const slab = (fill) => polygon([point(0, 0), point(1, 0), point(1, 1), point(0, 1)], fill, '#a8bba6');
+    const starShape = (center, radius, fill) => polygon(Array.from({ length: 10 }, (_, i) => {
+      const angle = -Math.PI / 2 + i * Math.PI / 5;
+      return [center[0] + Math.cos(angle) * radius * (i % 2 ? .45 : 1), center[1] + Math.sin(angle) * radius * (i % 2 ? .45 : 1)];
+    }), fill, '#c7a76e');
+    if (options.recipe === 'amusementPark') {
+      slab('#ded4b0');
+      for (const [u, v] of [[.15, .2], [.85, .2], [.15, .85], [.85, .85]]) flowers(x + u * w, y + v * h, '#e5a9c0', 5);
+      const [cx, cy] = point(.28, .7, 13);
+      ellipse(cx, cy, 26 * s, 12 * s, '#b5d9d0');
+      for (let i = 0; i < 5; i++) {
+        const angle = i / 5 * TAU;
+        line([[cx + Math.cos(angle) * 18 * s, cy + Math.sin(angle) * 6 * s], [cx + Math.cos(angle) * 18 * s, cy - 30 * s]], '#dfbd78', 2 * s);
+      }
+      polygon([[cx - 29 * s, cy - 26 * s], [cx, cy - 50 * s], [cx + 29 * s, cy - 26 * s]], roof, '#b47a93');
+      starShape([cx, cy - 49 * s], 7 * s, '#ffe7a0');
+      const foot = point(.63, .38);
+      const hub = point(.63, .38, 60);
+      line([[foot[0] - 26 * s, foot[1]], hub, [foot[0] + 26 * s, foot[1]]], '#98afb7', 5 * s);
+      const gate = point(.55, 1);
+      line([[gate[0] - 28 * s, gate[1]], [gate[0] - 28 * s, gate[1] - 26 * s], [gate[0] + 28 * s, gate[1] - 26 * s], [gate[0] + 28 * s, gate[1]]], '#ddad79', 4 * s);
+      starShape([gate[0], gate[1] - 28 * s], 10 * s, '#ffe7a0');
+      return;
+    }
+    if (options.recipe === 'station') {
+      const platformPoint = (u, v, z = 0) => stationPoint(x, y, w, h, options.rotation, u, v, z);
+      slab('#c6c9bc');
+      for (const v of [.7, .92]) line([platformPoint(0, v, 3), platformPoint(1, v, 3)], '#74868a', 2 * s);
+      for (let i = 0; i < 10; i++) line([platformPoint(i / 10, .65, 2), platformPoint(i / 10, .98, 2)], '#9d8266', 3 * s);
+      for (const u of [.08, .45, .92]) line([platformPoint(u, .35), platformPoint(u, .35, 39)], '#a58d73', 5 * s);
+      polygon([platformPoint(0, .05, 41), platformPoint(1, .05, 41), platformPoint(1, .6, 41), platformPoint(0, .6, 41)], roof, '#668b9b');
+      line([platformPoint(0, .6, 41), platformPoint(1, .6, 41)], '#f4dfac', 4 * s);
+      const clock = platformPoint(.5, .6, 49);
+      ellipse(...clock, 11 * s, 11 * s, '#f6e8bd');
+      line([[clock[0], clock[1] - 6 * s], clock, [clock[0] + 5 * s, clock[1]]], '#667d82', 2 * s);
+      return;
+    }
+    if (options.recipe === 'aquarium') {
+      paintHouse(x, y, w, h, { ...options, recipe: undefined, wall: 'seaGlass', roof: 'dome', windows: 0 });
+      const tank = [point(.06, 1, 6), point(.94, 1, 6), point(.94, 1, 34), point(.06, 1, 34)];
+      polygon(tank, '#287f9d', '#d5f1d7');
+      for (let i = 0; i < 5; i++) {
+        const [fx, fy] = point(.16 + i * .15, 1, 12 + i % 2 * 13);
+        ellipse(fx, fy, 5 * s, 3 * s, i % 2 ? '#f7d391' : '#9fe4d4');
+        polygon([[fx - 4 * s, fy], [fx - 9 * s, fy - 4 * s], [fx - 9 * s, fy + 4 * s]], '#c5e6db');
+        ellipse(fx + 2 * s, fy - s, .8 * s, .8 * s, '#275e70');
+        ellipse(fx + 6 * s, fy - 7 * s, 1.5 * s, 1.5 * s, '#d0fbef');
+      }
+      const crest = point(.5, .5, 84);
+      ellipse(...crest, 15 * s, 7 * s, '#f5d299');
+      polygon([[crest[0] - 12 * s, crest[1]], [crest[0] - 22 * s, crest[1] - 8 * s], [crest[0] - 22 * s, crest[1] + 8 * s]], '#f5d299');
+      return;
+    }
+    slab('#d8dfbe');
+    if (options.recipe === 'mansion') {
+      paintHouse(x + .15, y + .15, w - .3, h * .6, { ...options, recipe: undefined, wall: 'marble', windows: 4 });
+      for (const u of [.2, .4, .6, .8]) line([point(u, .75), point(u, .75, 33)], '#f6eddb', 5 * s);
+      line([point(.12, .75, 34), point(.88, .75, 34)], '#d9c394', 5 * s);
+      flowers(x + .3, y + h - .2, '#e2adc0', 8);
+      flowers(x + w - .3, y + h - .2, '#e2adc0', 8);
+      const pool = point(.5, .92);
+      ellipse(...pool, 17 * s, 7 * s, '#a4ced0');
+      ellipse(pool[0], pool[1] - 7 * s, 6 * s, 4 * s, '#f1e6c8');
+      return;
+    }
+    // Four corner towers make the castle readable from every footprint rotation.
+    paintHouse(x + .3, y + .2, w - .6, h - .55, { ...options, recipe: undefined, wall: 'marble', roof: 'flat', windows: 4 });
+    for (const [u, v] of [[.1, .12], [.9, .12], [.1, .9], [.9, .9]]) {
+      const base = point(u, v);
+      const top = point(u, v, 62);
+      polygon([[base[0] - 11 * s, base[1]], [base[0] + 11 * s, base[1]], [top[0] + 11 * s, top[1]], [top[0] - 11 * s, top[1]]], '#e9e2d8', '#ada7ae');
+      ellipse(...top, 11 * s, 5 * s, '#f6eedc');
+      polygon([[top[0] - 15 * s, top[1]], [top[0], top[1] - 29 * s], [top[0] + 15 * s, top[1]]], roof, '#597b9d');
+      line([[top[0], top[1] - 27 * s], [top[0], top[1] - 43 * s]], '#dbbd79', 2 * s);
+      polygon([[top[0], top[1] - 43 * s], [top[0] + 14 * s, top[1] - 38 * s], [top[0], top[1] - 33 * s]], '#e8b1cd');
+      ellipse(top[0], top[1] + 16 * s, 3 * s, 7 * s, options.night ? '#ffe1a0' : '#82b4cd');
+    }
+    const gate = point(.5, 1);
+    ctx.fillStyle = '#89719d';
+    ctx.beginPath();
+    ctx.roundRect(gate[0] - 13 * s, gate[1] - 31 * s, 26 * s, 32 * s, [13 * s, 13 * s, 0, 0]);
+    ctx.fill();
+    starShape([gate[0], gate[1] - 46 * s], 10 * s, '#ffe6a0');
+    for (let i = 0; i < 4; i++) crystal(x + .6 + i * (w - 1.2) / 3, y + h - .15, .3, ['#efb6cd', '#a1d9cc', '#abc9ef', '#c9b6ec'][i]);
+  }
+
+  function facilityMotion(building, x, y, w, h, time, reduced) {
+    const s = camera.zoom;
+    if (building.recipe === 'amusementPark') {
+      const hub = project(x + w * .63, y + h * .38, 60);
+      ctx.beginPath();
+      ctx.ellipse(...hub, 34 * s, 36 * s, 0, 0, TAU);
+      ctx.strokeStyle = '#eee0af';
+      ctx.lineWidth = 3 * s;
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const angle = i / 8 * TAU + (reduced ? 0 : time * .16);
+        const car = [hub[0] + Math.cos(angle) * 34 * s, hub[1] + Math.sin(angle) * 36 * s];
+        line([hub, car], '#b4c6c9', 1.5 * s);
+        ellipse(car[0], car[1] + 4 * s, 6 * s, 7 * s, ['#d997b2', '#edc779', '#83b9c4', '#a9c791'][i % 4]);
+      }
+      ellipse(...hub, 5 * s, 5 * s, '#f8d582');
+    }
+    if (building.recipe === 'station') {
+      const phase = reduced ? .5 : time % 18 / 4;
+      if (phase > 1) return;
+      const u = (.25 + phase * (building.w - .8)) / building.w;
+      const [sx, sy] = stationPoint(x, y, w, h, building.rotation, u, .81, 9);
+      ctx.fillStyle = '#d4b379';
+      ctx.beginPath();
+      ctx.roundRect(sx - 17 * s, sy - 19 * s, 34 * s, 20 * s, 5 * s);
+      ctx.fill();
+      line([[sx - 15 * s, sy - 19 * s], [sx + 14 * s, sy - 19 * s]], '#7da5ad', 4 * s);
+      for (const offset of [-9, 3]) {
+        ctx.fillStyle = '#d1f0e6';
+        ctx.fillRect(sx + offset * s, sy - 14 * s, 8 * s, 7 * s);
+        ellipse(sx + offset * s, sy + 2 * s, 3 * s, 3 * s, '#687b7e');
+      }
+    }
   }
 
   function paintHouse(x, y, w = 2, h = 2, options = {}) {
@@ -474,6 +608,27 @@ export function createRenderer(canvas) {
     const [sx, sy] = project(x + .5, y + .5);
     const s = camera.zoom;
     switch (building.recipe) {
+      case 'petArch':
+        line([[sx - 16 * s, sy], [sx - 16 * s, sy - 28 * s], [sx - 10 * s, sy - 39 * s], [sx + 10 * s, sy - 39 * s], [sx + 16 * s, sy - 28 * s], [sx + 16 * s, sy]], '#d9b67f', 5 * s);
+        ellipse(sx, sy - 36 * s, 6 * s, 5 * s, '#bf8c9e');
+        for (let i = 0; i < 3; i++) ellipse(sx + (i - 1) * 6 * s, sy - (43 + i % 2 * 3) * s, 3 * s, 4 * s, '#bf8c9e');
+        flowers(x, y + .5, '#e6acc0', 4);
+        break;
+      case 'starObject':
+        ellipse(sx, sy, 13 * s, 5 * s, '#bcc9cc');
+        line([[sx, sy], [sx, sy - 24 * s]], '#b1a1c4', 5 * s);
+        polygon(Array.from({ length: 10 }, (_, i) => {
+          const angle = -Math.PI / 2 + i * Math.PI / 5;
+          const radius = (i % 2 ? 7 : 16) * s;
+          return [sx + Math.cos(angle) * radius, sy - 30 * s + Math.sin(angle) * radius];
+        }), '#f7db87', '#b7a0bf');
+        break;
+      case 'trophy':
+        line([[sx - 9 * s, sy], [sx + 9 * s, sy]], '#a49e9c', 6 * s);
+        line([[sx, sy - 3 * s], [sx, sy - 22 * s]], '#c9a261', 5 * s);
+        line([[sx - 10 * s, sy - 33 * s], [sx - 18 * s, sy - 31 * s], [sx - 14 * s, sy - 19 * s], [sx, sy - 17 * s], [sx + 14 * s, sy - 19 * s], [sx + 18 * s, sy - 31 * s], [sx + 10 * s, sy - 33 * s]], '#d7b471', 3 * s);
+        polygon([[sx - 12 * s, sy - 35 * s], [sx + 12 * s, sy - 35 * s], [sx + 8 * s, sy - 19 * s], [sx, sy - 15 * s], [sx - 8 * s, sy - 19 * s]], '#edca7f', '#bb995c');
+        break;
       case 'flowerArch':
         line([[sx - 16 * s, sy], [sx - 16 * s, sy - 30 * s], [sx - 10 * s, sy - 42 * s], [sx + 10 * s, sy - 42 * s], [sx + 16 * s, sy - 30 * s], [sx + 16 * s, sy]], '#d6bb83', 4 * s);
         for (let i = 0; i < 9; i++) {
@@ -610,7 +765,25 @@ export function createRenderer(canvas) {
   }
 
   function drawFestival(id, elapsed, reduced) {
-    if (id === 'summer') {
+    const ribbon = id === 'contest' ? bestRibbon(chestState) : null;
+    if (id === 'meteor') {
+      for (let i = 0; i < 4; i++) {
+        const phase = reduced ? .5 : (elapsed * .15 + i * .27) % 1;
+        const px = width * (.15 + i * .2) + (phase - .5) * 60;
+        const py = height * (.08 + i % 2 * .14) + phase * 32;
+        if (!reduced) line([[px - 34, py - 16], [px, py]], '#d5eeff', 2);
+        polygon([[px - 5, py], [px, py - 7], [px + 5, py], [px, py + 7]], '#fff1bb');
+      }
+    } else if (id === 'contest') {
+      for (let i = 0; i < 18; i++) {
+        const px = grain(i, 7) * width;
+        const py = reduced ? height * (.1 + grain(i, 9) * .35) : (grain(i, 9) * height + elapsed * 16) % height;
+        polygon([[px - 3, py], [px, py - 4], [px + 3, py], [px, py + 4]], ['#edc779', '#d6b4df', '#96cfbe'][i % 3]);
+      }
+    } else if (id === 'pets') {
+      const ball = project(16.5 + (reduced ? 0 : Math.sin(elapsed) * .7), 9.3, 3);
+      ellipse(...ball, 5 * camera.zoom, 5 * camera.zoom, '#e6b375');
+    } else if (id === 'summer') {
       for (let i = 0; i < 3; i++) {
         const phase = reduced ? .6 : (elapsed * .22 + i * .31) % 1;
         const radius = 10 + phase * Math.min(58, width * .12);
@@ -642,7 +815,7 @@ export function createRenderer(canvas) {
         }
       }
     }
-    label(`${FESTIVALS[id].name} ♪`, width / 2, height - 32, '#6e6577', '#fff3e7', 12);
+    label(ribbon ? `コンテスト・${ribbon.name} ♪` : `${FESTIVALS[id].name} ♪`, width / 2, height - 32, '#6e6577', '#fff3e7', 12);
   }
 
   function drawTown(state, view) {
@@ -655,7 +828,7 @@ export function createRenderer(canvas) {
     const time = view.reduced ? 0 : view.time;
     const celebrating = view.festivalElapsed !== null && view.festivalElapsed !== undefined;
     const festivalKind = view.festivalKind || 'spring';
-    const night = (celebrating && festivalKind === 'summer') || (view.night ?? Math.floor(view.time / 180) % 2 === 1);
+    const night = (celebrating && ['summer', 'meteor'].includes(festivalKind)) || (view.night ?? Math.floor((view.reduced ? 0 : view.time) / 180) % 2 === 1);
     // Cache the landscape; actors, fountain jets and lamps still animate every frame.
     const nextSceneryKey = JSON.stringify([width, height, canvas.width, canvas.height, camera, night, season, view.showGrid, state.land, view.landSelection, Math.floor(time * 2)]);
     if (sceneryKey === nextSceneryKey) {
@@ -828,11 +1001,15 @@ export function createRenderer(canvas) {
     for (const building of state.buildings) {
       const w = building.rotation % 2 ? building.h : building.w;
       const h = building.rotation % 2 ? building.w : building.h;
+      const [bx, by] = project(building.x + 8, building.y + 10);
+      // Include tower tops and shadows; distant districts need no building pixels.
+      if (bx + w * camera.hw * s + 60 < 0 || bx - h * camera.hw * s - 60 > width || by + (w + h) * camera.hh * s + 60 < 0 || by - 140 * s - 60 > height) continue;
       objects.push({ depth: building.x + building.y + 18 + w + h, draw: () => {
         const x = building.x + 8;
         const y = building.y + 10;
-        if (['home', 'shop', 'public', 'leisure', 'special'].includes(building.kind) && !['star', 'petLand', 'rainbowGate'].includes(building.recipe)) house(x, y, w, h, { ...building, night });
+        if ((LARGE_FACILITIES.includes(building.recipe) || ['home', 'shop', 'public', 'leisure', 'special'].includes(building.kind)) && !['star', 'petLand', 'rainbowGate'].includes(building.recipe)) house(x, y, w, h, { ...building, night });
         else decor({ ...building, night }, x, y);
+        facilityMotion(building, x, y, w, h, time, view.reduced);
       } });
     }
     if (state.land.length) {
@@ -843,7 +1020,7 @@ export function createRenderer(canvas) {
     for (const resident of residentScene(state, time, gatheringTime, view.residentCount ?? 3, festivalKind)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
       character(resident.x, resident.y, resident.color, false, time);
       character(resident.companion.x, resident.companion.y, resident.pet, true, time + 1);
-      if (resident.visiting) {
+      if (resident.visiting && !(celebrating && festivalKind === 'pets')) {
         const [rx, ry] = project(resident.x, resident.y, 1.2);
         label(celebrating && festivalKind !== 'spring' ? '♪' : resident.use || '♪', rx, ry - 35 * s, '#597c60', '#fff9e8e0', 10);
       }
@@ -853,7 +1030,7 @@ export function createRenderer(canvas) {
       ellipse(px, py + 3, 14 * s, 5 * s, '#f5e6a29c');
       character(view.player.x, view.player.y, '#548eae', false, time);
     } });
-    for (const pet of petScene(state, time, view.player, view.moving)) {
+    for (const pet of petScene(state, time, view.player, view.moving, celebrating && festivalKind === 'pets' ? gatheringTime : null)) {
       const species = PETS.find((p) => p.id === pet.species);
       objects.push({ depth: pet.x + pet.y + .3, draw: () => {
         const reacting = view.petMoment?.id === pet.id && view.petMoment.until > time;
@@ -861,7 +1038,7 @@ export function createRenderer(canvas) {
         character(pet.x, pet.y - bounce, species.color, true, time, species.id);
         if (reacting || pet.visiting) {
           const [px, py] = project(pet.x, pet.y, .9);
-          label(reacting ? (view.petMoment.care === 'toy' ? '● ♪' : '♥') : 'ボールあそび ♪', px, py - 35 * s, '#b66c8e', '#fff9eb', 10);
+          label(pet.celebrating ? '♪' : reacting ? (view.petMoment.care === 'toy' ? '● ♪' : '♥') : 'ボールあそび ♪', px, py - 35 * s, '#b66c8e', '#fff9eb', 10);
         }
       } });
     }
@@ -884,8 +1061,9 @@ export function createRenderer(canvas) {
       }
       ctx.save();
       ctx.globalAlpha = .6;
-      if (['home', 'shop', 'public', 'leisure', 'special'].includes(b.kind) && !['star', 'petLand', 'rainbowGate'].includes(b.recipe)) {
+      if ((LARGE_FACILITIES.includes(b.recipe) || ['home', 'shop', 'public', 'leisure', 'special'].includes(b.kind)) && !['star', 'petLand', 'rainbowGate'].includes(b.recipe)) {
         house(b.x + 8, b.y + 10, b.rotation % 2 ? b.h : b.w, b.rotation % 2 ? b.w : b.h, b);
+        facilityMotion(b, b.x + 8, b.y + 10, b.rotation % 2 ? b.h : b.w, b.rotation % 2 ? b.w : b.h, 0, true);
       } else decor({ ...b, night }, b.x + 8, b.y + 10);
       ctx.restore();
       const w = b.rotation % 2 ? b.h : b.w;

@@ -14,9 +14,21 @@ export function petReaction(pet, action) {
   return reactions[action]?.[level >= 5 ? 2 : level >= 3 ? 1 : 0] || '';
 }
 
-export function petScene(state, time, player, moving = false) {
+export function petScene(state, time, player, moving = false, festivalElapsed = null) {
   const facilities = state.buildings.filter((b) => ['petLand', 'park', 'petHouse', 'flower'].includes(b.recipe));
   return state.pets.map((pet, index) => {
+    if (festivalElapsed !== null) {
+      const angle = index * Math.PI * 2 / state.pets.length;
+      const target = [16.5 + Math.cos(angle) * 1.2, 9.3 + Math.sin(angle) * .4];
+      const journey = Math.min(1, Math.max(0, festivalElapsed) / 6);
+      const route = townRoute(state, RESIDENTS.map((resident) => resident.home), [player.x, player.y], target);
+      const position = routePosition(route, journey);
+      if (journey === 1) {
+        position.x += Math.sin(time * 2 + index) * .18;
+        position.y += Math.cos(time * 2 + index) * .1;
+      }
+      return { ...pet, ...position, activity: '広場でみんなとあそぶ', celebrating: true };
+    }
     const active = pet.id === state.activePet;
     const phase = (time + index * 5) % 24;
     if (active && (moving || phase < 6)) return { ...pet, ...walkPoint({ x: player.x - .7, y: player.y + .4 }), activity: 'いっしょにおさんぽ' };

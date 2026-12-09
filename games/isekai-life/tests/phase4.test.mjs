@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLife, transact, recipeUnlocked, calendar, evaluation } from '../src/sim/life.js';
-import { FESTIVALS, festivalStatus, festivalHeld, festivalKey } from '../src/sim/festivals.js';
+import { FESTIVALS, SEASONS, festivalStatus, festivalHeld, festivalKey } from '../src/sim/festivals.js';
 import { RECIPES } from '../src/data/content.js';
 import { achievements } from '../src/sim/collections.js';
 import { validateSave, importSave } from '../src/sim/save.js';
 import { residentScene } from '../src/sim/residents.js';
 import { festivalTown as town } from './festival-fixture.mjs';
 
-for (const id of Object.keys(FESTIVALS)) {
+for (const id of SEASONS) {
   test(`${id}: missing conditions reject without changing the town`, () => {
     const state = town();
     const festival = FESTIVALS[id];
@@ -71,7 +71,7 @@ test('alternative facilities count by building, and winter accepts either park o
 });
 
 test('each souvenir unlocks only from its festival; building, reload and removal return exact materials', () => {
-  for (const [recipe, definition] of Object.entries(RECIPES).filter(([, r]) => r.festival)) {
+  for (const [recipe, definition] of Object.entries(RECIPES).filter(([, r]) => SEASONS.includes(r.festival))) {
     const state = town();
     assert.equal(recipeUnlocked(state, definition), false);
     assert.throws(() => transact(state, { type: 'build', recipe, x: 0, y: 1 }));
@@ -104,7 +104,7 @@ test('old spring ledgers unlock the flower arch without new fields or schema cha
 test('four festivals across different years award a persistent selectable title', () => {
   let state = town();
   let year = 0;
-  for (const id of Object.keys(FESTIVALS)) {
+  for (const id of SEASONS) {
     assert.equal(achievements(state).find((a) => a.id === 'festivals').earned, false);
     state.jobs = year++ * 28;
     state = transact(state, { type: 'festival', festival: id });
@@ -126,7 +126,7 @@ test('calendar seasons use the sum of work and adventures, including year bounda
 
 test('residents gather reproducibly at seasonal facilities with the correct celebration', () => {
   const state = town();
-  for (const id of Object.keys(FESTIVALS)) {
+  for (const id of SEASONS) {
     const residents = residentScene(state, 15, 7, 3, id);
     assert.ok(residents.every((r) => r.visiting && r.use === `${FESTIVALS[id].name} ♪`));
     assert.deepEqual(residents, residentScene(state, 15, 7, 3, id));

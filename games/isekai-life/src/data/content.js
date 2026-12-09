@@ -42,6 +42,9 @@ export const RECIPES = {
   lantern: { name: 'ちょうちん', w: 1, h: 1, cost: { wood: 2, glass: 1 }, kind: 'decor', unlock: 0, festival: 'summer' },
   scarecrow: { name: 'かかし', w: 1, h: 1, cost: { wood: 3, plant: 1 }, kind: 'decor', unlock: 0, festival: 'autumn' },
   snowman: { name: '雪だるま', w: 1, h: 1, cost: { glass: 1, stone: 1 }, kind: 'decor', unlock: 0, festival: 'winter' },
+  starObject: { name: 'ほしのオブジェ', w: 1, h: 1, cost: { stone: 1, wood: 2 }, kind: 'decor', unlock: 0, festival: 'meteor' },
+  petArch: { name: 'ペットのアーチ', w: 1, h: 1, cost: { wood: 4, plant: 2 }, kind: 'decor', unlock: 0, festival: 'pets' },
+  trophy: { name: 'トロフィー', w: 1, h: 1, cost: { stone: 1, wood: 2 }, kind: 'decor', unlock: 0, festival: 'contest' },
   star: { name: '水晶の庭', w: 1, h: 1, cost: { crystal: 1 }, kind: 'special', unlock: 12 },
   beacon: { name: '星のあかり', w: 1, h: 1, cost: { crystal: 1, space: 1 }, kind: 'decor', unlock: 0 },
   seaLight: { name: '海のあかり', w: 1, h: 1, cost: { seaGlass: 1 }, kind: 'decor', unlock: 0 },
@@ -60,6 +63,11 @@ export const RECIPES = {
   observatory: { name: '天文台', w: 2, h: 2, cost: { stone: 5, glass: 4, crystal: 2 }, kind: 'special', unlock: 25, rank: 1, wall: 'stone', roof: 'dome' },
   spaceport: { name: '宇宙港', w: 3, h: 2, cost: { space: 8, crystal: 2, glass: 3 }, kind: 'special', unlock: 40, rank: 2, wall: 'space', roof: 'flat' },
   rainbowGate: { name: 'にじの広場', w: 2, h: 2, cost: { rainbow: 2, crystal: 1, plant: 4 }, kind: 'special', unlock: 25, rank: 2 },
+  station: { name: 'えき', w: 3, h: 1, cost: { brick: 16, wood: 20, glass: 3 }, kind: 'transport', unlock: 15, rank: 1 },
+  mansion: { name: 'ごうてい', w: 3, h: 3, cost: { marble: 8, timber: 20, glass: 6 }, kind: 'home', unlock: 30, rank: 2 },
+  aquarium: { name: 'すいぞくかん', w: 3, h: 2, cost: { stone: 8, glass: 8, seaGlass: 2 }, kind: 'leisure', unlock: 30, rank: 2 },
+  amusementPark: { name: 'ゆうえんち', w: 3, h: 3, cost: { space: 10, crystal: 3, timber: 12, plant: 10 }, kind: 'leisure', unlock: 40, rank: 3 },
+  castle: { name: 'おしろ', w: 4, h: 3, cost: { marble: 16, timber: 16, rainbow: 4, crystal: 2 }, kind: 'home', unlock: 50, rank: 4 },
 };
 
 export const BUILD_CATEGORIES = { home: '住宅', shop: 'おみせ', public: '公共', leisure: 'あそび', transport: '交通', path: '道・橋', nature: '自然', special: '特別', decor: 'かざり' };
