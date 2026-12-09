@@ -1,5 +1,24 @@
 [
   {
+    "id": "chikasheru",
+    "title": "ちかしぇる 〜わたしだけのひみつ基地〜",
+    "titleKana": "ちかしぇる わたしだけの ひみつきち",
+    "description": "ちかを ほって、すきな ものを ぜんぶ つめこもう！ まちで はたらいて、かわいくて かっこいい ひみつきちを つくる ゲーム。",
+    "tags": [
+      "ひみつきち",
+      "もようがえ",
+      "おしごと",
+      "たんけん"
+    ],
+    "author": "原案: こどもチーム",
+    "status": "playable",
+    "version": "1.0.0",
+    "themeColor": "#c98d58",
+    "entry": "index.html",
+    "thumbnail": "assets/thumbnail.webp",
+    "addedAt": "2026-12-09"
+  },
+  {
     "id": "isekai-life",
     "title": "異世界ライフクリエイター",
     "titleKana": "いせかいらいふくりえいたー",

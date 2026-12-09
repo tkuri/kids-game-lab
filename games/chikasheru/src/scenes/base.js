@@ -1,0 +1,1185 @@
+// The secret base: walk around, play with furniture, redecorate, dig and build.
+import { FURNITURE, CONNECTORS, STAT_ICONS } from '../data/catalog.js';
+import { COLS, FLOORS_DEEP, BLOCK_TILES, TILES, ENTRANCE_X, RESIDENTS } from '../data/world.js';
+import {
+  isOpen, blockOf, roomAtTile, segmentAt, findPath, canPlace, placeItem, moveItem, removeItem, itemAtPoint,
+  canDig, wallState, placeConnector, canPlaceConnector, removeConnector, roomSpan, deepestFloor, splitRoom, mergeRooms,
+  setSecretDoor, roomIds,
+} from '../sim/base.js';
+import { buildRoom, visitorComment, addFriend, isNight } from '../sim/progress.js';
+import { roomName } from '../sim/score.js';
+import { addToCollection, ownedCount } from '../sim/state.js';
+import {
+  drawBase, tileFromWorld, SURF, PITCH, WORLD_W, WORLD_H, ROOM_H, roomTop, floorY, BLOCK_W, doorAnim,
+} from '../render/base-view.js';
+import { TILE } from '../render/paint.js';
+import { sfx } from '../audio.js';
+import { $, el, toast, openPanel, closePanel, button, itemThumb, panelOpen } from '../ui.js';
+import { useItem, PLAY_LABEL } from './activities.js';
+import { openRoomStyle } from '../panels/room.js';
+import { openPetPanel } from '../panels/pets.js';
+import { snapshotPhoto } from '../panels/menu.js';
+
+const TABS = [
+  ['all', 'ぜんぶ'], ['main', 'かぐ'], ['small', 'こもの'], ['back', 'かべ'], ['ceil', 'てんじょう'], ['rug', 'ゆか'],
+];
+
+export function baseScene(app) {
+  const cam = { x: 700, y: 400, z: 1, free: false };
+  let mode = 'play';
+  let overview = false;
+  const player = { f: 0, x: 14.5, facing: 1, action: 'idle', phase: 0, path: [], ride: null, busy: 0, then: null, bubble: null, bubbleT: 0 };
+  let pets = [];
+  let visitors = [];
+  const trail = [];
+  let selected = null; // uid of a placed item (edit) or connector (build)
+  let selectedRoom = null;
+  let drag = null; // {kind:'new'|'move', id, uid, color, ghost, sx, sy}
+  let picked = null; // tray item chosen with a tap: {id, color}
+  let trayTab = 'all';
+  let undo = [];
+  let pointerStart = null;
+  let pinch = null;
+  let pendingConnector = null;
+  let lastTrail = 0;
+  let digged = null;
+
+  const S = () => app.state;
+  const creator = () => S().mode === 'creator';
+
+  // ---------- camera ----------
+  const toScreen = (wx, wy) => ({ x: (wx - cam.x) * cam.z + app.w / 2, y: (wy - cam.y) * cam.z + app.h / 2 });
+  const toWorld = (sx, sy) => ({ x: (sx - app.w / 2) / cam.z + cam.x, y: (sy - app.h / 2) / cam.z + cam.y });
+  const minZoom = () => Math.min(app.w / WORLD_W, (app.h - 120) / (SURF + (deepestFloor(S().base) + 2) * PITCH)) * 0.98;
+  const walkZoom = () => Math.max(minZoom(), Math.min(1.6, (app.h - 150) / (PITCH * 1.35), app.w / (BLOCK_W * 3.2)));
+
+  function clampCam() {
+    const halfW = app.w / 2 / cam.z;
+    const halfH = app.h / 2 / cam.z;
+    const maxY = SURF + (Math.min(FLOORS_DEEP - 1, deepestFloor(S().base) + 1) + 1) * PITCH + 40;
+    cam.x = WORLD_W < halfW * 2 ? WORLD_W / 2 : Math.max(halfW, Math.min(WORLD_W - halfW, cam.x));
+    cam.y = maxY < halfH * 2 ? maxY / 2 : Math.max(halfH - 60 / cam.z, Math.min(maxY - halfH + 80 / cam.z, cam.y));
+  }
+
+  function playerWorld() {
+    if (player.ride) return { x: player.ride.x, y: player.ride.y };
+    if (player.f < 0) return { x: ENTRANCE_X * TILE + TILE / 2, y: SURF - 30 };
+    return { x: player.x * TILE, y: floorY(player.f) - 2 };
+  }
+
+  function setOverview(on) {
+    overview = on;
+    cam.free = false;
+    if (on) {
+      cam.z = minZoom();
+      cam.x = WORLD_W / 2;
+      cam.y = (SURF + (deepestFloor(S().base) + 2) * PITCH) / 2;
+    } else cam.z = walkZoom();
+    clampCam();
+    buildBar();
+  }
+
+  // ---------- actors ----------
+  function spawnActors() {
+    const s = S();
+    pets = s.pets.map((p) => ({ pet: p, f: Math.max(0, Math.min(FLOORS_DEEP - 1, p.f || 0)), x: p.x || 15, facing: 1, target: null, wait: Math.random() * 2, action: 'idle', t: Math.random() * 10 }));
+    for (const a of pets) if (!segmentAt(s.base, a.f, a.x)) Object.assign(a, { f: 0, x: 15 });
+    visitors = s.daily.visitors.map((id, i) => ({ id, res: RESIDENTS.find((r) => r.id === id), f: 0, x: 14 + i, facing: 1, path: [], wait: 1 + i, bubble: null, bubbleT: 0, visited: new Set() }));
+  }
+
+  function wanderTarget(f, x) {
+    const seg = segmentAt(S().base, f, x);
+    if (!seg) return x;
+    return seg.x0 + 0.6 + Math.random() * (seg.x1 - seg.x0 - 1.2);
+  }
+
+  function updatePets(dt) {
+    const s = S();
+    for (const a of pets) {
+      a.t += dt;
+      if (a.pet.egg) {
+        a.action = 'idle';
+        continue;
+      }
+      if (a.pet.follow && player.f >= 0) {
+        if (a.f !== player.f && !player.ride) {
+          a.f = player.f;
+          a.x = player.x - player.facing * 1.2;
+        }
+        const tx = player.x - player.facing * 1.1;
+        const seg = segmentAt(s.base, a.f, tx);
+        a.target = seg ? tx : a.target;
+      } else if (a.wait > 0) {
+        a.wait -= dt;
+        if (a.wait <= 0) a.target = wanderTarget(a.f, a.x);
+      }
+      if (a.happy > 0) {
+        a.happy -= dt;
+        a.action = 'happy';
+        continue;
+      }
+      if (a.target !== null && a.target !== undefined) {
+        const d = a.target - a.x;
+        if (Math.abs(d) < 0.08) {
+          a.target = null;
+          a.wait = a.pet.follow ? 0.2 : 2 + Math.random() * 4;
+          a.action = Math.random() < 0.3 && !a.pet.follow ? 'sleep' : 'idle';
+        } else {
+          a.facing = Math.sign(d);
+          a.x += Math.sign(d) * Math.min(Math.abs(d), dt * (a.pet.follow ? 4.2 : 1.6));
+          a.action = 'walk';
+        }
+      }
+      a.pet.f = a.f;
+      a.pet.x = Math.round(a.x * 10) / 10;
+    }
+  }
+
+  function updateVisitors(dt) {
+    const s = S();
+    for (const v of visitors) {
+      if (v.bubbleT > 0) v.bubbleT -= dt;
+      if (v.path.length) {
+        stepAlong(v, dt, 2.6);
+        continue;
+      }
+      v.wait -= dt;
+      if (v.wait > 0) continue;
+      // Pick a room to visit; comment on it when arriving.
+      const ids = roomIds(s.base).filter((id) => !v.visited.has(id));
+      const pool = ids.length ? ids : roomIds(s.base);
+      const id = pool[Math.floor(Math.random() * pool.length)];
+      const span = roomSpan(s.base, id);
+      if (!span) continue;
+      const path = findPath(s.base, { f: v.f, x: v.x }, { f: span.f, x: span.x0 + 1 + Math.random() * (span.x1 - span.x0 - 2) });
+      if (path) {
+        v.path = path;
+        v.room = id;
+      }
+      v.wait = 7 + Math.random() * 5;
+    }
+  }
+
+  // Shared walking along a path of steps {f,x,ride}.
+  function stepAlong(a, dt, speed) {
+    const step = a.path[0];
+    if (!step) return true;
+    if (a.ride) {
+      const r = a.ride;
+      r.k = Math.min(1, r.k + dt * r.speed / Math.max(1, Math.abs(r.to - r.from)));
+      const y0 = r.from < 0 ? SURF - 30 : floorY(r.from) - 2;
+      const y1 = r.to < 0 ? SURF - 30 : floorY(r.to) - 2;
+      r.y = y0 + (y1 - y0) * r.k;
+      r.x = r.cx + (r.type === 'slide' ? Math.sin(r.k * Math.abs(r.to - r.from) * 3) * 16 : 0);
+      if (r.k >= 1) {
+        a.f = r.to;
+        a.x = r.cx / TILE;
+        a.ride = null;
+        a.path.shift();
+      }
+      return false;
+    }
+    if (step.ride) {
+      const c = S().base.connectors.find((cc) => cc.uid === step.ride);
+      if (!c) {
+        a.path = [];
+        return true;
+      }
+      const def = CONNECTORS[c.type];
+      a.ride = { uid: c.uid, type: c.type, from: a.f, to: step.f, k: 0, speed: 1.6 * def.speed, cx: c.x * TILE + TILE / 2, x: c.x * TILE + TILE / 2, y: floorY(Math.max(0, a.f)) };
+      if (a === player) sfx(c.type === 'slide' ? 'jump' : 'tap');
+      return false;
+    }
+    if (step.f !== a.f) {
+      a.path = [];
+      return true;
+    }
+    const d = step.x - a.x;
+    if (Math.abs(d) < 0.05) {
+      a.path.shift();
+      return !a.path.length;
+    }
+    a.facing = Math.sign(d);
+    const before = a.x;
+    a.x += Math.sign(d) * Math.min(Math.abs(d), dt * speed);
+    a.phase = (a.phase || 0) + dt * 12;
+    // Secret bookshelf doors slide open when someone passes.
+    for (const door of S().base.secretDoors) {
+      if (door.f !== a.f) continue;
+      const bx = door.b * BLOCK_TILES;
+      if (Math.abs(a.x - bx) < 1.2) {
+        const key = `${door.f},${door.b}`;
+        if (!doorAnim[key] && a === player) sfx('door');
+        doorAnim[key] = Math.min(1, (doorAnim[key] || 0) + dt * 4);
+      }
+    }
+    void before;
+    return false;
+  }
+
+  function updatePlayer(dt) {
+    const s = S();
+    if (player.busy > 0) {
+      player.busy -= dt;
+      if (player.busy <= 0) {
+        player.action = 'idle';
+        player.busyDone?.();
+        player.busyDone = null;
+      }
+      return;
+    }
+    // Keyboard walking
+    const left = app.keys.has('arrowleft') || app.keys.has('a');
+    const right = app.keys.has('arrowright') || app.keys.has('d');
+    if ((left || right) && !player.ride && player.f >= 0 && !panelOpen()) {
+      player.path = [];
+      player.then = null;
+      const dir = right ? 1 : -1;
+      const seg = segmentAt(s.base, player.f, player.x);
+      const nx = player.x + dir * dt * 4;
+      if (seg && nx > seg.x0 + 0.4 && nx < seg.x1 - 0.4) player.x = nx;
+      player.facing = dir;
+      player.phase += dt * 12;
+      player.action = 'walk';
+      cam.free = false;
+      return;
+    }
+    if (player.path.length || player.ride) {
+      const done = stepAlong(player, dt, 4.2);
+      player.action = player.ride ? (player.ride.type === 'ladder' ? 'climb' : 'idle') : 'walk';
+      if (player.f > (s.stats.deepestVisit || 0)) {
+        s.stats.deepestVisit = player.f;
+        app.after();
+      }
+      if (done && !player.path.length && !player.ride) {
+        player.action = 'idle';
+        if (player.f < 0) {
+          leaveForTown();
+          return;
+        }
+        const fn = player.then;
+        player.then = null;
+        fn?.();
+      }
+    } else if (player.action === 'walk') player.action = 'idle';
+    // Glowing footprints
+    if (player.action === 'walk' && app.t - lastTrail > 0.18) {
+      lastTrail = app.t;
+      trail.push({ f: player.f, x: player.x * TILE, t: app.t });
+      if (trail.length > 40) trail.shift();
+    }
+    s.player.f = Math.max(0, player.f);
+    s.player.x = Math.round(player.x * 10) / 10;
+  }
+
+  function walkTo(f, x, then = null) {
+    const s = S();
+    const path = findPath(s.base, { f: player.f, x: player.x }, { f, x });
+    if (!path) {
+      toast('そこへは いけないよ。はしごで つなごう！');
+      sfx('bad');
+      return false;
+    }
+    player.path = path;
+    player.then = then;
+    cam.free = false;
+    return true;
+  }
+
+  function leaveForTown() {
+    S().player.where = 'town';
+    app.save(true);
+    app.go('town', { from: 'base' });
+  }
+
+  function climbUpKey(dir) {
+    // Up/down at a connector column.
+    const s = S();
+    const c = s.base.connectors.find((cc) => Math.abs(cc.x + 0.5 - player.x) < 0.7 && player.f >= cc.top && player.f <= cc.bottom);
+    if (!c) return;
+    const def = CONNECTORS[c.type];
+    const to = player.f + dir;
+    if (to < c.top || to > c.bottom) return;
+    if (dir < 0 && !def.both) {
+      toast(`${def.name}は くだりせんようだよ`);
+      return;
+    }
+    player.x = c.x + 0.5;
+    player.path = [{ f: to, x: c.x + 0.5, ride: c.uid }, { f: to, x: c.x + 0.5 }];
+  }
+
+  // ---------- edit helpers ----------
+  function pushUndo() {
+    const s = S();
+    undo.push(JSON.stringify({ base: s.base, furniture: s.inv.furniture, connectors: s.inv.connectors, secretDoors: s.inv.secretDoors, money: s.money }));
+    if (undo.length > 30) undo.shift();
+  }
+
+  function doUndo() {
+    const snap = undo.pop();
+    if (!snap) return;
+    const s = S();
+    const d = JSON.parse(snap);
+    s.base = d.base;
+    s.inv.furniture = d.furniture;
+    s.inv.connectors = d.connectors;
+    s.inv.secretDoors = d.secretDoors;
+    s.money = d.money;
+    selected = null;
+    hideFloat();
+    sfx('pop');
+    toast('ひとつ もどしたよ');
+    refreshTray();
+    app.after();
+  }
+
+  function trayItems() {
+    const s = S();
+    const ids = creator()
+      ? Object.values(FURNITURE).map((f) => f.id)
+      : Object.entries(s.inv.furniture).filter(([, n]) => n > 0).map(([id]) => id);
+    return ids.filter((id) => {
+      const def = FURNITURE[id];
+      if (trayTab === 'all') return true;
+      if (trayTab === 'small') return def.layer === 'main' && def.kind === 'small';
+      if (trayTab === 'main') return def.layer === 'main' && def.kind !== 'small';
+      return def.layer === trayTab;
+    });
+  }
+
+  function refreshTray() {
+    const tray = $('#tray');
+    if (mode !== 'edit' && mode !== 'build') {
+      tray.hidden = true;
+      return;
+    }
+    tray.hidden = false;
+    if (mode === 'build') {
+      const s = S();
+      const items = Object.keys(CONNECTORS).filter((k) => creator() || s.inv.connectors[k] > 0);
+      const things = items.map((type) => {
+        const n = creator() ? '∞' : s.inv.connectors[type];
+        const node = el('button', { class: `thing ${pendingConnector === type ? 'picked' : ''}`, type: 'button', onclick: () => {
+          pendingConnector = pendingConnector === type ? null : type;
+          toast(pendingConnector ? `${CONNECTORS[type].name}: つなぎたい ばしょの うえの かいを タップしてね` : 'やめたよ');
+          refreshTray();
+        } }, el('span', { style: 'font-size:30px' }, { ladder: '🪜', pole: '🧯', slide: '🛝', elevator: '🛗', magic_elevator: '✨' }[type]), el('span', { class: 'nm' }, CONNECTORS[type].name), el('span', { class: 'count' }, n));
+        return node;
+      });
+      if (!things.length) things.push(el('div', { class: 'thing empty' }, el('span', { style: 'font-size:28px' }, '🪜'), el('span', { class: 'nm' }, 'どうぐやで かえるよ')));
+      tray.replaceChildren(el('div', { class: 'items' }, ...things));
+      return;
+    }
+    const tabs = el('div', { class: 'tabs' }, ...TABS.map(([id, label]) => el('button', { type: 'button', class: trayTab === id ? 'on' : '', onclick: () => { trayTab = id; refreshTray(); } }, label)));
+    const ids = trayItems();
+    const s = S();
+    const things = ids.map((id) => {
+      const def = FURNITURE[id];
+      const n = creator() ? '' : s.inv.furniture[id];
+      const node = el('div', { class: `thing ${picked?.id === id ? 'picked' : ''}`, role: 'button', tabindex: '0', 'aria-label': def.name, 'data-item': id },
+        itemThumb(id, def.colors[0], 72, 54), el('span', { class: 'nm' }, def.name), n ? el('span', { class: 'count' }, n) : null);
+      node.addEventListener('pointerdown', (e) => startTrayDrag(e, id));
+      node.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          picked = { id, color: def.colors[0] };
+          toast(`「${def.name}」を おきたい ばしょを タップしてね`);
+          refreshTray();
+        }
+      });
+      return node;
+    });
+    if (!things.length) things.push(el('div', { class: 'thing empty' }, el('span', { style: 'font-size:28px' }, '🛍'), el('span', { class: 'nm' }, 'まちで かおう')));
+    tray.replaceChildren(tabs, el('div', { class: 'items' }, ...things));
+  }
+
+  function startTrayDrag(e, id) {
+    const def = FURNITURE[id];
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    const move = (ev) => {
+      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 12 && ev.clientY < startY - 6) dragging = true;
+      if (dragging) {
+        drag = { kind: 'new', id, color: def.colors[0] };
+        updateGhost(ev.clientX, ev.clientY);
+      }
+    };
+    const upFn = (ev) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', upFn);
+      removeEventListener('pointercancel', upFn);
+      if (dragging) {
+        dropGhost();
+      } else {
+        picked = picked?.id === id ? null : { id, color: def.colors[0] };
+        if (picked) toast(`「${def.name}」を おきたい ばしょを タップしてね`);
+        sfx('pick');
+        refreshTray();
+      }
+      void ev;
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', upFn);
+    addEventListener('pointercancel', upFn);
+  }
+
+  // Ghost position: the pointer holds the item near its bottom centre, snapped to tiles.
+  function ghostAt(def, sx, sy) {
+    const r = app.canvas.getBoundingClientRect();
+    const wpt = toWorld(sx - r.left, sy - r.top);
+    const f = Math.floor((wpt.y - SURF) / PITCH);
+    const x = Math.round(wpt.x / TILE - def.w / 2);
+    let y = 0;
+    if (def.layer === 'ceil') y = 2;
+    else if (def.layer === 'back') y = Math.max(0, Math.min(3 - def.h, Math.round((floorY(f) - wpt.y) / TILE - def.h / 2)));
+    else if (def.layer === 'main' && def.kind === 'small') {
+      // Snap onto a table/shelf when the pointer is above one.
+      const ty = Math.max(0, Math.min(2, Math.floor((floorY(f) - wpt.y) / TILE)));
+      for (let yy = ty; yy >= 0; yy--) {
+        if (canPlace(S().base, def, f, x, yy, drag?.uid ? [drag.uid] : []).ok) {
+          y = yy;
+          break;
+        }
+      }
+    }
+    return { f, x, y };
+  }
+
+  function updateGhost(sx, sy) {
+    if (!drag) return;
+    const def = FURNITURE[drag.id];
+    const g = ghostAt(def, sx, sy);
+    const ignore = drag.uid ? [drag.uid, ...(drag.carried || [])] : [];
+    const check = g.f >= 0 && g.f < FLOORS_DEEP ? canPlace(S().base, def, g.f, g.x, g.y, ignore) : { ok: false, reason: 'へやの なかに おいてね' };
+    drag.ghost = { def, f: Math.max(0, Math.min(FLOORS_DEEP - 1, g.f)), x: g.x, y: g.y, ok: check.ok, reason: check.reason, color: drag.color, flip: drag.flip };
+  }
+
+  function dropGhost() {
+    const d = drag;
+    drag = null;
+    if (!d?.ghost) return;
+    const s = S();
+    const g = d.ghost;
+    if (!g.ok) {
+      sfx('bad');
+      if (g.reason) toast(g.reason);
+      return;
+    }
+    pushUndo();
+    if (d.kind === 'new') {
+      if (ownedCount(s, d.id) <= 0) {
+        undo.pop();
+        return;
+      }
+      const r = placeItem(s.base, d.id, g.f, g.x, g.y, d.color);
+      if (!r.ok) {
+        undo.pop();
+        toast(r.reason);
+        sfx('bad');
+        return;
+      }
+      if (!creator()) s.inv.furniture[d.id] -= 1;
+      addToCollection(s, 'furniture', d.id);
+      s.stats.placed = (s.stats.placed || 0) + 1;
+      selected = r.item.uid;
+      showFloat();
+    } else {
+      const r = moveItem(s.base, d.uid, g.f, g.x, g.y);
+      if (!r.ok) {
+        undo.pop();
+        toast(r.reason);
+        sfx('bad');
+        return;
+      }
+      selected = d.uid;
+      showFloat();
+    }
+    sfx('place');
+    refreshTray();
+    app.after();
+  }
+
+  // Floating tools next to the selected item.
+  function hideFloat() {
+    $('#float-tools').hidden = true;
+  }
+
+  function showFloat() {
+    const s = S();
+    const box = $('#float-tools');
+    if (mode === 'edit' && selected) {
+      const it = s.base.items.find((o) => o.uid === selected);
+      if (!it) return hideFloat();
+      const def = FURNITURE[it.id];
+      const p = toScreen((it.x + def.w / 2) * TILE, floorY(it.f) - (it.y + def.h) * TILE - 8);
+      const tools = [
+        ['🎨', 'いろ', () => {
+          pushUndo();
+          const i = def.colors.indexOf(it.color);
+          it.color = def.colors[(i + 1) % def.colors.length];
+          sfx('pick');
+          app.after();
+        }],
+        ['↔', 'むき', () => {
+          pushUndo();
+          it.flip = !it.flip;
+          sfx('pick');
+          app.after();
+        }],
+        ['📦', 'しまう', () => {
+          pushUndo();
+          const gone = removeItem(s.base, it.uid);
+          if (!creator()) for (const id of gone) s.inv.furniture[id] = (s.inv.furniture[id] || 0) + 1;
+          delete s.garden[it.uid];
+          selected = null;
+          hideFloat();
+          sfx('pick');
+          toast(gone.length > 1 ? 'うえの ものも いっしょに しまったよ' : 'しまったよ');
+          refreshTray();
+          app.after();
+        }],
+      ];
+      if (def.play) tools.push(['▶', 'つかう', () => {
+        setMode('play');
+        useOrWalk(it);
+      }]);
+      box.replaceChildren(...tools.map(([ico, label, fn]) => el('button', { type: 'button', onclick: fn, 'data-tool': label }, el('b', {}, ico), label)));
+      box.hidden = false;
+      box.style.left = `${Math.max(120, Math.min(app.w - 120, p.x))}px`;
+      box.style.top = `${Math.max(120, p.y)}px`;
+      return;
+    }
+    if (mode === 'edit' && selectedRoom) {
+      const span = roomSpan(s.base, selectedRoom);
+      if (!span) return hideFloat();
+      const p = toScreen((span.x0 + span.x1) / 2 * TILE, roomTop(span.f) + 10);
+      box.replaceChildren(el('button', { type: 'button', onclick: () => openRoomStyle(app, selectedRoom, () => app.after()), 'data-tool': 'room' }, el('b', {}, '🖌'), `${roomName(s, selectedRoom)}の スタイル`));
+      box.hidden = false;
+      box.style.left = `${Math.max(120, Math.min(app.w - 120, p.x))}px`;
+      box.style.top = `${Math.max(150, p.y + 40)}px`;
+      return;
+    }
+    if (mode === 'build' && selected) {
+      const c = s.base.connectors.find((cc) => cc.uid === selected);
+      if (!c || c.fixed) return hideFloat();
+      const p = toScreen(c.x * TILE + TILE / 2, roomTop(c.top));
+      const tryChange = (top, bottom) => {
+        const ok = canPlaceConnector(s.base, c.type, c.x, top, bottom, c.uid);
+        if (!ok.ok) {
+          toast(ok.reason);
+          sfx('bad');
+          return;
+        }
+        pushUndo();
+        c.top = top;
+        c.bottom = bottom;
+        sfx('place');
+        app.after();
+        showFloat();
+      };
+      box.replaceChildren(
+        el('button', { type: 'button', onclick: () => tryChange(c.top - 1, c.bottom) }, el('b', {}, '⬆'), 'うえへ'),
+        el('button', { type: 'button', onclick: () => tryChange(c.top, c.bottom + 1) }, el('b', {}, '⬇'), 'したへ'),
+        el('button', { type: 'button', onclick: () => (c.bottom - c.top > 1 ? tryChange(c.top, c.bottom - 1) : null) }, el('b', {}, '↕'), 'みじかく'),
+        el('button', { type: 'button', onclick: () => {
+          pushUndo();
+          const gone = removeConnector(s.base, c.uid);
+          if (gone && !creator()) s.inv.connectors[gone.type] = (s.inv.connectors[gone.type] || 0) + 1;
+          selected = null;
+          hideFloat();
+          refreshTray();
+          app.after();
+        } }, el('b', {}, '📦'), 'しまう'),
+      );
+      box.hidden = false;
+      box.style.left = `${Math.max(150, Math.min(app.w - 150, p.x))}px`;
+      box.style.top = `${Math.max(140, p.y)}px`;
+      return;
+    }
+    hideFloat();
+  }
+
+  // ---------- modes and buttons ----------
+  function setMode(m) {
+    mode = m;
+    selected = null;
+    selectedRoom = null;
+    picked = null;
+    pendingConnector = null;
+    drag = null;
+    hideFloat();
+    refreshTray();
+    buildBar();
+    if (m === 'edit') toast('したの かぐを ドラッグして おこう。おいた かぐは タップで いろ・むき・しまう！');
+    if (m === 'build') toast('しろい わくを タップで ほる！ トンネルは へやに できるよ');
+  }
+
+  function buildBar() {
+    const bar = $('#bar');
+    const b = (ico, label, fn, cls = '', action = label) => el('button', { type: 'button', class: cls, onclick: fn, 'data-action': action }, el('span', { class: 'ico' }, ico), label);
+    if (mode === 'play') {
+      bar.replaceChildren(
+        b('🏙', 'まちへ', () => {
+          if (!walkTo(-1, ENTRANCE_X + 0.5)) leaveForTown();
+        }, 'main', 'town'),
+        b('🛋', 'もようがえ', () => setMode('edit'), 'pink', 'edit'),
+        b('⛏', 'ほる・つくる', () => setMode('build'), '', 'build'),
+        b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
+        b('🐾', 'ペット', () => openPetPanel(app, () => spawnActors()), '', 'pets'),
+        b('📷', 'しゃしん', () => takePhoto(), '', 'photo'),
+      );
+    } else {
+      bar.replaceChildren(
+        b('✔', 'おわり', () => setMode('play'), 'on', 'done'),
+        b('↶', 'もどす', () => doUndo(), '', 'undo'),
+        b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
+        mode === 'edit' ? b('🖌', 'へやの いろ', () => {
+          const id = roomAtTile(S().base, Math.max(0, player.f), Math.floor(player.x)) || roomIds(S().base)[0];
+          openRoomStyle(app, id, () => app.after());
+        }, '', 'room-style') : b('🔐', 'ひみつのとびら', () => toast('へやと へやの あいだの ✕ を タップして つけられるよ'), '', 'secret'),
+      );
+    }
+  }
+
+  function takePhoto() {
+    const url = snapshotPhoto(app);
+    if (url) {
+      sfx('good');
+      toast('📷 パシャ！ アルバムに いれたよ', 'pink');
+      app.after();
+    }
+  }
+
+  // ---------- tapping ----------
+  function useOrWalk(it) {
+    const def = FURNITURE[it.id];
+    const tx = Math.min(it.x + def.w - 0.5, Math.max(it.x + 0.5, player.x));
+    const reach = () => {
+      player.facing = it.x + def.w / 2 >= player.x ? 1 : -1;
+      useItem(app, sceneApi, it);
+    };
+    if (player.f === it.f && Math.abs(player.x - tx) < 1.4) reach();
+    else walkTo(it.f, tx, reach);
+  }
+
+  function tapPlay(w) {
+    const s = S();
+    const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
+    // Surface: back to town.
+    if (w.y < SURF) {
+      if (!walkTo(-1, ENTRANCE_X + 0.5)) leaveForTown();
+      return;
+    }
+    if (f < 0 || f >= FLOORS_DEEP) return;
+    // Pets and visitors first.
+    for (const a of pets) {
+      if (a.f === f && Math.abs(a.x - w.x / TILE) < 0.8 && Math.abs(floorY(f) - 20 - w.y) < 40) {
+        petTap(a);
+        return;
+      }
+    }
+    for (const v of visitors) {
+      if (v.f === f && Math.abs(v.x - w.x / TILE) < 0.8 && floorY(f) - w.y < 90 && floorY(f) - w.y > -10) {
+        visitorTap(v);
+        return;
+      }
+    }
+    if (!isOpen(s.base, f, blockOf(tx))) {
+      const check = canDig(s, f, blockOf(tx));
+      if (check.ok) startDig(f, blockOf(tx));
+      else if (check.needTool) toast(check.reason);
+      return;
+    }
+    if (inRoom) {
+      const it = itemAtPoint(s.base, f, tx, ty);
+      if (it && FURNITURE[it.id].play) {
+        useOrWalk(it);
+        return;
+      }
+    }
+    walkTo(f, Math.max(0.5, Math.min(TILES - 0.5, w.x / TILE)));
+  }
+
+  function petTap(a) {
+    a.happy = 1.6;
+    a.target = null;
+    sfx('pop');
+    const s = S();
+    if (a.pet.lastPet !== s.day) {
+      a.pet.lastPet = s.day;
+      a.pet.hearts = Math.min(5, (a.pet.hearts || 0) + 1);
+      toast(`${a.pet.name}「うれしい！」 ♥`, 'pink');
+      s.stats.played += 1;
+      app.after();
+    }
+  }
+
+  function visitorTap(v) {
+    const s = S();
+    const room = roomAtTile(s.base, v.f, Math.floor(v.x));
+    const c = room ? visitorComment(s, v.id, room) : { text: 'ひみつきち、たのしいね！' };
+    openPanel(`${v.res.name}が あそびに きてるよ`, (body) => {
+      body.append(
+        el('p', { class: 'say' }, `「${c.text}」`),
+        el('div', { class: 'row' },
+          button('いっしょに あそぶ！', () => {
+            const r = addFriend(s, v.id, 6);
+            v.bubble = '♪ たのしい〜！';
+            v.bubbleT = 3;
+            s.stats.played += 1;
+            closePanel();
+            toast(r.up ? `${v.res.name}と もっと なかよく なった！` : `${v.res.name}と あそんだ！`, 'pink');
+            app.after();
+          }, 'btn pink'),
+          button('またね', () => {
+            s.daily.visitors = s.daily.visitors.filter((id) => id !== v.id);
+            visitors = visitors.filter((o) => o !== v);
+            closePanel();
+            app.after();
+          })),
+      );
+    });
+  }
+
+  function startDig(f, b) {
+    digged = { f, b };
+    app.go('game', { kind: 'play', id: 'dig', f, b, back: 'base' });
+  }
+
+  function tapBuild(w) {
+    const s = S();
+    const { f, tx } = tileFromWorld(w.x, w.y);
+    if (f < 0 || f >= FLOORS_DEEP) return;
+    const b = blockOf(tx);
+    // Wall toggle circles near the top of block boundaries.
+    const bx = Math.round(w.x / BLOCK_W);
+    if (Math.abs(w.x - bx * BLOCK_W) < 26 && Math.abs(w.y - (roomTop(f) + 26)) < 26 && wallState(s.base, f, bx)) {
+      wallMenu(f, bx);
+      return;
+    }
+    // Existing connector?
+    const c = s.base.connectors.find((cc) => Math.abs(cc.x + 0.5 - w.x / TILE) < 0.6 && f >= Math.max(0, cc.top) && f <= cc.bottom);
+    if (c && !pendingConnector) {
+      if (c.fixed) {
+        toast('ちじょうへの はしごは うごかせないよ');
+        return;
+      }
+      selected = c.uid;
+      showFloat();
+      return;
+    }
+    if (pendingConnector) {
+      const type = pendingConnector;
+      const below = canPlaceConnector(s.base, type, tx, f, f + 1);
+      const above = canPlaceConnector(s.base, type, tx, f - 1, f);
+      const [top, bottom] = below.ok ? [f, f + 1] : above.ok ? [f - 1, f] : [null, null];
+      if (top === null) {
+        toast(below.reason);
+        sfx('bad');
+        return;
+      }
+      pushUndo();
+      const r = placeConnector(s.base, type, tx, top, bottom);
+      if (r.ok) {
+        if (!creator()) s.inv.connectors[type] -= 1;
+        sfx('place');
+        toast(`${CONNECTORS[type].name}を つけたよ！ タップで ながく できるよ`);
+        pendingConnector = null;
+        selected = r.connector.uid;
+        showFloat();
+        refreshTray();
+        app.after();
+      }
+      return;
+    }
+    if (!isOpen(s.base, f, b)) {
+      const check = canDig(s, f, b);
+      if (check.ok) startDig(f, b);
+      else {
+        toast(check.reason);
+        sfx('bad');
+      }
+      return;
+    }
+    if (s.base.grid[f][b] === -1) {
+      openPanel('へやに する？', (body) => {
+        body.append(
+          el('p', {}, creator() ? 'トンネルを へやに するよ。' : 'トンネルを へやに するよ（200えん）。となりの へやと つながるよ。'),
+          el('div', { class: 'row' },
+            button('へやにする！', () => {
+              pushUndo();
+              const r = buildRoom(s, f, b);
+              closePanel();
+              if (!r.ok) {
+                undo.pop();
+                toast(r.reason);
+                sfx('bad');
+                return;
+              }
+              sfx('great');
+              toast(r.joined ? 'へやが ひろく なった！' : 'あたらしい へやが できた！ かぐを おこう！', 'good');
+              app.after();
+            }, 'btn main'),
+            button('やめる', () => closePanel())),
+        );
+      });
+    }
+  }
+
+  function wallMenu(f, b) {
+    const s = S();
+    const ws = wallState(s.base, f, b);
+    openPanel(ws === 'none' ? 'かべを つくる？' : 'この かべ', (body) => {
+      const row = el('div', { class: 'row' });
+      if (ws === 'none') {
+        row.append(button('かべで わける', () => {
+          pushUndo();
+          const r = splitRoom(s.base, f, b);
+          closePanel();
+          if (!r.ok) {
+            undo.pop();
+            toast(r.reason);
+            return;
+          }
+          sfx('place');
+          toast('へやを ふたつに わけたよ');
+          app.after();
+        }, 'btn main'));
+      } else {
+        row.append(button('かべを とって つなげる', () => {
+          pushUndo();
+          const r = mergeRooms(s.base, f, b);
+          if (r.refundSecret && !creator()) s.inv.secretDoors += 1;
+          closePanel();
+          sfx('place');
+          toast('ひとつの おおきな へやに なった！');
+          app.after();
+        }, 'btn main'));
+        if (ws === 'door' && (creator() || s.inv.secretDoors > 0)) {
+          row.append(button('🔐 ひみつの ほんだなドアにする', () => {
+            pushUndo();
+            setSecretDoor(s.base, f, b, true);
+            if (!creator()) s.inv.secretDoors -= 1;
+            closePanel();
+            sfx('door');
+            toast('ほんだなの うらに ひみつの とおりみち！', 'good');
+            app.after();
+          }, 'btn pink'));
+        }
+        if (ws === 'secret') {
+          row.append(button('ふつうの ドアに もどす', () => {
+            pushUndo();
+            setSecretDoor(s.base, f, b, false);
+            if (!creator()) s.inv.secretDoors += 1;
+            closePanel();
+            app.after();
+          }));
+        }
+        if (ws === 'door' && !creator() && s.inv.secretDoors <= 0) body.append(el('p', { class: 'note' }, 'ひみつの ほんだなドアは どうぐやで かえるよ（きちレベル3）'));
+      }
+      row.append(button('やめる', () => closePanel()));
+      body.prepend(row);
+    });
+  }
+
+  function tapEdit(w) {
+    const s = S();
+    const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
+    if (picked) {
+      drag = { kind: 'new', id: picked.id, color: picked.color };
+      const p = toScreen(w.x, w.y);
+      const r = app.canvas.getBoundingClientRect();
+      updateGhost(p.x + r.left, p.y + r.top);
+      dropGhost();
+      if (ownedCount(s, picked.id) <= 0) picked = null;
+      refreshTray();
+      return;
+    }
+    if (!inRoom || f < 0) {
+      selected = null;
+      selectedRoom = null;
+      hideFloat();
+      return;
+    }
+    const it = itemAtPoint(s.base, f, tx, ty);
+    if (it) {
+      selected = it.uid;
+      selectedRoom = null;
+      sfx('pick');
+    } else {
+      selected = null;
+      selectedRoom = roomAtTile(s.base, f, tx);
+    }
+    showFloat();
+  }
+
+  // ---------- pointer ----------
+  const sceneApi = {
+    player,
+    get pets() { return pets; },
+    get visitors() { return visitors; },
+    walkTo,
+    setBusy(seconds, action, done) {
+      player.busy = seconds;
+      player.action = action;
+      player.busyDone = done;
+    },
+    say(text, seconds = 2.5) {
+      player.bubble = text;
+      player.bubbleT = seconds;
+    },
+    respawn: () => spawnActors(),
+    teleport(f, x) {
+      player.f = f;
+      player.x = x;
+      player.path = [];
+      cam.free = false;
+    },
+  };
+
+  return {
+    api: sceneApi,
+    enter(params = {}) {
+      const s = S();
+      s.player.where = 'base';
+      if (params.arrive || params.from === 'town') {
+        player.f = 0;
+        player.x = ENTRANCE_X + 0.5;
+        if (params.from === 'town') {
+          player.f = -1;
+          player.path = [{ f: 0, x: ENTRANCE_X + 0.5, ride: 1 }, { f: 0, x: ENTRANCE_X + 1.6 }];
+        } else {
+          player.f = s.player.f;
+          player.x = s.player.x;
+          if (!segmentAt(s.base, player.f, player.x)) Object.assign(player, { f: 0, x: ENTRANCE_X + 1.5 });
+        }
+      }
+      player.ride = null;
+      player.busy = 0;
+      player.action = 'idle';
+      spawnActors();
+      mode = 'play';
+      overview = false;
+      cam.z = walkZoom();
+      const p = playerWorld();
+      cam.x = p.x;
+      cam.y = p.y - 60;
+      clampCam();
+      buildBar();
+      refreshTray();
+      undo = [];
+      if (params.dug) {
+        // Back from digging: show the new space.
+        const { f, b } = params.dug;
+        cam.x = b * BLOCK_W + BLOCK_W / 2;
+        cam.y = roomTop(f) + ROOM_H / 2;
+        cam.free = true;
+        clampCam();
+        mode = 'build';
+        buildBar();
+        refreshTray();
+      }
+      if (params.resume) mode = params.resume;
+      $('#where').textContent = creator() ? '🎨 じゆうに つくる モード' : '🏠 ひみつきち';
+      app.after();
+    },
+    exit() {
+      hideFloat();
+      $('#tray').hidden = true;
+      app.save(true);
+    },
+    resize() {
+      if (overview) cam.z = minZoom();
+      else cam.z = Math.max(minZoom(), Math.min(2.4, cam.z));
+      clampCam();
+    },
+    update(dt) {
+      updatePlayer(dt);
+      updatePets(dt);
+      updateVisitors(dt);
+      if (player.bubbleT > 0) player.bubbleT -= dt;
+      for (const k of Object.keys(doorAnim)) {
+        const near = [player, ...visitors].some((a) => {
+          const [f, b] = k.split(',').map(Number);
+          return a.f === f && Math.abs(a.x - b * BLOCK_TILES) < 1.2;
+        });
+        if (!near) doorAnim[k] = Math.max(0, doorAnim[k] - dt * 2);
+      }
+      if (!cam.free && !overview) {
+        const p = playerWorld();
+        const k = app.settings.reduced ? 1 : Math.min(1, dt * 5);
+        // Keep the player's room above the edit tray when it is open.
+        const tray = $('#tray');
+        const lift = tray.hidden ? 0 : tray.offsetHeight / 2 / cam.z;
+        cam.x += (p.x - cam.x) * k;
+        cam.y += (p.y - 70 + lift - cam.y) * k;
+      }
+      clampCam();
+      if (!$('#float-tools').hidden) showFloat();
+    },
+    draw(ctx) {
+      const s = S();
+      ctx.fillStyle = '#7d6a90';
+      ctx.fillRect(0, 0, app.w, app.h);
+      ctx.save();
+      ctx.translate(app.w / 2, app.h / 2);
+      ctx.scale(cam.z, cam.z);
+      ctx.translate(-cam.x, -cam.y);
+      const pw = playerWorld();
+      const actors = [];
+      for (const a of pets) actors.push({ kind: 'pet', pet: a.pet.kind, px: a.x * TILE, py: floorY(a.f) - 2, pose: { t: a.t, facing: a.facing, action: a.action, egg: a.pet.egg, reduced: app.settings.reduced } });
+      for (const v of visitors) {
+        const vp = v.ride ? { x: v.ride.x, y: v.ride.y } : { x: v.x * TILE, y: floorY(v.f) - 2 };
+        actors.push({
+          kind: 'person',
+          look: { ...v.res.look, outfit: 'hoodie', outfitColor: v.res.look.top, shoes: 'sneakers', acc: 'none' },
+          px: vp.x,
+          py: vp.y,
+          pose: { t: app.t, facing: v.facing, action: v.path.length ? 'walk' : 'idle', phase: v.phase || 0, blink: (app.t + v.x) % 3.4 < 0.12 },
+          bubble: v.bubbleT > 0 ? v.bubble : null,
+        });
+        if (!v.path.length && v.room && !v.visited.has(v.room)) {
+          v.visited.add(v.room);
+          v.bubble = visitorComment(s, v.id, v.room).text;
+          v.bubbleT = 3.5;
+        }
+      }
+      const look = { ...s.player.look };
+      if (player.action === 'swim') look.outfit = 'swim';
+      actors.push({
+        kind: 'person',
+        look,
+        px: pw.x,
+        py: pw.y,
+        pose: { t: app.t, facing: player.facing, action: player.action, phase: player.phase, blink: app.t % 3.1 < 0.12, reduced: app.settings.reduced },
+        bubble: player.bubbleT > 0 ? player.bubble : null,
+      });
+      drawBase(ctx, s, {
+        t: app.t,
+        night: isNight(s),
+        reduced: app.settings.reduced,
+        labels: overview || mode !== 'play' || cam.z < 0.8,
+        mode,
+        selected: mode === 'edit' ? selected : null,
+        ghost: drag?.ghost || null,
+        actors,
+        trail,
+        ride: player.ride,
+      });
+      if (mode === 'edit' && selectedRoom) {
+        const span = roomSpan(s.base, selectedRoom);
+        if (span) {
+          ctx.save();
+          ctx.setLineDash([10, 6]);
+          ctx.strokeStyle = '#ff5fa8';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(span.x0 * TILE + 3, roomTop(span.f) + 3, (span.x1 - span.x0) * TILE - 6, ROOM_H - 6);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+      void STAT_ICONS;
+    },
+    pointerDown(p, pointers) {
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z };
+        pointerStart = null;
+        drag = null;
+        return;
+      }
+      pointerStart = { x: p.x, y: p.y, cx: cam.x, cy: cam.y, moved: false, t: performance.now() };
+      if (mode === 'edit' && !picked) {
+        const w = toWorld(p.x, p.y);
+        const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
+        const it = inRoom ? itemAtPoint(S().base, f, tx, ty) : null;
+        if (it && (it.uid === selected || true)) {
+          pointerStart.item = it;
+        }
+      }
+    },
+    pointerMove(p, pointers) {
+      if (pinch && pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        cam.z = Math.max(minZoom(), Math.min(2.4, pinch.z * (d / pinch.d)));
+        cam.free = true;
+        overview = false;
+        clampCam();
+        return;
+      }
+      if (!pointerStart) return;
+      const dx = p.x - pointerStart.x;
+      const dy = p.y - pointerStart.y;
+      if (!pointerStart.moved && Math.hypot(dx, dy) > 9) pointerStart.moved = true;
+      if (!pointerStart.moved) return;
+      if (pointerStart.item && mode === 'edit') {
+        const it = pointerStart.item;
+        if (!drag) {
+          const def = FURNITURE[it.id];
+          const carried = S().base.items.filter((o) => o !== it && o.f === it.f && FURNITURE[o.id].layer === 'main' && def.surface && o.y === it.y + def.h && o.x >= it.x && o.x < it.x + def.w).map((o) => o.uid);
+          drag = { kind: 'move', id: it.id, uid: it.uid, color: it.color, flip: it.flip, carried };
+          selected = it.uid;
+          hideFloat();
+        }
+        const r = app.canvas.getBoundingClientRect();
+        updateGhost(p.x + r.left, p.y + r.top);
+        return;
+      }
+      cam.free = true;
+      cam.x = pointerStart.cx - dx / cam.z;
+      cam.y = pointerStart.cy - dy / cam.z;
+      clampCam();
+    },
+    pointerUp(p, pointers) {
+      if (pinch) {
+        if (pointers.size < 2) pinch = null;
+        return;
+      }
+      const st = pointerStart;
+      pointerStart = null;
+      if (!st) return;
+      if (drag && drag.kind === 'move') {
+        dropGhost();
+        return;
+      }
+      if (st.moved) return;
+      const w = toWorld(p.x, p.y);
+      if (mode === 'play') tapPlay(w);
+      else if (mode === 'edit') tapEdit(w);
+      else tapBuild(w);
+    },
+    wheel(p, dy) {
+      const before = toWorld(p.x, p.y);
+      cam.z = Math.max(minZoom(), Math.min(2.4, cam.z * (dy > 0 ? 0.9 : 1.1)));
+      const after = toWorld(p.x, p.y);
+      cam.x += before.x - after.x;
+      cam.y += before.y - after.y;
+      cam.free = true;
+      overview = false;
+      clampCam();
+    },
+    key(e) {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowup' || k === 'w') climbUpKey(-1);
+      if (k === 'arrowdown' || k === 's') climbUpKey(1);
+      if (k === ' ' || k === 'enter') {
+        if (mode !== 'play') return;
+        const s = S();
+        const near = s.base.items
+          .filter((it) => it.f === player.f && FURNITURE[it.id].play)
+          .map((it) => ({ it, d: Math.abs(it.x + FURNITURE[it.id].w / 2 - player.x) }))
+          .sort((a, b) => a.d - b.d)[0];
+        if (near && near.d < 2) useOrWalk(near.it);
+        else toast('ちかくに つかえる かぐが ないよ');
+      }
+      if (k === 'z' && (e.ctrlKey || e.metaKey)) doUndo();
+      if (k === 'e') setMode(mode === 'edit' ? 'play' : 'edit');
+      if (k === 'm') setOverview(!overview);
+    },
+    // For tests and debug.
+    debug: { setMode, get mode() { return mode; }, cam, player, walkTo, tapPlay, tapEdit, tapBuild, toScreen, startDig, takePhoto, get digged() { return digged; } },
+  };
+}
+
+export { PLAY_LABEL };

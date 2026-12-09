@@ -12,6 +12,8 @@
 
 第4弾は **異世界ライフクリエイター**。地球や火星で働き、ペットと洞窟を冒険して、自分の土地に家やお店や庭をつくる生活ゲームです。仕事・土地・宝箱・建築・冒険・セーブがつながるフェーズ1を遊べます。[仕様と検証記録](games/isekai-life/design/spec.md)。
 
+第5弾は **ちかしぇる 〜わたしだけのひみつ基地〜**。まちのお店で働いて、地下を掘って広げ、かわいくてかっこいい家具を自由に置いて、自分だけのひみつ基地をつくります。発掘・仕事ミニゲーム9種・家具で遊ぶ・友だちを招く・セーブまでつながっています。[仕様と検証記録](games/chikasheru/design/spec.md)。
+
 ## すぐ遊ぶ
 Node.js 22以上で、ルートから:
 ```sh
@@ -25,4 +27,4 @@ npm run check        # 一覧整合性 + ロジック / 短いAI対戦
 npm run test:e2e     # Chromiumで操作・スクショ
 ```
 
-[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md)
+[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md) · [ちかしぇる仕様](games/chikasheru/design/spec.md)
