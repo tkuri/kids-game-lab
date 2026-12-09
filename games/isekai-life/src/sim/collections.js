@@ -1,7 +1,9 @@
 import { PETS, PLANETS, TREASURES, JOBS } from '../data/content.js';
 import { FESTIVALS, SEASONS, festivalHeld } from './festivals.js';
+import { FURNITURE } from '../data/furniture.js';
 
 export const ACHIEVEMENTS = [
+  { id: 'interior', name: 'インテリア名人', title: 'インテリア名人', hint: '10しゅるいの家具をへやにおいてみる（しまってもきろくは残るよ）', test: (s) => Object.keys(FURNITURE).filter((id) => s.collection.includes(`furnished:${id}`)).length >= 10 },
   { id: 'festivals', name: '四季のまつり名人', title: '四季のまつり名人', hint: '4つのおまつりをひらいてみる（年はいつでも）', test: (s) => SEASONS.every((id) => festivalHeld(s, id)) },
   { id: 'events', name: 'イベントたつじん', title: 'イベントたつじん', hint: '7つのイベントをひらいてみる（年はいつでも）', test: (s) => Object.keys(FESTIVALS).every((id) => festivalHeld(s, id)) },
   { id: 'earn40', name: 'はじめての40万円', title: 'はじめの一歩', hint: '好きな仕事やお宝で40万円', test: (s) => s.earned >= 400000 },

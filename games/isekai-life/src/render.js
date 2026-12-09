@@ -980,7 +980,7 @@ export function createRenderer(canvas) {
         house(place.x, place.y, 2, 1.6, { color: place.color, kind: 'shop', night });
         flowers(place.x - .2, place.y + 1.5, '#e0a9b1', 5);
         // Small facade symbols stay readable as shops even without floating names.
-        const symbols = { basic: '▰', luxury: '◇', garden: '❀', magic: '✦', market: '▦', food: '●', medicine: '＋', pets: '♡', treasure: '◆', equipment: '⚔' };
+        const symbols = { basic: '▰', luxury: '◇', garden: '❀', magic: '✦', market: '▦', food: '●', medicine: '＋', pets: '♡', treasure: '◆', equipment: '⚔', furniture: '▤' };
         ctx.font = `bold ${16 * s}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fff2cb';

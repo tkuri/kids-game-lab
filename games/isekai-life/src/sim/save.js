@@ -1,6 +1,8 @@
 import { MATERIALS, PETS, FOODS, TREASURES, RECIPES } from '../data/content.js';
 import { VERSION, createLife, inLand, key, connected, buildingCells, customRecipe } from './life.js';
 import { DISTRICTS, districtCells, districtForKey } from './land.js';
+import { FURNITURE } from '../data/furniture.js';
+import { validInterior } from './interior.js';
 
 function check(condition) {
   if (!condition) throw new Error('セーブの内容を確認できませんでした。今のデータはそのままです。');
@@ -51,12 +53,15 @@ export function validateSave(raw) {
     }
   }
   counts(state.chest, MATERIALS);
+  if (state.furniture !== undefined) counts(state.furniture, FURNITURE);
   check(state.chestStyle === null || integer(state.chestStyle, 4));
   counts(state.food, FOODS);
   check(Array.isArray(state.pending) && state.pending.length <= 10000);
   for (const item of state.pending) {
-    check(plain(item) && Object.hasOwn(MATERIALS, item.item) && integer(item.count, 999) && item.count > 0);
-    check(item.paid === MATERIALS[item.item].price * item.count);
+    check(plain(item) && (item.kind === undefined || item.kind === 'furniture'));
+    const table = item.kind === 'furniture' ? FURNITURE : MATERIALS;
+    check(Object.hasOwn(table, item.item) && integer(item.count, 999) && item.count > 0);
+    check(item.paid === table[item.item].price * item.count);
   }
   check(Array.isArray(state.buildings) && state.buildings.length <= 239);
   const occupied = new Set(state.land.length ? [state.land[0]] : []);
@@ -64,6 +69,13 @@ export function validateSave(raw) {
   for (const building of state.buildings) {
     check(plain(building) && integer(building.id) && building.id > 0 && !ids.has(building.id));
     ids.add(building.id);
+    if (building.interior !== undefined) {
+      check(validInterior(building));
+      for (const piece of building.interior.furniture) {
+        check(!ids.has(piece.id));
+        ids.add(piece.id);
+      }
+    }
     check(inLand(building.x, building.y) && integer(building.rotation, 3) && color(building.color));
     check(building.roof === undefined || ['triangle', 'flat', 'dome'].includes(building.roof));
     check(building.door === undefined || ['round', 'square'].includes(building.door));

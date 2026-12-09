@@ -28,7 +28,7 @@ export function loadSave(storage) {
     try {
       const { state, refund } = settlePending(importSave(text));
       const result = refund ? writeSave(storage, state) : { ok: true };
-      return { state, exists: true, protect: false, saved: result.ok, message: refund ? `未確定の材料を返品し、${refund.toLocaleString('ja-JP')}円を返金したよ。${result.ok ? '' : result.message}` : '' };
+      return { state, exists: true, protect: false, saved: result.ok, message: refund ? `未確定の買いものを返品し、${refund.toLocaleString('ja-JP')}円を返金したよ。${result.ok ? '' : result.message}` : '' };
     } catch {
       return { state: createLife(), exists: true, protect: true, saved: false, message: 'セーブを読みこめません。元のデータは残しています。せっていからバックアップを復元するかファイルを読みこんでね。' };
     }

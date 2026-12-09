@@ -155,6 +155,7 @@ export const PLACES = [
   { id: 'pets', name: 'ペットの家', x: 22, y: 16, color: '#c88eaa' },
   { id: 'treasure', name: 'お宝かいとり', x: 19, y: 20, color: '#c3a157' },
   { id: 'equipment', name: 'そうび屋', x: 15, y: 22, color: '#858dae' },
+  { id: 'furniture', name: '家具ショップ', x: 19, y: 23, color: '#9d9b7a' },
   { id: 'dungeon', name: 'ほしあかりの洞窟', x: 3, y: 18, color: '#817d9a', type: 'cave' },
   { id: 'land', name: '土地の看板', x: 8, y: 9, color: '#d4ab6d', type: 'sign' },
   { id: 'southLand', name: 'ほしぞらの丘', x: 12, y: 28, color: '#b8a1cd', type: 'sign' },

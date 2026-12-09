@@ -1,5 +1,7 @@
 import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, STAGES, JOBS, PLANETS, CHESTS, jobPlanet } from '../data/content.js';
 import { nextRandom } from './random.js';
+import { FURNITURE } from '../data/furniture.js';
+import { editInterior, interiorBonus, roomOf } from './interior.js';
 import { achievements } from './collections.js';
 import { RESIDENTS } from './residents.js';
 import { calendar, festivalStatus, festivalKey, festivalHeld, contestRibbon } from './festivals.js';
@@ -231,13 +233,14 @@ export function evaluation(state) {
   const density = weightedCount / Math.max(1, state.land.length);
   const harmony = buildings.filter((b) => buildings.some((other) => other.id !== b.id && Math.hypot(other.x - b.x, other.y - b.y) <= 3)).reduce((sum, b) => sum + weight(b), 0);
   const bonuses = townBonuses(state);
+  const roomBonus = interiorBonus(state);
   const values = [
     Math.min(100, homes * 18 + shops * 8 + harmony * 3 + bonuses.neighborhood * 10 + bonuses.roads * 12 + bonuses.village * 6),
     Math.min(100, kinds * 7 + harmony * 3 + density * 30 + bonuses.waterside * 12),
     Math.min(100, nature * 18 + nature / Math.max(1, count) * 20 + bonuses.waterside * 10 + bonuses.village * 8),
     Math.min(100, shops * 18 + weightedCount * 3 + bonuses.neighborhood * 8 + bonuses.roads * 10),
     Math.min(100, kinds * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12),
-  ].map(Math.round);
+  ].map((value, index) => Math.round(Math.min(100, value + ([0, 4].includes(index) ? roomBonus : 0))));
   const score = Math.round(values.reduce((a, b) => a + b, 0) / 5);
   let stage = homes ? 1 : 0;
   if ((homes || nature >= 2 || shops >= 2) && count >= 3 && score >= 12) stage = 2;
@@ -246,7 +249,7 @@ export function evaluation(state) {
   if (stage >= 4 && count >= 15 && score >= 50) stage = 5;
   if (stage >= 5 && count >= 25 && score >= 65) stage = 6;
   if (stage >= 6 && count >= 35 && score >= 80) stage = 7;
-  return { values, score, stage: STAGES[stage], bonuses, visitors: Math.min(3, shops + nature) };
+  return { values, score, stage: STAGES[stage], bonuses, roomBonus, visitors: Math.min(3, shops + nature) };
 }
 
 export function petBonus(state, job) {
@@ -274,6 +277,25 @@ export function settlePending(state) {
 export function transact(state, action) {
   const next = structuredClone(state);
   switch (action.type) {
+    case 'buyFurniture': {
+      const item = FURNITURE[action.item];
+      requireRule(Object.hasOwn(FURNITURE, action.item), '家具をえらんでね');
+      requireRule(rankIndex(next.earned) >= (item.rank || 0), 'ランクを上げると買えるよ');
+      quantity(action.count, 999);
+      const paid = item.price * action.count;
+      pay(next, paid);
+      next.pending.push({ kind: 'furniture', item: action.item, count: action.count, paid });
+      break;
+    }
+    case 'sellFurniture':
+      quantity(action.count);
+      requireRule(Object.hasOwn(FURNITURE, action.item) && next.furniture?.[action.item] >= action.count, '宝箱の家具をえらんでね');
+      next.furniture[action.item] -= action.count;
+      next.money += Math.floor(FURNITURE[action.item].price * .4) * action.count;
+      break;
+    case 'interior':
+      editInterior(next, action);
+      break;
     case 'land': {
       const cells = action.cells;
       quantity(cells.length, 20);
@@ -331,8 +353,10 @@ export function transact(state, action) {
     case 'deposit':
       requireRule(next.land.length, 'まず土地を買うと宝箱がもらえるよ');
       for (const item of next.pending) {
-        next.chest[item.item] = (next.chest[item.item] || 0) + item.count;
-        remember(next, `material:${item.item}`);
+        const furniture = item.kind === 'furniture';
+        const chest = furniture ? (next.furniture ??= {}) : next.chest;
+        chest[item.item] = (chest[item.item] || 0) + item.count;
+        remember(next, `${furniture ? 'furniture' : 'material'}:${item.item}`);
       }
       next.pending = [];
       break;
@@ -372,6 +396,10 @@ export function transact(state, action) {
       const building = next.buildings.find((b) => b.id === action.id);
       requireRule(building, '建物を選んでね');
       for (const [id, count] of Object.entries(building.cost)) next.chest[id] = (next.chest[id] || 0) + count;
+      for (const piece of roomOf(building).furniture) {
+        next.furniture ??= {};
+        next.furniture[piece.item] = (next.furniture[piece.item] || 0) + 1;
+      }
       next.buildings = next.buildings.filter((b) => b.id !== action.id);
       break;
     }

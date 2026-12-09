@@ -5,6 +5,129 @@ import { MATERIALS } from '../../games/isekai-life/src/data/content.js';
 import { festivalTown } from '../../games/isekai-life/tests/festival-fixture.mjs';
 import { landmarkTown } from '../../games/isekai-life/tests/phase4c-fixture.mjs';
 
+test('フェーズ4d：家具を買う→宝箱→へやで置く・回す→再読込で保持', async ({ browser }) => {
+  test.setTimeout(120000);
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, baseURL: test.info().project.use.baseURL, hasTouch: viewport.width === 390, reducedMotion: 'reduce' });
+    try {
+      let town = { ...createLife(42), money: 3000000, earned: 30000000 };
+      town.land = suggestLand(town, 40);
+      town.chest = { wood: 44, stone: 6 };
+      town = transact(town, { type: 'build', recipe: 'house', x: 1, y: 1 });
+      await context.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+      }, town);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      const action = (name, id) => page.locator(`[data-action="${name}"]${id === undefined ? '' : `[data-id="${id}"]`}`);
+      const press = async (name, id) => {
+        const element = action(name, id).first();
+        if (viewport.width === 390) await element.tap();
+        else await element.click();
+      };
+      const state = () => page.evaluate(() => window.__isekai.state);
+      const photo = async (name) => {
+        await page.locator('#panel').evaluate((element) => { element.scrollTop = 0; });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.clock.runFor(100);
+        await page.screenshot({ path: `artifacts/isekai-phase4d/${name}-${viewport.width}.png` });
+      };
+      await press('continue');
+      await press('tab', 'shops');
+      await page.locator('#shop-select').selectOption('furniture');
+      await photo('shop');
+      await page.locator('.furniture-ware').first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `artifacts/isekai-phase4d/shop-catalog-${viewport.width}.png` });
+      await press('locateFurniture');
+      await photo('town-shop');
+      await press('tab', 'shops');
+      const items = ['bed', 'sofa', 'plant', 'rug', 'chair', 'chandelier'];
+      for (const item of items) await press('buyFurniture', item);
+      expect((await state()).pending).toHaveLength(items.length);
+      expect((await state()).furniture).toBeUndefined();
+      await press('tab', 'chest');
+      await expect(page.locator('#panel')).toContainText('にじのシャンデリア');
+      await press('deposit');
+      expect((await state()).furniture.bed).toBe(1);
+      expect((await state()).pending).toEqual([]);
+      await press('tab', 'build');
+      // Select the actual house on the map, then use its room entry action.
+      await page.clock.runFor(100);
+      const point = await page.evaluate(() => window.__isekai.project(9.5, 11.5));
+      const rect = await page.locator('#world').boundingBox();
+      if (viewport.width === 390) await page.touchscreen.tap(rect.x + point[0], rect.y + point[1]);
+      else await page.mouse.click(rect.x + point[0], rect.y + point[1]);
+      await press('enterRoom', town.buildings[0].id);
+      await photo('room-empty');
+      await press('roomChoose', 'bed');
+      await press('roomCell', '0,1');
+      await photo('room-preview');
+      expect((await state()).buildings[0].interior).toBeUndefined();
+      await press('roomConfirm');
+      let pieceId = (await state()).buildings[0].interior.furniture[0].id;
+      await press('roomSelect', pieceId);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('KeyR');
+      await page.keyboard.press('Escape');
+      expect((await state()).buildings[0].interior.furniture[0]).toMatchObject({ x: 0, y: 1, rotation: 0 });
+      await press('roomSelect', pieceId);
+      await page.locator('#room-x').fill('3');
+      await page.locator('#room-x').press('Tab');
+      await page.keyboard.press('Escape');
+      expect((await state()).buildings[0].interior.furniture[0]).toMatchObject({ x: 0, y: 1, rotation: 0 });
+      await press('roomSelect', pieceId);
+      if (viewport.width === 390) {
+        await press('roomRotate');
+        await press('roomConfirm');
+      } else {
+        await page.keyboard.press('KeyR');
+        await page.keyboard.press('Enter');
+      }
+      expect((await state()).buildings[0].interior.furniture[0].rotation).toBe(1);
+      for (const [item, cell] of [['sofa', '2,0'], ['plant', '4,0'], ['rug', '2,2'], ['chair', '4,3']]) {
+        await press('roomChoose', item);
+        await press('roomCell', cell);
+        await press('roomConfirm');
+      }
+      await photo('room-furnished');
+      await press('roomChoose', 'chandelier');
+      await press('roomCell', '0,3');
+      await press('roomConfirm');
+      await page.locator('.room-colors summary').click();
+      await page.locator('#room-wall').selectOption('rose');
+      await page.locator('#room-floor').selectOption('pearl');
+      await press('roomConfirm');
+      await press('roomVisit');
+      await expect(page.locator('.room-comment')).toContainText('リラ');
+      await photo('room-special');
+      const saved = await state();
+      await page.reload();
+      await press('continue');
+      expect(await state()).toEqual(saved);
+      await press('tab', 'build');
+      await press('enterRoom', town.buildings[0].id);
+      await photo('room-reloaded');
+      expect(await page.locator('.room-comment').count()).toBe(0);
+      // Storage preview can be cancelled; confirmation returns exactly one piece.
+      await press('roomStore', pieceId);
+      await press('roomCancel');
+      expect(await state()).toEqual(saved);
+      await press('roomStore', pieceId);
+      await press('roomConfirm');
+      expect((await state()).furniture.bed).toBe(1);
+      expect((await state()).earned).toBe(town.earned);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('フェーズ4c：駅とおしろを回転し、けんちくコンテストのけっかと街を保存する', async ({ browser }) => {
   test.setTimeout(60000);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
