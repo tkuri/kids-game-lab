@@ -5,6 +5,7 @@ import { townResidents } from './residents.js';
 import { residentFriendship } from './resident-social.js';
 
 export const ACHIEVEMENTS = [
+  { id: 'architect', name: '3つのふうのおうち', title: 'けんちくか', hint: '3つのふうでじぶんの家をつくる（もようがえもOK）', test: (s) => ['normal', 'japanese', 'castle', 'space'].filter((id) => s.collection.includes(`architecture:${id}`) || s.buildings.some((b) => b.recipe === 'custom' && (b.style ?? 'normal') === id)).length >= 3 },
   { id: 'neighbors', name: '8人のなかまたち', title: 'にぎやかなまちのつくり手', hint: 'おうち・街の評価・ランクをそろえて8人をむかえる', test: (s) => townResidents(s).length >= 8 },
   { id: 'popular', name: 'みんなとなかよし', title: 'みんなのまちの人気者', hint: '住民5人とハート3つ以上のなかよしになる', test: (s) => townResidents(s).filter((r) => residentFriendship(s, r.id).hearts >= 3).length >= 5 },
   { id: 'interior', name: 'インテリア名人', title: 'インテリア名人', hint: '10しゅるいの家具をへやにおいてみる（しまってもきろくは残るよ）', test: (s) => Object.keys(FURNITURE).filter((id) => s.collection.includes(`furnished:${id}`)).length >= 10 },

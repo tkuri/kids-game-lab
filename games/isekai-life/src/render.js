@@ -9,6 +9,7 @@ import { RAINBOW_COLORS } from './sim/rainbow.js';
 import { facilityLabel } from './sim/town-guidance.js';
 import { WORLD_W, WORLD_H, inLand } from './sim/land.js';
 import { lightFloorState, RUIN_COLORS } from './sim/dungeon.js';
+import { floorsOf } from './sim/architecture.js';
 
 const TAU = Math.PI * 2;
 const LARGE_FACILITIES = ['station', 'mansion', 'aquarium', 'amusementPark', 'castle'];
@@ -201,10 +202,10 @@ export function createRenderer(canvas) {
 
   function house(x, y, w = 2, h = 2, options = {}) {
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-    const appearance = ['recipe', 'kind', 'wall', 'roof', 'windows', 'door', 'color', 'rotation', 'night'].map((field) => options[field]);
+    const appearance = ['recipe', 'kind', 'wall', 'roof', 'windows', 'door', 'color', 'rotation', 'night', 'style', 'floors'].map((field) => options[field]);
     const spriteKey = JSON.stringify([w, h, appearance, camera.zoom, dpr, season]);
     const [sx, sy] = project(x, y);
-    const z = (options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0);
+    const z = ((options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0)) * (options.recipe === 'custom' ? floorsOf(options).length : 1);
     const left = sx - h * camera.hw * camera.zoom - 30;
     const top = sy - (z + 65) * camera.zoom - 30;
     let sprite = houseSprites.get(spriteKey);
@@ -218,6 +219,7 @@ export function createRenderer(canvas) {
       ctx = image.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
       if (LARGE_FACILITIES.includes(options.recipe)) paintFacility(x, y, w, h, options);
+      else if (options.recipe === 'custom') paintStack(x, y, w, h, options);
       else paintHouse(x, y, w, h, options);
       ctx = destination;
       sprite = { image, width: image.width / dpr, height: image.height / dpr };
@@ -226,6 +228,17 @@ export function createRenderer(canvas) {
       houseSprites.set(spriteKey, sprite);
     }
     ctx.drawImage(sprite.image, left, top, sprite.width, sprite.height);
+  }
+
+  function paintStack(x, y, w, h, options) {
+    const floors = floorsOf(options);
+    const rise = 38 + (w > 2 ? 8 : 0);
+    for (const [index, floor] of floors.entries()) {
+      ctx.save();
+      ctx.translate(0, -index * rise * camera.zoom);
+      paintHouse(x, y, w, h, { ...options, ...floor, noRoof: index < floors.length - 1, upper: index > 0 });
+      ctx.restore();
+    }
   }
 
   function stationPoint(x, y, w, h, rotation, u, v, z = 0) {
@@ -359,6 +372,29 @@ export function createRenderer(canvas) {
     }
   }
 
+  function paintStyleRoof(x, y, w, h, z, options) {
+    const s = camera.zoom;
+    const roof = options.color || '#548eae';
+    const peak = project(x + w / 2, y + h / 2, z + (options.roof === 'flat' ? 8 : 34));
+    if (options.style === 'japanese') {
+      const edge = [project(x - .24, y + h + .24, z), project(x + w + .24, y + h + .24, z)];
+      line([[edge[0][0] - 5 * s, edge[0][1] - 6 * s], ...edge, [edge[1][0] + 5 * s, edge[1][1] - 6 * s]], '#455962', 5 * s);
+      for (let i = 0; i <= w * 6; i++) {
+        const p = project(x + w * i / (w * 6), y + h + .24, z);
+        ellipse(p[0], p[1], 2.3 * s, 1.6 * s, '#acbbc0');
+      }
+    } else if (options.style === 'castle') {
+      polygon([[peak[0] - 15 * s, peak[1] + 7 * s], [peak[0], peak[1] - 18 * s], [peak[0] + 15 * s, peak[1] + 7 * s]], roof, '#e8d7b5');
+      line([[peak[0], peak[1] - 16 * s], [peak[0], peak[1] - 32 * s]], '#d4b26d', 2 * s);
+      polygon([[peak[0], peak[1] - 32 * s], [peak[0] + 16 * s, peak[1] - 27 * s], [peak[0], peak[1] - 22 * s]], '#e8aac0', '#fff0c0');
+    } else if (options.style === 'space') {
+      if (options.roof !== 'dome') ellipse(peak[0], peak[1] + 4 * s, 19 * s, 12 * s, '#b5e2df');
+      line([[peak[0], peak[1]], [peak[0] + 6 * s, peak[1] - 23 * s]], '#7b91ab', 2 * s);
+      ellipse(peak[0] + 6 * s, peak[1] - 23 * s, 4 * s, 4 * s, '#e9b2cc');
+      ellipse(peak[0] + 5 * s, peak[1] - 11 * s, 10 * s, 3 * s, '#e1ede6');
+    }
+  }
+
   function paintHouse(x, y, w = 2, h = 2, options = {}) {
     const s = camera.zoom;
     const z = (options.kind === 'special' ? 53 : 38) + (w > 2 ? 8 : 0);
@@ -371,7 +407,7 @@ export function createRenderer(canvas) {
     const cz = project(x + w, y + h, z);
     const dz = project(x, y + h, z);
     const wall = { seaGlass: '#81d9cd', crystal: '#a4c7df', brick: '#cc9c87', stone: '#bcc6be', space: '#9baec3', wood: '#d6b585', timber: '#98704f', glass: '#8bd9e0', marble: '#eee9df', plant: '#c3d7a7', rainbow: '#d9a3e8' }[options.wall] || '#efe2c0';
-    polygon([[a[0] + 10, a[1] + 7], [b[0] + 10, b[1] + 7], [c[0] + 10, c[1] + 7], [d[0] + 10, d[1] + 7]], '#3a543522');
+    if (!options.upper) polygon([[a[0] + 10, a[1] + 7], [b[0] + 10, b[1] + 7], [c[0] + 10, c[1] + 7], [d[0] + 10, d[1] + 7]], '#3a543522');
     const plaster = ctx.createLinearGradient(dz[0], dz[1], c[0], c[1]);
     plaster.addColorStop(0, options.wall === 'rainbow' ? '#f8b3bd' : wall);
     if (options.wall === 'rainbow') {
@@ -430,54 +466,59 @@ export function createRenderer(canvas) {
       if (options.wall === 'space') line([project(x + w, y, z * .3), project(x + w, y + h, z * .3)], '#6bf3e6', 3 * s);
     }
     const roof = options.color || '#5c8eac';
-    if (options.roof === 'flat') {
-      polygon([az, bz, cz, dz], roof, '#5d8080');
-      if (season === 'winter') polygon([az, bz, cz, dz], '#f0f7e5bb');
-      line([az, bz, cz], '#dce5c4', 3 * s);
-    } else if (options.roof === 'dome') {
-      const center = project(x + w / 2, y + h / 2, z);
-      ellipse(center[0], center[1], (w + h) * 13 * s, 30 * s, roof);
-      if (season === 'winter') ellipse(center[0], center[1] - 16 * s, (w + h) * 10 * s, 12 * s, '#f0f7e5cc');
-      line([[center[0], center[1] - 30 * s], [center[0], center[1] - 38 * s]], '#d5bc72', 3 * s);
-    } else {
-      const r1 = project(x + w / 2, y - 0.18, z + 29);
-      const r2 = project(x + w / 2, y + h + 0.18, z + 29);
-      const e1 = project(x - 0.18, y - 0.18, z - 2);
-      const e2 = project(x - 0.18, y + h + 0.18, z - 2);
-      const e3 = project(x + w + 0.18, y + h + 0.18, z - 2);
-      const e4 = project(x + w + 0.18, y - 0.18, z - 2);
-      polygon([e2, e3, r2], wall, '#947e59');
-      polygon([e1, r1, r2, e2], roof, '#446574');
-      polygon([r1, e4, e3, r2], roof, '#446574');
-      polygon([e1, r1, r2, e2], '#102d5030');
-      for (let i = 1; i < 5; i++) {
-        const t = i / 5;
-        line([[r1[0] + (e4[0] - r1[0]) * t, r1[1] + (e4[1] - r1[1]) * t], [r2[0] + (e3[0] - r2[0]) * t, r2[1] + (e3[1] - r2[1]) * t]], '#ffffff28', s);
-      }
-      line([e2, r2, e3], '#e0d8b8', 3 * s);
-      line([r1, r2], '#d7dfd1', 2 * s);
-      if (season === 'winter') {
-        const snowEdge = (ridge, eave) => [ridge[0] + (eave[0] - ridge[0]) * .42, ridge[1] + (eave[1] - ridge[1]) * .42];
-        polygon([r1, snowEdge(r1, e1), snowEdge(r2, e2), r2], '#f0f7e5cc');
-        polygon([r1, snowEdge(r1, e4), snowEdge(r2, e3), r2], '#f0f7e5dd');
-      }
-      // Short staggered seams read as roof tiles rather than a single flat plane.
-      for (let row = 1; row < 6; row++) {
-        const t = row / 6;
-        for (let col = 0; col < Math.ceil(h * 3); col++) {
-          const u = (col + (row % 2) * .5) / (h * 3);
-          if (u >= 1) continue;
-          const px = r1[0] + (r2[0] - r1[0]) * u + (e4[0] - r1[0]) * t;
-          const py = r1[1] + (r2[1] - r1[1]) * u + (e4[1] - r1[1]) * t;
-          line([[px, py], [px + (e4[0] - r1[0]) / 7, py + (e4[1] - r1[1]) / 7]], '#224c6840', s);
+    if (!options.noRoof) {
+      if (options.roof === 'flat') {
+        polygon([az, bz, cz, dz], roof, '#5d8080');
+        if (season === 'winter') polygon([az, bz, cz, dz], '#f0f7e5bb');
+        line([az, bz, cz], '#dce5c4', 3 * s);
+      } else if (options.roof === 'dome') {
+        const center = project(x + w / 2, y + h / 2, z);
+        ellipse(center[0], center[1], (w + h) * 13 * s, 30 * s, roof);
+        if (season === 'winter') ellipse(center[0], center[1] - 16 * s, (w + h) * 10 * s, 12 * s, '#f0f7e5cc');
+        line([[center[0], center[1] - 30 * s], [center[0], center[1] - 38 * s]], '#d5bc72', 3 * s);
+      } else {
+        const r1 = project(x + w / 2, y - 0.18, z + 29);
+        const r2 = project(x + w / 2, y + h + 0.18, z + 29);
+        const e1 = project(x - 0.18, y - 0.18, z - 2);
+        const e2 = project(x - 0.18, y + h + 0.18, z - 2);
+        const e3 = project(x + w + 0.18, y + h + 0.18, z - 2);
+        const e4 = project(x + w + 0.18, y - 0.18, z - 2);
+        polygon([e2, e3, r2], wall, '#947e59');
+        polygon([e1, r1, r2, e2], roof, '#446574');
+        polygon([r1, e4, e3, r2], roof, '#446574');
+        polygon([e1, r1, r2, e2], '#102d5030');
+        for (let i = 1; i < 5; i++) {
+          const t = i / 5;
+          line([[r1[0] + (e4[0] - r1[0]) * t, r1[1] + (e4[1] - r1[1]) * t], [r2[0] + (e3[0] - r2[0]) * t, r2[1] + (e3[1] - r2[1]) * t]], '#ffffff28', s);
+        }
+        line([e2, r2, e3], '#e0d8b8', 3 * s);
+        line([r1, r2], '#d7dfd1', 2 * s);
+        if (season === 'winter') {
+          const snowEdge = (ridge, eave) => [ridge[0] + (eave[0] - ridge[0]) * .42, ridge[1] + (eave[1] - ridge[1]) * .42];
+          polygon([r1, snowEdge(r1, e1), snowEdge(r2, e2), r2], '#f0f7e5cc');
+          polygon([r1, snowEdge(r1, e4), snowEdge(r2, e3), r2], '#f0f7e5dd');
+        }
+        // Short staggered seams read as roof tiles rather than a single flat plane.
+        for (let row = 1; row < 6; row++) {
+          const t = row / 6;
+          for (let col = 0; col < Math.ceil(h * 3); col++) {
+            const u = (col + (row % 2) * .5) / (h * 3);
+            if (u >= 1) continue;
+            const px = r1[0] + (r2[0] - r1[0]) * u + (e4[0] - r1[0]) * t;
+            const py = r1[1] + (r2[1] - r1[1]) * u + (e4[1] - r1[1]) * t;
+            line([[px, py], [px + (e4[0] - r1[0]) / 7, py + (e4[1] - r1[1]) / 7]], '#224c6840', s);
+          }
+        }
+        if (!options.style || options.style === 'normal') {
+          const chimney = project(x + w * .78, y + .35, z + 21);
+          ctx.fillStyle = '#e5d8bc';
+          ctx.fillRect(chimney[0] - 5 * s, chimney[1] - 21 * s, 11 * s, 25 * s);
+          ctx.fillStyle = '#ac9e8c';
+          ctx.fillRect(chimney[0] - 7 * s, chimney[1] - 23 * s, 15 * s, 5 * s);
+          for (let i = 0; i < 3; i++) line([[chimney[0] - 5 * s, chimney[1] - (3 + i * 6) * s], [chimney[0] + 5 * s, chimney[1] - (3 + i * 6) * s]], '#bbac9699', s);
         }
       }
-      const chimney = project(x + w * .78, y + .35, z + 21);
-      ctx.fillStyle = '#e5d8bc';
-      ctx.fillRect(chimney[0] - 5 * s, chimney[1] - 21 * s, 11 * s, 25 * s);
-      ctx.fillStyle = '#ac9e8c';
-      ctx.fillRect(chimney[0] - 7 * s, chimney[1] - 23 * s, 15 * s, 5 * s);
-      for (let i = 0; i < 3; i++) line([[chimney[0] - 5 * s, chimney[1] - (3 + i * 6) * s], [chimney[0] + 5 * s, chimney[1] - (3 + i * 6) * s]], '#bbac9699', s);
+      paintStyleRoof(x, y, w, h, z, options);
     }
     // Timbers and lit windows give the small houses a readable village silhouette.
     const win = options.night ? '#ffdc87' : '#91c9d7';
@@ -492,9 +533,15 @@ export function createRenderer(canvas) {
         glow.addColorStop(1, '#ffdf9300');
         ellipse(px, py, 19 * s, 19 * s, glow);
       }
+      if (options.style === 'space') {
+        ellipse(px, py, 8 * s, 9 * s, '#6d8c9e');
+        ellipse(px, py, 5.5 * s, 6.5 * s, win);
+        line([[px - 2 * s, py - 3 * s], [px + 3 * s, py + 2 * s]], '#e8ffff', s);
+        continue;
+      }
       ctx.fillStyle = '#a78c68';
       ctx.fillRect(px - 7 * s, py - 8 * s, 14 * s, 17 * s);
-      ctx.fillStyle = win;
+      ctx.fillStyle = options.style === 'japanese' ? options.night ? '#ffe9ae' : '#f6ecd0' : win;
       ctx.fillRect(px - 5 * s, py - 6 * s, 10 * s, 13 * s);
       line([[px - 4 * s, py + 4 * s], [px + 2 * s, py - 5 * s]], '#f3fbdf99', 2 * s);
       ctx.fillStyle = '#688f89';
@@ -502,14 +549,25 @@ export function createRenderer(canvas) {
       ctx.fillRect(px + 8 * s, py - 7 * s, 3 * s, 16 * s);
       line([[px, py - 6 * s], [px, py + 7 * s]], '#e8d5a7', s);
       line([[px - 5 * s, py], [px + 5 * s, py]], '#e8d5a7', s);
+      if (options.style === 'japanese') {
+        for (const offset of [-3, 3]) line([[px + offset * s, py - 6 * s], [px + offset * s, py + 7 * s]], '#8e7856', .8 * s);
+        for (const offset of [-3, 3]) line([[px - 5 * s, py + offset * s], [px + 5 * s, py + offset * s]], '#8e7856', .8 * s);
+      }
     }
     const entrances = [[x + w / 2, y + h], [x + w, y + h / 2], [x + w / 2, y], [x, y + h / 2]];
     const door = project(...entrances[options.rotation ?? 1]);
-    ctx.fillStyle = '#8b7453';
-    ctx.beginPath();
-    ctx.roundRect(door[0] - 6 * s, door[1] - 26 * s, 12 * s, 27 * s, options.door === 'square' ? 0 : [8 * s, 8 * s, 0, 0]);
-    ctx.fill();
-    ellipse(door[0] + 2 * s, door[1] - 12 * s, 1.5 * s, 1.5 * s, '#e7ce8d');
+    if (!options.upper) {
+      ctx.fillStyle = '#8b7453';
+      ctx.beginPath();
+      ctx.roundRect(door[0] - 6 * s, door[1] - 26 * s, 12 * s, 27 * s, options.door === 'square' ? 0 : [8 * s, 8 * s, 0, 0]);
+      ctx.fill();
+      ellipse(door[0] + 2 * s, door[1] - 12 * s, 1.5 * s, 1.5 * s, '#e7ce8d');
+      if (options.style === 'japanese') {
+        for (const offset of [-8, 0]) {
+          polygon([[door[0] + offset * s, door[1] - 28 * s], [door[0] + (offset + 7) * s, door[1] - 28 * s], [door[0] + (offset + 7) * s, door[1] - 15 * s], [door[0] + offset * s, door[1] - 16 * s]], roof, '#e6d4b0');
+        }
+      }
+    }
     if (options.kind === 'shop') {
       const center = project(x + w * 0.55, y + h, z * 0.75);
       polygon([[center[0] - 26 * s, center[1]], [center[0] + 20 * s, center[1] + 22 * s], [center[0] + 20 * s, center[1] + 30 * s], [center[0] - 26 * s, center[1] + 8 * s]], '#f1d9a3');
@@ -1007,7 +1065,8 @@ export function createRenderer(canvas) {
       const h = building.rotation % 2 ? building.w : building.h;
       const [bx, by] = project(building.x + 8, building.y + 10);
       // Include tower tops and shadows; distant districts need no building pixels.
-      if (bx + w * camera.hw * s + 60 < 0 || bx - h * camera.hw * s - 60 > width || by + (w + h) * camera.hh * s + 60 < 0 || by - 140 * s - 60 > height) continue;
+      const top = building.recipe === 'custom' ? floorsOf(building).length * (38 + (w > 2 ? 8 : 0)) + 65 : 140;
+      if (bx + w * camera.hw * s + 60 < 0 || bx - h * camera.hw * s - 60 > width || by + (w + h) * camera.hh * s + 60 < 0 || by - top * s - 60 > height) continue;
       objects.push({ depth: building.x + building.y + 18 + w + h, draw: () => {
         const x = building.x + 8;
         const y = building.y + 10;

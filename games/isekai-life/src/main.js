@@ -20,6 +20,8 @@ import { townRoute } from './sim/town-paths.js';
 import { FURNITURE, WALLS, FLOORS } from './data/furniture.js';
 import { roomOf, roomSize, roomStyle, canPlaceFurniture, interiorComment } from './sim/interior.js';
 import { roomView, furnitureIcon } from './interior-view.js';
+import { STYLES, floorsOf, styleUnlocked, architectureBonus } from './sim/architecture.js';
+import { buildingEdit } from './sim/life.js';
 
 const $ = (selector) => document.querySelector(selector);
 const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -501,30 +503,46 @@ function selectBuilding(id) {
 
 function bonusText(rating) {
   const b = rating.bonuses;
-  return `へやのおまけ +${rating.roomBonus} · 家とお店 ${b.neighborhood}組 · 道でつながる家 ${b.roads}軒 · 水べの花 ${b.waterside}か所 · 緑のある家 ${b.village}軒`;
+  return `へやのおまけ +${rating.roomBonus} · ふうとたかさの個性 +${architectureBonus(state)} · 家とお店 ${b.neighborhood}組 · 道でつながる家 ${b.roads}軒 · 水べの花 ${b.waterside}か所 · 緑のある家 ${b.village}軒`;
+}
+
+function designFields(options, editing) {
+  const floors = floorsOf(options);
+  return `<div class="card architecture-editor">
+    <strong>すきなふうで、つみあげよう</strong>
+    <label>たてもののふう<select id="custom-style">${Object.entries(STYLES).map(([id, item]) => `<option value="${id}" ${(options.style ?? 'normal') === id ? 'selected' : ''} ${styleUnlocked(state, id) ? '' : 'disabled'}>${item.name}${styleUnlocked(state, id) ? '' : ` · ${item.hint}`}</option>`).join('')}</select></label>
+    <label>かいすう<select id="custom-levels">${[1, 2, 3].map((n) => `<option value="${n}" ${floors.length === n ? 'selected' : ''}>${n}かい</option>`).join('')}</select></label>
+    ${!editing ? `<div class="row">${[['w', 'はば'], ['h', 'おくゆき']].map(([id, label]) => `<label>${label}<select id="custom-${id}">${[1, 2, 3].map((v) => `<option ${options[id] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
+    ${floors.map((floor, index) => `<fieldset><legend>${index + 1}かい</legend><div class="row"><label>かべ<select id="custom-wall${index ? `-${index}` : ''}">${Object.entries(MATERIALS).map(([id, item]) => `<option value="${id}" ${floor.wall === id ? 'selected' : ''}>${item.name}</option>`).join('')}</select></label><label>まど<select id="custom-windows${index ? `-${index}` : ''}">${[0, 1, 2, 3, 4].map((n) => `<option ${floor.windows === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></fieldset>`).join('')}
+    ${!editing ? `<div class="row"><label>やね<select id="custom-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, label]) => `<option value="${id}" ${options.roof === id ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>ドア<select id="custom-door">${[['round', 'まるい'], ['square', 'しかく']].map(([id, label]) => `<option value="${id}" ${options.door === id ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div>` : ''}
+    <p class="muted">やねは、いちばん上に。ふう・まど・色・やね・ドアのもようがえは無料。<br>へやは1つのまま。かいすうをかえても家具はそのままだよ。</p></div>`;
+}
+
+function editQuote() {
+  if (!movingBuilding) return null;
+  const original = state.buildings.find((b) => b.id === movingBuilding);
+  return buildingEdit(original, preview);
 }
 
 function renderBuild() {
   const rating = evaluation(state);
   const recipe = movingBuilding ? preview : currentRecipe();
   const valid = preview && canPlace(state, preview, movingBuilding);
-  const affordable = movingBuilding || Object.entries(recipe.cost).every(([id, count]) => (state.chest[id] || 0) >= count);
+  const delta = movingBuilding ? editQuote().delta : recipe.cost;
+  const shortage = Object.entries(delta).filter(([id, count]) => count > (state.chest[id] || 0));
+  const affordable = !shortage.length;
   panel.innerHTML = `<h2>${movingBuilding ? `${escape(recipe.name)}を編集` : '街をつくる'}</h2>
     ${districtPicker()}
-    ${movingBuilding ? `<p class="muted build-note">移動・色・外観は無料。決定するまで元のままだよ。</p>${button('編集をやめる', 'cancelBuild', '', 'full')}${recipe.kind === 'home' ? button('へやに入る', 'enterRoom', `data-id="${movingBuilding}"`, 'primary full') : ''}` : `<label>つくりたいもの<select id="recipe-select">${Object.entries(BUILD_CATEGORIES).map(([kind, name]) => `<optgroup label="${name}">${Object.entries(RECIPES).filter(([, r]) => r.kind === kind).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${!recipeUnlocked(state, r, rating) ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${r.festival && !recipeUnlocked(state, r, rating) ? `（${FESTIVALS[r.festival].name}をひらくと作れる）` : ''}${r.unlock || r.rank ? `（評価${r.unlock}${r.rank ? `・${RANKS[r.rank][0]}` : ''}）` : ''}</option>`).join('')}</optgroup>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>`}
-    ${!movingBuilding && recipeId === 'custom' ? `<div class="card"><div class="row"><label>はば <select id="custom-w">${[1, 2, 3].map((v) => `<option ${custom.w === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>奥行 <select id="custom-h">${[1, 2, 3].map((v) => `<option ${custom.h === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
-    <label>壁<select id="custom-wall">${Object.entries(MATERIALS).map(([id, item]) => `<option value="${id}" ${custom.wall === id ? 'selected' : ''}>${item.name}</option>`).join('')}</select></label>
-    <label>屋根<select id="custom-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${custom.roof === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
-    <label>窓<select id="custom-windows">${[0, 1, 2, 3, 4].map((v) => `<option ${custom.windows === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>ドア<select id="custom-door"><option value="round" ${custom.door === 'round' ? 'selected' : ''}>まるい</option><option value="square" ${custom.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
+    ${movingBuilding ? `<p class="muted build-note">かべ・かいすうは材料のさぶんだけ。ほかのもようがえは無料。決定するまで元のままだよ。</p>${button('編集をやめる', 'cancelBuild', '', 'full')}${recipe.kind === 'home' ? button('へやに入る', 'enterRoom', `data-id="${movingBuilding}"`, 'primary full') : ''}` : `<label>つくりたいもの<select id="recipe-select">${Object.entries(BUILD_CATEGORIES).map(([kind, name]) => `<optgroup label="${name}">${Object.entries(RECIPES).filter(([, r]) => r.kind === kind).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${!recipeUnlocked(state, r, rating) ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${r.festival && !recipeUnlocked(state, r, rating) ? `（${FESTIVALS[r.festival].name}をひらくと作れる）` : ''}${r.unlock || r.rank ? `（評価${r.unlock}${r.rank ? `・${RANKS[r.rank][0]}` : ''}）` : ''}</option>`).join('')}</optgroup>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>`}
+    ${(movingBuilding ? recipe.recipe : recipeId) === 'custom' ? designFields(movingBuilding ? preview : custom, !!movingBuilding) : ''}
     <div class="row"><label>屋根・飾りの色 <input id="build-color" type="color" value="${buildColor}" /></label>${button(`回転 ${rotation * 90}°`, 'rotate')}</div>
     <div class="row color-palette" aria-label="色をえらぶ">${[['#548eae', '青'], ['#bb6699', 'ピンク'], ['#78a279', '緑'], ['#d5b965', '黄色'], ['#9a86bd', 'むらさき'], ['#ede5d0', 'クリーム']].map(([color, name]) => `<button data-action="buildColor" data-id="${color}" style="--swatch:${color}" aria-label="${name}にする" aria-pressed="${buildColor === color}"><span></span></button>`).join('')}</div>
     ${movingBuilding && ['home', 'shop', 'public', 'leisure', 'special'].includes(recipe.kind) && !['star', 'petLand', 'rainbowGate', 'station', 'mansion', 'aquarium', 'amusementPark', 'castle'].includes(recipe.recipe) ? `<div class="row"><label>屋根<select id="edit-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${(preview.roof || 'triangle') === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>ドア<select id="edit-door"><option value="round" ${preview.door !== 'square' ? 'selected' : ''}>まるい</option><option value="square" ${preview.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
-    <p class="materials">${movingBuilding ? '編集に材料はいりません。' : `必要な材料：${costText(recipe.cost)}<br>宝箱：${Object.entries(recipe.cost).map(([id, count]) => `${MATERIALS[id].name} ${state.chest[id] || 0}/${count}`).join(' · ')}`}</p>
+    <p class="materials">${movingBuilding ? (Object.keys(delta).length ? Object.entries(delta).map(([id, n]) => `${n > 0 ? '宝箱からつかう' : '宝箱へもどる'}：${MATERIALS[id].name} ${Math.abs(n)}`).join('<br>') : '編集に材料はいりません。') : `必要な材料：${costText(recipe.cost)}<br>宝箱：${Object.entries(recipe.cost).map(([id, count]) => `${MATERIALS[id].name} ${state.chest[id] || 0}/${count}`).join(' · ')}`}</p>
     <p class="muted">土地か建てたものをタップ。矢印は入口の向き。背景ドラッグでカメラ移動。</p>
     <div class="row"><label>横 <input id="build-x" type="number" min="0" max="11" value="${preview?.x ?? 1}" /></label><label>縦 <input id="build-y" type="number" min="${districtId === 'south' ? 18 : 0}" max="${districtId === 'south' ? 27 : 9}" value="${preview?.y ?? (districtId === 'south' ? 18 : 1)}" /></label>${button('位置を見る', 'preview')}</div>
-    ${button(movingBuilding ? '変更を決定（無料）' : 'ここに建てる', 'place', valid && affordable ? '' : 'disabled', 'primary full')}
-    <p class="muted" role="status">${!preview ? '土地を選んでね。' : !valid ? 'ここは重なるか、土地の外だよ。別の場所や向きを試そう。' : !affordable ? '材料がたりないよ。お店と宝箱を見てね。' : 'ここに置けるよ！'}</p>
+    ${button(movingBuilding ? (Object.keys(delta).length ? '変更を決定（材料のさぶん）' : '変更を決定（無料）') : 'ここに建てる', 'place', valid && affordable ? '' : 'disabled', 'primary full')}
+    <p class="muted" role="status">${!preview ? '土地を選んでね。' : !valid ? 'ここは重なるか、土地の外だよ。別の場所や向きを試そう。' : !affordable ? shortage.map(([id, n]) => `${MATERIALS[id].name}が${n - (state.chest[id] || 0)}こたりないよ。`).join(' ') + '宝箱を見てね。' : 'ここに置けるよ！'}</p>
     <h3>建てたもの · ${rating.stage}</h3>${state.buildings.map((b) => `<div class="card"><strong>${escape(b.name)}</strong><p class="muted">位置 ${b.x}, ${b.y} · ${b.rotation * 90}°</p><div class="row">${b.kind === 'home' ? button('へやに入る', 'enterRoom', `data-id="${b.id}"`, 'primary') : ''}${button('動かす', 'moveBuilding', `data-id="${b.id}"`)}${button('色・外観を編集', 'editBuilding', `data-id="${b.id}"`)}${button('撤去', 'removeBuilding', `data-id="${b.id}"`)}</div></div>`).join('')}
     <p class="muted">撤去すると材料とへやの家具が宝箱へ戻るよ。評価 ${rating.score}。${bonusText(rating)}。道で家とお店をつなぐ、花を池にそえると評価アップ！</p>`;
   if (movingBuilding && state.buildings.find((building) => building.id === movingBuilding)?.recipe === 'spaceport') {
@@ -1058,14 +1076,14 @@ function dispatch(action, id) {
     case 'place':
       if (!preview) return;
       if (movingBuilding) {
-        if (change({ type: 'editBuilding', id: movingBuilding, x: preview.x, y: preview.y, rotation, color: buildColor, roof: preview.roof, door: preview.door }, '無料で変更できたよ！')) movingBuilding = null;
+        if (change({ type: 'editBuilding', id: movingBuilding, x: preview.x, y: preview.y, rotation, color: buildColor, roof: preview.roof, door: preview.door, ...(preview.recipe === 'custom' ? { floors: floorsOf(preview), style: preview.style ?? 'normal' } : {}) }, '変更を保存したよ！')) movingBuilding = null;
       } else change({ type: 'build', recipe: recipeId, options: custom, x: preview.x, y: preview.y, rotation, color: buildColor }, '街に新しい場所ができた！ 住民も見にくるよ。');
       preview = null;
       break;
     case 'editBuilding':
     case 'moveBuilding': {
       selectBuilding(+id);
-      notify('場所・向き・外観を選んで決定してね。材料もお金も使いません。');
+      notify('場所・向き・外観をえらんでね。かべ・かいすうは材料のさぶんだけだよ。');
       break;
     }
     case 'cancelBuild':
@@ -1191,9 +1209,23 @@ document.addEventListener('change', async (event) => {
     buildColor = input.value;
     if (preview) preview.color = buildColor;
   } else if (input.id.startsWith('custom-')) {
+    const draft = movingBuilding ? preview : custom;
     const field = input.id.slice(7);
-    custom[field] = ['w', 'h', 'windows'].includes(field) ? +input.value : input.value;
-    if (preview) makePreview(preview.x, preview.y);
+    if (field === 'levels') {
+      const floors = structuredClone(floorsOf(draft));
+      while (floors.length < +input.value) floors.push({ wall: 'wood', windows: 2 });
+      draft.floors = floors.slice(0, +input.value);
+    } else if (/^(wall|windows)(-\d)?$/.test(field)) {
+      const [name, index = '0'] = field.split('-');
+      draft.floors = structuredClone(floorsOf(draft));
+      draft.floors[+index][name] = name === 'windows' ? +input.value : input.value;
+    } else draft[field] = ['w', 'h'].includes(field) ? +input.value : input.value;
+    if (draft.floors) {
+      draft.wall = draft.floors[0].wall;
+      draft.windows = draft.floors[0].windows;
+    }
+    if (movingBuilding) preview = editQuote().building;
+    else if (preview) makePreview(preview.x, preview.y);
     renderBuild();
   } else if (input.id === 'import-file' && input.files[0]) {
     try {

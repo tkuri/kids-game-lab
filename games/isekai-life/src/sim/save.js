@@ -4,6 +4,7 @@ import { DISTRICTS, districtCells, districtForKey } from './land.js';
 import { FURNITURE } from '../data/furniture.js';
 import { validInterior } from './interior.js';
 import { validCommunity } from './resident-social.js';
+import { STYLES, floorsOf, validFloors } from './architecture.js';
 
 function check(condition) {
   if (!condition) throw new Error('セーブの内容を確認できませんでした。今のデータはそのままです。');
@@ -80,6 +81,11 @@ export function validateSave(raw) {
     check(inLand(building.x, building.y) && integer(building.rotation, 3) && color(building.color));
     check(building.roof === undefined || ['triangle', 'flat', 'dome'].includes(building.roof));
     check(building.door === undefined || ['round', 'square'].includes(building.door));
+    check(building.style === undefined || building.recipe === 'custom' && Object.hasOwn(STYLES, building.style));
+    check(building.floors === undefined || building.recipe === 'custom' && validFloors(building.floors));
+    if (building.floors !== undefined) {
+      check(building.wall === floorsOf(building)[0].wall && building.windows === floorsOf(building)[0].windows);
+    }
     const expected = building.recipe === 'custom' ? customRecipe(building) : RECIPES[building.recipe];
     check(expected && building.w === expected.w && building.h === expected.h && building.kind === expected.kind);
     counts(building.cost, MATERIALS);

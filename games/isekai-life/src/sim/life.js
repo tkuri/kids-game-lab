@@ -1,5 +1,6 @@
 import { RANKS, MATERIALS, RECIPES, PETS, FOODS, TREASURES, MONSTERS, STAGES, JOBS, PLANETS, CHESTS, jobPlanet } from '../data/content.js';
 import { nextRandom } from './random.js';
+import { STYLES, styleUnlocked, floorsOf, validFloors, constructionCost, materialDelta, architectureBonus } from './architecture.js';
 import { FURNITURE } from '../data/furniture.js';
 import { editInterior, interiorBonus, roomOf } from './interior.js';
 import { achievements } from './collections.js';
@@ -159,9 +160,35 @@ export function customRecipe(options) {
   requireRule(Object.hasOwn(MATERIALS, wall), '壁の材料が見つからないよ');
   requireRule(['triangle', 'flat', 'dome'].includes(roof) && ['round', 'square'].includes(door), '形を選んでね');
   requireRule(Number.isInteger(windows) && windows >= 0 && windows <= 4, '窓は0〜4こだよ');
-  const cost = { [wall]: Math.max(2, w * h * (['crystal', 'rainbow', 'seaGlass'].includes(wall) ? 1 : 8)) };
-  if (windows) cost.glass = (cost.glass || 0) + windows;
-  return { name: 'じぶんの家', kind: 'home', w, h, wall, roof, windows, door, cost, unlock: 0 };
+  requireRule(options.style === undefined || Object.hasOwn(STYLES, options.style), 'たてもののふうをえらんでね');
+  const floors = options.floors === undefined ? [{ wall, windows }] : options.floors;
+  requireRule(validFloors(floors), '1〜3かいの壁と窓をたしかめてね');
+  const cost = constructionCost(w, h, floors);
+  const extra = {};
+  if (options.floors !== undefined) extra.floors = structuredClone(floors);
+  if (options.style !== undefined) extra.style = options.style;
+  return { name: 'じぶんの家', kind: 'home', w, h, wall: floors[0].wall, roof, windows: floors[0].windows, door, cost, unlock: 0, ...extra };
+}
+
+// Pure preview and commit share normalization and paid-glazing accounting.
+export function buildingEdit(building, action) {
+  const edited = structuredClone(building);
+  for (const field of ['x', 'y', 'rotation', 'color', 'roof', 'door']) {
+    if (action[field] !== undefined) edited[field] = action[field];
+  }
+  if (building.recipe === 'custom' && (action.floors !== undefined || action.style !== undefined)) {
+    const previous = floorsOf(building);
+    requireRule(action.style === undefined || Object.hasOwn(STYLES, action.style), 'たてもののふうをえらんでね');
+    const floors = action.floors === undefined ? previous : action.floors;
+    requireRule(validFloors(floors), '1〜3かいの壁と窓をたしかめてね');
+    edited.floors = floors.map((floor, index) => ({
+      wall: floor.wall,
+      windows: floor.windows,
+      windowCost: previous[index] ? previous[index].windowCost ?? previous[index].windows : floor.windows,
+    }));
+    Object.assign(edited, customRecipe({ ...edited, style: action.style ?? edited.style ?? 'normal' }));
+  } else requireRule(action.floors === undefined && action.style === undefined, 'じぶんで設計した家をえらんでね');
+  return { building: edited, delta: materialDelta(building.cost, edited.cost) };
 }
 
 export function canPlace(state, building, ignoreId = null) {
@@ -239,7 +266,7 @@ export function evaluation(state) {
     Math.min(100, kinds * 7 + harmony * 3 + density * 30 + bonuses.waterside * 12),
     Math.min(100, nature * 18 + nature / Math.max(1, count) * 20 + bonuses.waterside * 10 + bonuses.village * 8),
     Math.min(100, shops * 18 + weightedCount * 3 + bonuses.neighborhood * 8 + bonuses.roads * 10),
-    Math.min(100, kinds * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12),
+    Math.min(100, kinds * 9 + buildings.filter((b) => b.recipe === 'custom' || b.kind === 'special').length * 12 + architectureBonus(state)),
   ].map((value, index) => Math.round(Math.min(100, value + ([0, 4].includes(index) ? roomBonus : 0))));
   const score = Math.round(values.reduce((a, b) => a + b, 0) / 5);
   let stage = homes ? 1 : 0;
@@ -368,6 +395,12 @@ export function transact(state, action) {
       break;
     case 'build': {
       const recipe = action.recipe === 'custom' ? customRecipe(action.options) : RECIPES[action.recipe];
+      requireRule(action.recipe !== 'custom' || styleUnlocked(next, recipe.style), 'このふうはまだ使えないよ。解放じょうけんを見てね');
+      // Only an existing floor can retain its paid fittings during free decoration edits.
+      if (action.recipe === 'custom' && recipe.floors) {
+        recipe.floors = recipe.floors.map(({ wall, windows }) => ({ wall, windows }));
+        recipe.cost = constructionCost(recipe.w, recipe.h, recipe.floors);
+      }
       requireRule(recipe && recipeUnlocked(next, recipe), '街の評価・ランクと、おまつりのじゅんびをたしかめてね');
       const building = { ...recipe, cost: { ...recipe.cost }, recipe: action.recipe, id: next.nextId++, x: action.x, y: action.y, rotation: action.rotation || 0, color: action.color || '#548eae' };
       requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
@@ -378,18 +411,24 @@ export function transact(state, action) {
       }
       next.buildings.push(building);
       remember(next, `build:${action.recipe}`);
+      if (action.recipe === 'custom') remember(next, `architecture:${building.style ?? 'normal'}`);
       break;
     }
     case 'editBuilding': {
-      const building = next.buildings.find((b) => b.id === action.id);
-      requireRule(building, '建物を選んでね');
-      for (const field of ['x', 'y', 'rotation', 'color', 'roof', 'door']) {
-        if (action[field] !== undefined) building[field] = action[field];
-      }
+      const original = next.buildings.find((b) => b.id === action.id);
+      requireRule(original, '建物を選んでね');
+      const { building, delta } = buildingEdit(original, action);
+      requireRule(building.recipe !== 'custom' || styleUnlocked(next, building.style), 'このふうはまだ使えないよ。解放じょうけんを見てね');
       requireRule(/^#[0-9a-f]{6}$/i.test(building.color), '色を選んでね');
       requireRule(building.roof === undefined || ['triangle', 'flat', 'dome'].includes(building.roof), '屋根の形を選んでね');
       requireRule(building.door === undefined || ['round', 'square'].includes(building.door), 'ドアの形を選んでね');
       requireRule(canPlace(next, building, building.id), 'その場所には置けないよ');
+      for (const [id, count] of Object.entries(delta)) {
+        requireRule((next.chest[id] || 0) >= count, `${MATERIALS[id].name}が${count - (next.chest[id] || 0)}こたりないよ。宝箱をたしかめてね`);
+        next.chest[id] = (next.chest[id] || 0) - count;
+      }
+      next.buildings[next.buildings.indexOf(original)] = building;
+      if (building.recipe === 'custom') remember(next, `architecture:${building.style ?? 'normal'}`);
       break;
     }
     case 'remove': {

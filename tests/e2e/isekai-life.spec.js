@@ -7,6 +7,90 @@ import { landmarkTown } from '../../games/isekai-life/tests/phase4c-fixture.mjs'
 import { socialTown } from '../../games/isekai-life/tests/phase4f-fixture.mjs';
 import { ruinsIntent, walkToward } from '../../games/isekai-life/tests/ruins-pilot.mjs';
 
+test('フェーズ4h：3階のわふうを設計→2階の壁を再編集→再読込で保持', async ({ browser }) => {
+  test.setTimeout(120000);
+  const directory = 'artifacts/isekai-phase4h';
+  await mkdir(directory, { recursive: true });
+  let town = { ...createLife(42), money: 10000000, earned: 5000000 };
+  town.land = Array.from({ length: 120 }, (_, i) => `${i % 12},${Math.floor(i / 12)}`);
+  town.chest = Object.fromEntries(Object.keys(MATERIALS).map((id) => [id, 1000]));
+  town.chest.marble = 0;
+  town.collection.push('job:farm');
+  town.settings = { muted: true, reduced: true };
+  for (const [style, count, x, y, roof] of [['normal', 1, 1, 7, 'triangle'], ['japanese', 3, 4, 5, 'triangle'], ['castle', 2, 7, 3, 'flat'], ['space', 3, 10, 1, 'dome']]) {
+    town = transact(town, { type: 'build', recipe: 'custom', x, y, options: { style, roof, floors: Array.from({ length: count }, (_, i) => ({ wall: ['brick', 'wood', 'glass'][i], windows: 2 })) } });
+  }
+  for (const [device, viewport] of [['pc', { width: 1280, height: 800 }], ['mobile', { width: 390, height: 844 }]]) {
+    const context = await browser.newContext({ viewport, hasTouch: true, reducedMotion: 'reduce', baseURL: test.info().project.use.baseURL });
+    try {
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.addInitScript((save) => {
+        const key = 'kids-game-lab:isekai-life:v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+      }, town);
+      await page.goto('/games/isekai-life/?debug=1');
+      await page.clock.install();
+      const activate = async (locator) => device === 'mobile' ? locator.tap() : locator.click();
+      const action = (name) => page.locator(`[data-action="${name}"]`);
+      const snapshot = () => page.evaluate(() => window.__isekai.state);
+      await activate(action('continue'));
+      await activate(page.locator('[data-action="tab"][data-id="build"]'));
+      await page.clock.runFor(500);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: `${directory}/${device}-four-styles-town.png` });
+      await page.locator('#recipe-select').selectOption('custom');
+      await page.locator('#custom-style').selectOption('japanese');
+      await page.locator('#custom-levels').selectOption('3');
+      await page.locator('#custom-wall').selectOption('brick');
+      await page.locator('#custom-wall-2').selectOption('glass');
+      await page.locator('#build-x').fill('9');
+      await page.locator('#build-y').fill('6');
+      await activate(action('preview'));
+      await page.clock.runFor(60);
+      await page.locator('.architecture-editor').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await page.screenshot({ path: `${directory}/${device}-design.png` });
+      await activate(action('place'));
+      const built = await snapshot();
+      const house = built.buildings.at(-1);
+      expect(house.style).toBe('japanese');
+      expect(house.floors.map((f) => f.wall)).toEqual(['brick', 'wood', 'glass']);
+      const select = () => page.locator(`[data-action="editBuilding"][data-id="${house.id}"]`);
+      await activate(select());
+      await page.locator('#custom-wall-1').selectOption('marble');
+      await expect(action('place')).toBeDisabled();
+      await expect(page.locator('#panel')).toContainText('32こたりない');
+      expect(await snapshot()).toEqual(built);
+      await activate(action('cancelBuild'));
+      expect(await snapshot()).toEqual(built);
+      await activate(select());
+      await page.locator('#custom-wall-1').selectOption('stone');
+      await page.locator('#custom-windows-1').selectOption('4');
+      await page.clock.runFor(60);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: `${directory}/${device}-edit-preview-town.png` });
+      await page.locator('.architecture-editor').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await page.screenshot({ path: `${directory}/${device}-edit-preview.png` });
+      expect(await snapshot()).toEqual(built);
+      await expect(page.locator('#panel')).toContainText('宝箱へもどる');
+      await activate(action('place'));
+      const saved = await snapshot();
+      expect(saved.buildings.at(-1).floors[1]).toMatchObject({ wall: 'stone', windows: 4, windowCost: 2 });
+      expect(saved.chest.stone).toBe(built.chest.stone - 32);
+      expect(saved.chest.wood).toBe(built.chest.wood + 32);
+      expect(saved.chest.glass).toBe(built.chest.glass);
+      await page.reload();
+      await activate(action('continue'));
+      expect(await snapshot()).toEqual(saved);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('フェーズ4g：そらの遺跡のかぎ・光の床・ひみつ・ばんにんから帰還して保存', async ({ browser }) => {
   test.setTimeout(240000);
   const directory = 'artifacts/isekai-phase4g';

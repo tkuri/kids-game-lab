@@ -379,3 +379,23 @@ body[data-interior="true"] #scene-label { pointer-events: none; }
   font-weight: 600;
   font-size: 13px;
 }
+.architecture-editor fieldset {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid #b7c6b3;
+  border-radius: 10px;
+}
+
+.architecture-editor legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.architecture-editor .row label:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.architecture-editor select {
+  max-width: 100%;
+}
