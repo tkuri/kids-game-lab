@@ -14,6 +14,8 @@
 
 第5弾は **ちかしぇる 〜わたしだけのひみつ基地〜**。まちのお店で働いて、地下を掘って広げ、かわいくてかっこいい家具を自由に置いて、自分だけのひみつ基地をつくります。発掘・仕事ミニゲーム9種・家具で遊ぶ・友だちを招く・セーブまでつながっています。[仕様と検証記録](games/chikasheru/design/spec.md)。
 
+第6弾は **動物レース 〜とんで！ のぼって！ かけぬけろ！〜**。うさぎ・ライオン・チーター・いぬ・ねこが、それぞれの とくぎ（2だんジャンプ・ぱっくん・ダッシュ・ねむねむウェーブ・かべのぼり）と得意なルートで3Dアスレチックを走るレースです。4コース・グランプリ・チェンジレース・いきのこりバトル・タイムアタック・アニマルひろば・きせかえがあります。[仕様と検証記録](games/doubutsu-race/design/spec.md)。
+
 ## すぐ遊ぶ
 Node.js 22以上で、ルートから:
 ```sh
@@ -27,4 +29,4 @@ npm run check        # 一覧整合性 + ロジック / 短いAI対戦
 npm run test:e2e     # Chromiumで操作・スクショ
 ```
 
-[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md) · [ちかしぇる仕様](games/chikasheru/design/spec.md)
+[開発・テスト・配信](docs/DEVELOPMENT.md) · [ゲーム追加](docs/ADDING_A_GAME.md) · [エージェント向け正本](AGENTS.md) · [とうそうちゅう仕様](games/tousouchuu/design/spec.md) · [けいさんレース仕様](games/keisan-race/design/spec.md) · [とうそうちゅう2仕様](games/tousouchuu2/design/spec.md) · [ちかしぇる仕様](games/chikasheru/design/spec.md) · [動物レース仕様](games/doubutsu-race/design/spec.md)

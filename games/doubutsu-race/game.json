@@ -1,0 +1,19 @@
+{
+  "title": "動物レース",
+  "titleKana": "どうぶつレース",
+  "description": "とんで！ のぼって！ かけぬけろ！ うさぎ・ライオン・チーター・いぬ・ねこの とくぎで アスレチックを クリアする 3Dレース。",
+  "thumbnail": "assets/thumbnail.webp",
+  "tags": [
+    "レース",
+    "アクション",
+    "3D",
+    "ひとりで"
+  ],
+  "age": { "minGrade": 2, "note": "あんしんモードで おちても へいき" },
+  "author": "原案: こどもチーム",
+  "status": "playable",
+  "version": "1.0.0",
+  "themeColor": "#ff9d3c",
+  "entry": "index.html",
+  "addedAt": "2026-12-10"
+}
