@@ -36,6 +36,12 @@ const SOURCES = [
     file: "concept-overview.png",
     crop: { x: 0, y: 0, w: 1448, h: 905 },
   },
+  {
+    id: "doubutsu-race",
+    file: "concept-overview.png",
+    // タイトルと5ひきの動物が入るよう、上を少しだけ残して 16:10 に切り出す
+    crop: { x: 0, y: 20, w: 1448, h: 905 },
+  },
 ];
 
 function mimeOf(file) {

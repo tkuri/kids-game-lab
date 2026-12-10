@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#ff9d3c">
+    <title>動物レース | Kids Game Lab</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+  </head>
+  <body>
+    <canvas id="world" aria-label="3Dの アスレチックコース"></canvas>
+    <div id="speed-lines" aria-hidden="true"></div>
+    <section id="hud" aria-label="レースのようす" hidden>
+      <div class="hud-top">
+        <div class="rank-box" id="rank-box"><strong id="rank">1</strong><span><span id="rank-suffix">い</span><small id="rank-of">/ 8</small></span></div>
+        <div class="progress-wrap" id="progress-wrap">
+          <div class="progress-track" id="progress-track"><div class="progress-goal">🏁</div></div>
+        </div>
+        <div class="time-box"><span id="time">0:00.0</span><button id="pause-button" class="icon-button" aria-label="ポーズ">Ⅱ</button></div>
+      </div>
+      <div id="banner" role="status" aria-live="polite"></div>
+      <div id="countdown" aria-live="assertive"></div>
+      <div id="status-help" hidden></div>
+      <div id="touch-zone-left">
+        <div id="stick-zone"></div>
+        <div id="stick" aria-hidden="true"><div id="stick-knob"></div></div>
+      </div>
+      <div class="action-buttons">
+        <button id="item-button" class="round-button item" data-control="item" aria-label="アイテムを つかう"><span id="item-icon">・</span><small>アイテム</small></button>
+        <button id="ability-button" class="round-button ability" data-control="ability" aria-label="とくぎを つかう">
+          <svg class="cooldown" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /></svg>
+          <span id="ability-icon">⤒</span><small id="ability-name">とくぎ</small>
+        </button>
+        <button id="jump-button" class="round-button jump" data-control="jump" aria-label="ジャンプ"><span>⬆</span><small>ジャンプ</small></button>
+      </div>
+      <button id="retry-button" class="small-button" data-control="retry" aria-label="チェックポイントに もどる">↺ もどる</button>
+      <p class="key-hint" id="key-hint">←→↑↓ / WASD いどう　Space ジャンプ　Z とくぎ　X アイテム　R もどる　Esc ポーズ</p>
+    </section>
+    <div id="menus"></div>
+    <div id="dialogs"></div>
+    <p id="fatal" hidden></p>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

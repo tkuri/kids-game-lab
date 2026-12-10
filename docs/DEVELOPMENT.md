@@ -14,6 +14,7 @@ Node.js 22以上。`npm run dev` で http://127.0.0.1:5173 。ポート変更は
 | `npm test` | 純粋ルール・短いシード付きAI対戦・一覧検証 |
 | `npm run check` | registry差分チェック + node --test |
 | `npm run balance -- --seeds 30` | 別枠の大量AI対戦。勝率・移動停滞を出力 |
+| `npm run balance:doubutsu -- --seeds 16` | 動物レースのAIだけ8ひき対戦。動物×コースの平均順位・タイム・落下・完走を出力（未完走があれば終了コード1） |
 | `npm run test:e2e` | Chromium、1 worker。サーバーは自動起動・終了 |
 
 Chromiumがなければ `npx playwright install chromium`。Windowsでは既存の%LOCALAPPDATA%/ms-playwright内のChromiumも利用できます。明示指定はPLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH環境変数。E2E時は別のサーバー・テストを停止。`npm run test:e2e`のラッパーが同一プロセス内にHTTPサーバーを持ち、試験後にcloseします（Windowsのプロセスツリー終了待ちを回避）。スクショはtest-results/screenshotsに保存。必ず実際に開き、はみ出し・HUD重なり・黒画面を確認。
