@@ -492,6 +492,8 @@ export function goal(b, z) {
   const len = 34;
   b.floor(-9, 9, z, z + len);
   b.rails(-9, 9, z, z + len);
+  // A fence closes the far end of the goal plaza.
+  b.box(-9.5, 9.5, 0, 1.7, z + len - 0.5, z + len, { mat: "rail", noAssist: true });
   b.checkpoint(z + 1, 0, -6, 6);
   b.trigger("finish", -9, 9, -2, 12, z + 16, z + 17);
   b.deco("goalArch", 0, 0, z + 16.5);

@@ -237,10 +237,7 @@ function stepRacer(race, r, input, dt) {
     r.stateTime = 0;
   }
   if (r.state === "finished") {
-    // Jog forward after the line, then stop and dance.
-    const slow = Math.max(0, 1 - r.stateTime / 2.5);
-    stepBody(race.world, r, { x: 0, z: slow * 0.6, jump: false, jumpHeld: false }, dt, animal);
-    r.dance += dt;
+    afterFinish(race, r, dt, animal);
     return;
   }
 
@@ -292,6 +289,54 @@ function stepRacer(race, r, input, dt) {
   triggers(race, r);
   updateCheckpoint(race, r);
   if (r.y < race.world.killY) fall(race, r, "fall");
+}
+
+// After the line: brake, trot to a spot on the goal plaza (spread out by place), then turn and dance.
+// Finished racers stay inside the goal area, so nobody runs off the end of the course.
+const FINISH_SPOTS_PER_ROW = 4;
+
+function finishSpot(race, r) {
+  const i = Math.max(0, (r.place ?? 1) - 1);
+  const col = i % FINISH_SPOTS_PER_ROW;
+  const row = Math.floor(i / FINISH_SPOTS_PER_ROW);
+  return { x: -4.5 + col * 3, z: race.course.finishZ + 7 + row * 2.6 };
+}
+
+function afterFinish(race, r, dt, animal) {
+  const spot = finishSpot(race, r);
+  const dx = spot.x - r.x;
+  const dz = spot.z - r.z;
+  const dist = Math.hypot(dx, dz);
+  if (r.grounded) {
+    // Ease toward the spot: quick enough to get there, slowing down on arrival.
+    const speed = Math.min(4.5, dist * 1.6);
+    const wantX = dist > 0.05 ? (dx / dist) * speed : 0;
+    const wantZ = dist > 0.05 ? (dz / dist) * speed : 0;
+    const k = Math.min(1, 9 * dt);
+    r.vx += (wantX - r.vx) * k;
+    r.vz += (wantZ - r.vz) * k;
+  } else {
+    // In the air: bleed off speed so a big jump over the line still lands on the plaza.
+    const k = Math.exp(-2.5 * dt);
+    r.vx *= k;
+    r.vz *= k;
+  }
+  stepBody(race.world, r, NO_INPUT, dt, animal);
+  // Face where we trot, then turn back toward the course to cheer the others in.
+  const speed = Math.hypot(r.vx, r.vz);
+  const wantYaw = speed > 0.8 ? Math.atan2(r.vx, r.vz) : Math.PI;
+  const turn = Math.atan2(Math.sin(wantYaw - r.yaw), Math.cos(wantYaw - r.yaw));
+  r.yaw += clamp(turn, -6 * dt, 6 * dt);
+  // Safety net: if anything still knocks a finished racer off, put it back on its spot quietly.
+  if (r.y < race.world.killY || Math.abs(r.x) > 9 || r.z > race.course.length - 0.5) {
+    r.x = spot.x;
+    r.z = spot.z;
+    r.y = 0.2;
+    r.vx = 0;
+    r.vy = 0;
+    r.vz = 0;
+  }
+  r.dance += dt;
 }
 
 function tickTimers(race, r, dt) {
