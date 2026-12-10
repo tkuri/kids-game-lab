@@ -163,3 +163,32 @@ test("survival battle ends with survivors or after the time limit", () => {
   assert.ok(race.over);
   assert.ok(race.time <= race.survivalTime + 0.1);
 });
+
+test("after the goal everyone stops on the goal plaza instead of running off the end", () => {
+  for (const course of COURSE_ORDER) {
+    const race = simulate({ course, seed: 6 }, 300);
+    assert.ok(race.racers.every((r) => r.finished), `${course}: not everyone finished`);
+    // Keep stepping well after the last finisher: nobody may drift off or fall.
+    for (let i = 0; i < 8 * 60; i++) stepRace(race);
+    for (const r of race.racers) {
+      const where = `${course}: ${r.animal} at x=${r.x.toFixed(1)} y=${r.y.toFixed(1)} z=${r.z.toFixed(1)}`;
+      assert.ok(r.y > -0.5, where);
+      assert.ok(Math.abs(r.x) < 8.5, where);
+      assert.ok(r.z > race.course.finishZ && r.z < race.course.length - 1, where);
+      assert.ok(Math.hypot(r.vx, r.vz) < 0.5, `${where} still moving`);
+    }
+  }
+});
+
+test("a racer flying over the line at top speed still stops on the plaza", () => {
+  const race = simulate({ course: "wakuwaku", seed: 1 }, 300);
+  const r = race.racers[0];
+  r.x = 7;
+  r.y = 3;
+  r.z = race.course.finishZ;
+  r.vx = 6;
+  r.vy = 9;
+  r.vz = 14;
+  for (let i = 0; i < 6 * 60; i++) stepRace(race);
+  assert.ok(r.y > -0.5 && Math.abs(r.x) < 8.5 && r.z < race.course.length - 1);
+});
