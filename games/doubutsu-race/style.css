@@ -52,11 +52,25 @@ button:disabled { cursor: default; opacity: 0.45; }
 .tagline { font-weight: 800; color: #6b4a2a; margin: 8px 0 14px; }
 .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 520px; margin: 0 auto; }
 .menu-grid .btn { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-align: left; font-size: 16px; min-height: 54px; }
-.menu-grid .btn .ic { font-size: 24px; }
+.menu-grid .btn .ic { font-size: 24px; line-height: 1; }
 .menu-grid .btn.go { grid-column: 1 / -1; justify-content: center; font-size: 24px; min-height: 66px; }
 .title-foot { position: absolute; left: 4vw; bottom: 2.5vh; display: flex; gap: 10px; align-items: center; }
 .title-foot a { color: #6b3f1d; font-weight: 900; text-decoration: none; background: #fff8e6; border-radius: 99px; padding: 8px 14px; font-size: 14px; }
 .title-right { position: absolute; right: 3vw; bottom: 2.5vh; text-align: right; }
+.name-button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-name { display: inline-block; vertical-align: middle; margin: 6px 0; min-width: 0; }
+.title-name .name-button { max-width: 100%; min-height: 42px; padding: 6px 12px; font-size: 16px; }
+/* The name gets its own line under the heading; short landscape phones share the line. */
+.side-panel .panel-head { flex-wrap: wrap; }
+.side-panel .panel-head h2 { flex: 1 1 0; }
+.side-panel .coins { white-space: nowrap; }
+.select-name { order: 1; flex: 0 0 100%; min-width: 0; }
+.select-name .name-button { max-width: 100%; }
+.name-dialog { width: min(560px, 100%); }
+.name-dialog label { display: block; margin-top: 14px; font-weight: 900; }
+.name-dialog input { width: 100%; min-width: 0; padding: 10px 12px; font: inherit; font-size: 20px; border: 3px solid #ffb02e; border-radius: 12px; user-select: text; touch-action: auto; }
+.name-dialog p { line-height: 1.6; }
+.name-dialog .row { flex-wrap: wrap; }
 
 /* ---------- Animal select ---------- */
 .select-layout { display: grid; grid-template-columns: 1fr 1.05fr; gap: 16px; }
@@ -109,9 +123,12 @@ button:disabled { cursor: default; opacity: 0.45; }
 
 /* ---------- Results ---------- */
 .result-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.result-layout > div { min-width: 0; }
 .big-place { font-size: clamp(34px, 4.6vw, 60px); white-space: nowrap; font-weight: 1000; color: #ff5a5a; -webkit-text-stroke: 3px #fff; paint-order: stroke fill; text-shadow: 0 5px 0 #c9393f; line-height: 1; }
+.big-place.named { font-size: clamp(28px, 3.2vw, 42px); white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.15; }
 .standings { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
-.standings li { display: grid; grid-template-columns: 36px 34px 1fr auto; align-items: center; gap: 6px; background: #fff; border-radius: 12px; padding: 4px 10px; font-weight: 800; }
+.standings li { display: grid; grid-template-columns: 36px 34px minmax(0, 1fr) auto; align-items: center; gap: 6px; background: #fff; border-radius: 12px; padding: 4px 10px; font-weight: 800; }
+.standings .racer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .standings li.me { background: #fff1b8; border: 3px solid #ffcf3a; }
 .standings .p { font-weight: 1000; color: #c9393f; }
 .reward-lines { list-style: none; padding: 0; margin: 8px 0; }
@@ -163,6 +180,9 @@ button:disabled { cursor: default; opacity: 0.45; }
 #banner.good { border-color: #3cc47a; color: #1f8a4d; }
 #banner.bad { border-color: #b98cff; color: #6b3fb0; }
 #banner.big { font-size: clamp(26px, 4vw, 44px); border-color: #ff5a5a; color: #c9393f; }
+#banner { max-width: 94vw; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-align: center; width: max-content; }
+/* Below the countdown digits, so the cheered name stays readable. */
+#banner.cheer { top: 70%; }
 #countdown { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(0.5); opacity: 0; font-size: clamp(90px, 16vw, 170px); font-weight: 1000; color: #fff; -webkit-text-stroke: 6px #ff5a5a; paint-order: stroke fill; text-shadow: 0 8px 0 #c9393f; transition: opacity 0.2s; }
 #countdown.show { opacity: 1; animation: pop 0.5s ease-out; transform: translate(-50%, -50%) scale(1); }
 #countdown.go { color: #ffe14a; -webkit-text-stroke-color: #ff7a00; }
@@ -218,6 +238,8 @@ kbd { display: inline-block; background: #f2e3c6; border-radius: 6px; padding: 0
 
 /* ---------- Small and portrait screens ---------- */
 @media (max-width: 760px), (max-height: 520px) {
+  /* Keep the name row slim so the animal notes stay readable. */
+  .select-name .name-button { min-height: 40px; padding: 4px 12px; font-size: 15px; }
   .title { grid-template-columns: 1fr; align-content: center; background: linear-gradient(#fff8e6e8, #fff8e6b0); }
   .menu-grid { gap: 7px; }
   .menu-grid .btn { min-height: 46px; font-size: 14px; padding: 6px 10px; }
@@ -235,20 +257,29 @@ kbd { display: inline-block; background: #f2e3c6; border-radius: 6px; padding: 0
   .side-panel .animal-grid { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-height: 520px) {
+  .name-dialog { padding: 12px 18px; }
+  .name-dialog label { margin-top: 6px; }
+  .name-dialog p { margin: 8px 0; line-height: 1.45; font-size: 14px; }
+  .name-dialog input { padding: 6px 10px; font-size: 18px; }
+  .name-dialog .btn { min-height: 44px; padding: 8px 14px; font-size: 16px; }
   .side-panel { padding: 10px 14px; }
   .side-panel .animal-detail { padding: 8px 12px; }
   .side-panel .animal-detail h3 { font-size: 20px; }
   .side-panel .stars, .side-panel .animal-detail p:nth-of-type(2) { display: none; }
   .side-panel .btn { min-height: 44px; padding: 8px 14px; font-size: 16px; }
-  .side-panel .panel-head { margin-bottom: 4px; }
+  .side-panel .panel-head { margin-bottom: 4px; flex-wrap: nowrap; gap: 8px; }
+  .side-panel .panel-head h2 { flex: 0 0 auto; font-size: 18px; }
+  .select-name { order: 0; flex: 0 1 auto; margin-left: auto; }
+  .select-name .name-button { font-size: 13px; padding: 4px 10px; }
   .panel h2 { font-size: 22px; }
   /* Short landscape phones: logo on the left, the menu on the right. */
   .title { grid-template-columns: 1fr; padding: 2vh 3vw; }
-  .logo-wrap { display: grid; grid-template-columns: 0.8fr 1.2fr; grid-template-rows: auto auto; column-gap: 18px; align-items: center; }
+  .logo-wrap { display: grid; grid-template-columns: 0.8fr 1.2fr; grid-template-rows: auto auto auto; column-gap: 18px; align-items: center; }
   .logo-wrap .logo, .logo-wrap .subtitle { grid-column: 1; }
   .logo-wrap .logo { align-self: end; }
   .logo-wrap .subtitle { align-self: start; justify-self: center; }
-  .logo-wrap .menu-grid { grid-column: 2; grid-row: 1 / 3; max-width: none; width: 100%; }
+  .logo-wrap .title-name { grid-column: 1; grid-row: 3; align-self: start; }
+  .logo-wrap .menu-grid { grid-column: 2; grid-row: 1 / 4; max-width: none; width: 100%; }
   .logo { font-size: 50px; }
   .subtitle { margin: 6px 0; font-size: 13px; }
   .tagline { display: none; }
@@ -269,6 +300,7 @@ kbd { display: inline-block; background: #f2e3c6; border-radius: 6px; padding: 0
   /* Above the thumb buttons, and free to wrap. */
   #status-help { bottom: calc(224px + var(--safe-b)); width: max-content; white-space: normal; text-align: center; border-radius: 20px; }
   .small-button { top: 128px; }
+  #banner.cheer { top: 62%; }
   #time { font-size: 15px; padding: 5px 8px; }
   .icon-button { width: 44px; height: 44px; }
   #touch-zone-left { width: 55%; height: 45%; }

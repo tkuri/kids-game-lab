@@ -157,6 +157,22 @@ export function textSprite(text, color = "#ffffff", size = 48) {
   return texture(c);
 }
 
+export function playerTagTexture(name) {
+  const [c, ctx] = canvas(512, 128);
+  ctx.font = `900 48px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "#000000aa";
+  ctx.fillStyle = "#ffe14a";
+  // Fit by measured width too: wide emoji and mixed scripts must stay inside.
+  ctx.strokeText(name, 256, 35, 488);
+  ctx.fillText(name, 256, 35, 488);
+  ctx.strokeText("▼", 256, 96);
+  ctx.fillText("▼", 256, 96);
+  return texture(c);
+}
+
 export function shadowTexture() {
   return cached("shadow", () => {
     const [c, ctx] = canvas(64, 64);

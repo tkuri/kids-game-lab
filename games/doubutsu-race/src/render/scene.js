@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { buildCourseView, updateCourseView, disposeCourseView } from "./course-mesh.js";
 import { createAnimalModel, animateAnimal, setHat } from "./animal-model.js";
 import { createEffects, TILE } from "./effects.js";
-import { shadowTexture, ringTexture, textSprite, zzzTexture, dizzyTexture } from "./textures.js";
+import { shadowTexture, ringTexture, textSprite, playerTagTexture, zzzTexture, dizzyTexture } from "./textures.js";
 import { themeOf } from "./palette.js";
 import { groundAt } from "../sim/world.js";
 import { updateEventView } from "./event-view.js";
@@ -163,9 +163,11 @@ export function createRenderer(canvas, settings) {
     ring.rotation.x = -Math.PI / 2;
     ring.visible = false;
     const label = r.isPlayer ? "▼" : r.name;
+    const namedPlayer = r.isPlayer && view.race.playerName;
+    const tagTexture = namedPlayer ? playerTagTexture(r.name) : textSprite(label, r.isPlayer ? "#ffe14a" : r.color, r.isPlayer ? 60 : 44);
     // Name tags keep a fixed screen size so nearby rivals never cover the view.
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: textSprite(label, r.isPlayer ? "#ffe14a" : r.color, r.isPlayer ? 60 : 44), transparent: true, depthTest: false, sizeAttenuation: false }));
-    tag.scale.set(r.isPlayer ? 0.13 : 0.15, r.isPlayer ? 0.04 : 0.047, 1);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture, transparent: true, depthTest: false, sizeAttenuation: false }));
+    tag.scale.set(namedPlayer ? 0.36 : r.isPlayer ? 0.13 : 0.15, namedPlayer ? 0.09 : r.isPlayer ? 0.04 : 0.047, 1);
     tag.renderOrder = 9;
     const zzz = new THREE.Sprite(new THREE.SpriteMaterial({ map: zzzTexture(), transparent: true, depthTest: false }));
     zzz.scale.set(1.2, 1.2, 1);
@@ -470,7 +472,7 @@ export function createRenderer(canvas, settings) {
     const camDist = camera.position.distanceTo(rv.group.position);
     // Rivals right in front of the lens would block the view: hide them for a moment.
     if (!r.isPlayer && view.race.racers[view.focus] !== r && camDist < 2.6) rv.group.visible = false;
-    rv.tag.visible = !hidden && r.state !== "eaten" && view.race.racers.length > 1 && view.camMode !== "demo" && view.camMode !== "front" && camDist > 3 && camDist < 45;
+    rv.tag.visible = !hidden && r.state !== "eaten" && (view.race.racers.length > 1 || (r.isPlayer && view.race.playerName)) && view.camMode !== "demo" && view.camMode !== "front" && camDist > 3 && camDist < 45;
     rv.tag.position.set(r.x, r.y + (r.vehicle ? 2.6 : 2.05), -r.z);
     rv.zzz.visible = r.state === "sleep";
     rv.zzz.position.set(r.x + 0.4, r.y + 1.6 + Math.sin(view.time * 3) * 0.1, -r.z);

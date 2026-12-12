@@ -27,6 +27,7 @@ export function createInput({ onPause, isActive, onFirstInput }) {
   const isKey = (code, name) => KEY[name].includes(code);
 
   window.addEventListener("keydown", (e) => {
+    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return;
     firstInput();
     if (e.code === "Escape" || e.code === "KeyP") {
       onPause?.();
