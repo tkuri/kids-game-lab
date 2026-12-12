@@ -110,3 +110,12 @@ test("falling off the course respawns at the checkpoint", () => {
   assert.equal(r.stats.falls, 1);
   assert.ok(Math.abs(r.x) < 6 && r.y > -0.1 && r.y < 1, `respawned near checkpoint x=${r.x} y=${r.y}`);
 });
+
+test("being nudged into the front of a wide step never throws an animal out of its side", () => {
+  const { race, r } = soloRace("dog");
+  // The climbable wall of the test course spans x 4 to 10; its front is at z 60.
+  Object.assign(r, { x: 6.5, z: 59.7 });
+  run(race, 0.1);
+  assert.ok(Math.abs(r.x - 6.5) < 0.1, `x jumped to ${r.x}`);
+  assert.ok(r.z < 59.7, "pushed back out of the front");
+});

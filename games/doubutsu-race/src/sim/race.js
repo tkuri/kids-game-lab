@@ -5,11 +5,12 @@ import { createRng, clamp } from "./rng.js";
 import { ANIMALS, animalOf, STARTER_ANIMALS } from "./animals.js";
 import { buildCourse, COURSES } from "./courses.js";
 import { buildArena, buildPlaza } from "./arena.js";
-import { createWorld, stepWorld, groundAt } from "./world.js";
+import { createWorld, stepWorld, groundAt, killLevel } from "./world.js";
 import { stepBody, DT, GRAVITY } from "./physics.js";
 import { stepHazards, hazardHit, sleepHazards, eatBall } from "./hazards.js";
 import { rollItem } from "./items.js";
 import { createAi, aiInput } from "./ai.js";
+import { challengeFields, stepChallenges, stepKnights, stepEating, swingSword, startTurbo, actionOf } from "./challenges.js";
 
 export { DT };
 
@@ -174,7 +175,8 @@ export function createRacer(index, animal, spot, isPlayer) {
     safe: { x: spot.x, y: spot.y, z: spot.z },
     changeCooldown: 0,
     dance: 0,
-    stats: { falls: 0, abilities: 0, eats: 0, eaten: 0, sleeps: 0, slept: 0, items: 0, shortcuts: [], shortcutAnimals: [], bigJumps: 0, maxSleepAtOnce: 0, worstRank: 1, hits: 0 },
+    ...challengeFields(),
+    stats: { knights: 0, snowmen: 0, falls: 0, abilities: 0, eats: 0, eaten: 0, sleeps: 0, slept: 0, items: 0, shortcuts: [], shortcutAnimals: [], bigJumps: 0, maxSleepAtOnce: 0, worstRank: 1, hits: 0 },
   };
 }
 
@@ -196,6 +198,7 @@ export function stepRace(race, playerInput = NO_INPUT) {
   }
   stepWorld(race.world, dt, race.racers);
   stepHazards(race.world, dt);
+  stepKnights(race, dt, RULES);
   for (const r of race.racers) {
     const input = r.ai ? aiInput(race, r, dt) : playerInput;
     stepRacer(race, r, input, dt);
@@ -204,6 +207,17 @@ export function stepRace(race, playerInput = NO_INPUT) {
   updateRanks(race);
   checkEnd(race);
   return race;
+}
+
+// Race helpers handed to the event challenges (challenges.js).
+const RULES = { knock, fall, canBeHit, blockedByBarrier };
+
+// The ability button: turbo while driving, a sword in the duel ring, otherwise the animal's own ability.
+export function useAction(race, r) {
+  const action = actionOf(r);
+  if (action === "turbo") return startTurbo(race, r);
+  if (action === "sword") return swingSword(race, r, RULES);
+  return useAbility(race, r);
 }
 
 export const NO_INPUT = { x: 0, z: 0, jump: false, jumpHeld: false, ability: false, item: false, retry: false };
@@ -220,6 +234,10 @@ function stepRacer(race, r, input, dt) {
   }
   if (r.state === "eaten") {
     stepEaten(race, r, input, dt);
+    return;
+  }
+  if (r.state === "eating") {
+    stepEating(race, r, input, dt);
     return;
   }
   if (r.state === "cannon") {
@@ -243,7 +261,7 @@ function stepRacer(race, r, input, dt) {
 
   const controlled = r.state === "run";
   const move = controlled ? input : NO_INPUT;
-  if (controlled && input.ability) useAbility(race, r);
+  if (controlled && input.ability) useAction(race, r);
   if (controlled && input.item && r.item) useItem(race, r);
   if (controlled && input.retry && r.isPlayer && race.mode !== "survival") {
     fall(race, r, "retry");
@@ -258,7 +276,15 @@ function stepRacer(race, r, input, dt) {
   const wasGrounded = r.grounded;
   const wasClimbing = r.climbing;
   const wasBounced = r.bounced;
+  const fromX = r.x;
+  const fromZ = r.z;
+  r.steady = race.assist && r.isPlayer;
   stepBody(race.world, r, move, dt, animal);
+  if (r.stroked) race.events.push({ type: "stroke", id: r.index });
+  if (r.toppled) {
+    r.toppled = false;
+    race.events.push({ type: "topple", id: r.index });
+  }
   if (r.grounded || r.vy <= 0) r.bounced = false;
   if (r.jumped) race.events.push({ type: "jump", id: r.index });
   if (r.airJumped) race.events.push({ type: "airJump", id: r.index });
@@ -285,10 +311,12 @@ function stepRacer(race, r, input, dt) {
     r.vz += Math.cos(r.yaw) * f * dt * 6;
   }
 
+  stepChallenges(race, r, Math.hypot(r.x - fromX, r.z - fromZ));
+  if (r.state === "eating") return;
   hazardsAndPickups(race, r, dt);
   triggers(race, r);
   updateCheckpoint(race, r);
-  if (r.y < race.world.killY) fall(race, r, "fall");
+  if (r.y < killLevel(race.world, r.z)) fall(race, r, "fall");
 }
 
 // After the line: brake, trot to a spot on the goal plaza (spread out by place), then turn and dance.
@@ -343,7 +371,7 @@ function tickTimers(race, r, dt) {
   const down = (key) => {
     if (r[key] > 0) r[key] = Math.max(0, r[key] - dt);
   };
-  ["stun", "sleep", "dash", "boost", "star", "balloon", "slow", "pounce", "shield", "climbBoost", "chomp", "changeCooldown"].forEach(down);
+  ["stun", "sleep", "dash", "boost", "star", "balloon", "slow", "pounce", "shield", "climbBoost", "chomp", "changeCooldown", "turboWait", "stroke", "strokeWait", "swordWait", "swing", "biteWait"].forEach(down);
   if (r.carry > 0) {
     r.carry -= dt;
     if (r.carry <= 0 && r.victim != null) spit(race, r);
@@ -419,7 +447,7 @@ export function useAbility(race, r) {
 }
 
 function canBeHit(r) {
-  return !r.finished && !r.out && r.star <= 0 && r.shield <= 0 && r.state !== "eaten" && r.state !== "respawn" && r.state !== "cannon" && r.victim == null;
+  return !r.finished && !r.out && r.star <= 0 && r.shield <= 0 && r.state !== "eaten" && r.state !== "eating" && r.state !== "respawn" && r.state !== "cannon" && r.victim == null;
 }
 
 // Blocks with a barrier if the racer has one. Returns true when blocked.
@@ -654,6 +682,18 @@ function warpForward(race, r) {
 // --- Contact with the course ----------------------------------------------------
 
 function knock(race, r, v, stun) {
+  if (r.vehicle) {
+    // Cars and boats just bounce and lose speed; the driver stays in the seat.
+    r.vx = v.vx * 0.7;
+    r.vz = Math.min(r.vz * 0.3, Math.abs(v.vz));
+    r.vy = 3;
+    r.boost = 0;
+    r.grounded = false;
+    r.groundId = -1;
+    r.stats.hits++;
+    race.events.push({ type: "hit", id: r.index });
+    return;
+  }
   r.vx = v.vx;
   r.vy = v.vy;
   r.vz = v.vz;
@@ -674,7 +714,7 @@ function hazardsAndPickups(race, r, dt) {
     const hit = hazardHit(world, r.x, r.y, r.z);
     if (hit && r.star <= 0 && r.shield <= 0.05) {
       if (!blockedByBarrier(race, r)) {
-        knock(race, r, hit, 0.65);
+        knock(race, r, hit, hit.stun ?? 0.65);
         race.events[race.events.length - 1].hazard = hit.hazard.type;
         r.shield = 0.9;
       }
@@ -767,7 +807,7 @@ function launchFromCannon(race, r) {
 
 function trackSafeGround(race, r) {
   const g = race.world.solids[r.groundId];
-  if (!g || g.move || g.crumble || g.tilt || g.surface === "bouncy" || g.surface === "conveyor") return;
+  if (!g || g.move || g.crumble || g.tilt || g.surface === "bouncy" || g.surface === "conveyor" || g.surface === "water" || g.surface === "rope") return;
   // Only remember spots with ground all around, so a respawn never lands on an edge.
   const w = race.world;
   for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) {
@@ -795,6 +835,7 @@ export function fall(race, r, reason = "fall") {
   r.stateTime = 0;
   r.climbing = false;
   r.dash = 0;
+  r.vehicle = null;
   if (reason === "fall") r.stats.falls++;
   if (race.mode === "survival") {
     r.out = true;
@@ -802,7 +843,12 @@ export function fall(race, r, reason = "fall") {
     race.events.push({ type: "out", id: r.index });
     return;
   }
-  race.events.push({ type: "fall", id: r.index, x: r.x, y: Math.max(r.y, -2.5), z: r.z, reason });
+  race.events.push({ type: "fall", id: r.index, x: r.x, y: Math.max(r.y, splashLevel(race.world, r.z)), z: r.z, reason });
+}
+
+// Height for the splash effect: a little above the point where a fall is noticed.
+function splashLevel(world, z) {
+  return Math.min(-2.5, killLevel(world, z) + 4.5);
 }
 
 function respawn(race, r) {
@@ -848,10 +894,11 @@ function bumpRacers(race) {
       const dy = b.y - a.y;
       if (Math.abs(dy) > 0.9) continue;
       const d = Math.hypot(dx, dz);
-      if (d > 0.9 || d < 1e-4) continue;
+      const room = a.vehicle && b.vehicle ? 1.3 : 0.9;
+      if (d > room || d < 1e-4) continue;
       const ma = animalOf(a.animal).mass * (a.star > 0 ? 6 : 1);
       const mb = animalOf(b.animal).mass * (b.star > 0 ? 6 : 1);
-      const push = (0.9 - d) / d;
+      const push = (room - d) / d;
       const ka = mb / (ma + mb);
       const kb = ma / (ma + mb);
       a.x -= dx * push * ka;
@@ -889,6 +936,7 @@ function finishRacer(race, r) {
   r.state = "finished";
   r.stateTime = 0;
   r.dash = 0;
+  r.vehicle = null;
   r.place = race.finishOrder.length + 1;
   race.finishOrder.push(r.index);
   race.events.push({ type: "finish", id: r.index, place: r.place, time: r.finishTime });

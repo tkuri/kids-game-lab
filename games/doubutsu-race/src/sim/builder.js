@@ -13,6 +13,13 @@ export function createBuilder(theme, options = {}) {
     segments: [],
     decor: [],
     signs: [],
+    // Event-style challenges (see challenges.js); empty on the ordinary courses.
+    stages: [],
+    rides: [],
+    duels: [],
+    tasks: [],
+    knights: [],
+    killZones: [],
     nextId: 1,
   };
 
@@ -72,6 +79,17 @@ export function createBuilder(theme, options = {}) {
   b.deco = (type, x, y, z, o = {}) => b.decor.push({ type, x, y, z, ...o });
   b.sign = (text, x, y, z, o = {}) => b.signs.push({ text, x, y, z, ...o });
 
+  // A named event along the course: shown on the progress strip and announced on arrival.
+  b.stage = (z, icon, name, hint) => b.stages.push({ z, icon, name, hint });
+  b.ride = (vehicle, z0, z1) => b.rides.push({ vehicle, z0, z1 });
+  b.task = (task) => b.tasks.push({ id: `task${b.tasks.length}`, ...task });
+
+  // A guard knight: it blocks a doorway (an unseen solid) until its hearts run out.
+  b.knight = (k) => {
+    const solid = b.box(k.x - k.w / 2, k.x + k.w / 2, -1, 7, k.z - 0.5, k.z + 0.5, { id: `knight${b.knights.length}`, mat: "none", hidden: true, noAssist: true });
+    b.knights.push({ ...k, solid: solid.id });
+  };
+
   b.finish = (length, extra = {}) => ({
     theme: b.theme,
     length,
@@ -83,6 +101,12 @@ export function createBuilder(theme, options = {}) {
     segments: b.segments.sort((p, q) => p.z0 - q.z0),
     decor: b.decor,
     signs: b.signs,
+    stages: b.stages.sort((p, q) => p.z - q.z),
+    rides: b.rides,
+    duels: b.duels,
+    tasks: b.tasks,
+    knights: b.knights,
+    killZones: b.killZones,
     killY: -7,
     ...extra,
   });

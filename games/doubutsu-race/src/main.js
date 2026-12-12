@@ -2,7 +2,7 @@
 import { storage } from "../../../shared/storage.js";
 import { createRace, stepRace, standings, DT, NO_INPUT } from "./sim/race.js";
 import { ALL_ANIMALS, STARTER_ANIMALS, animalOf } from "./sim/animals.js";
-import { COURSE_ORDER, COURSES } from "./sim/courses.js";
+import { COURSE_ORDER, GP_ORDER, COURSES } from "./sim/courses.js";
 import { ITEMS } from "./sim/items.js";
 import { loadProgress, applyResult, buy, equip, animalUnlocked } from "./sim/progress.js";
 import { createRenderer } from "./render/scene.js";
@@ -155,7 +155,7 @@ function startRace() {
   let options;
   if (mode === "gp") {
     const gp = app.gp;
-    options = { mode: "race", course: COURSE_ORDER[gp.index], animal: app.pick.animal, rivalAnimals: gp.rivals, names: gp.names, seed: gp.seed + gp.index * 17, difficulty: gp.difficulty };
+    options = { mode: "race", course: GP_ORDER[gp.index], animal: app.pick.animal, rivalAnimals: gp.rivals, names: gp.names, seed: gp.seed + gp.index * 17, difficulty: gp.difficulty };
   } else if (mode === "survival") {
     options = { mode: "survival", animal: app.pick.animal, seed: Math.floor(Math.random() * 1e6) };
   } else {
@@ -278,6 +278,8 @@ const SOUND_FOR = {
   chomp: "chomp", chompMiss: "chompMiss", chompBall: "chompBall", spit: "spit", wave: "wave", bigWave: "bigWave",
   hit: "hit", fall: "fall", itemBox: "itemBox", useItem: "useItem", boost: "boost", cannon: "cannon",
   change: "change", bomb: "bomb", slip: "slip", barrier: "barrier", updraft: "superJump",
+  turbo: "boost", board: "board", swing: "swing", clang: "clang", swordHit: "clang", knightDown: "knightDown",
+  dropout: "knightDown", stroke: "stroke", bite: "bite", taskDone: "shortcut", snowBody: "checkpoint", topple: "slip",
 };
 
 function onRaceEvents(race, events) {
@@ -292,14 +294,26 @@ function onRaceEvents(race, events) {
       if (e.type === "chomp" && e.victim === 0) hud.banner(`${r.name}の ライオンに ぱっくん された！`, "bad");
       if (e.type === "sleep" && e.id === 0) hud.banner("ねむらされた… Zzz", "bad");
       if ((e.type === "wave" || e.type === "bigWave") && player.state === "sleep") hud.banner(`${r.name}の いぬの ねむねむウェーブ！`, "bad");
+      if (e.type === "swordHit" && e.victim === 0) hud.banner(`${r.name}に ポカッと された！`, "bad", 1);
+      if (e.type === "dropout" && race.course.duels.length) hud.banner(`${r.name}が だつらく〜！`, "good", 1.4);
       if (e.type === "finish" && e.place === 1 && !player.finished && race.mode !== "plaza") hud.banner(`${r.name}が 1ばんに ゴール！`, "", 1.4);
       continue;
     }
     if (e.type === "sleep") hud.banner("ねむらされた… ジャンプれんだ！", "bad");
     if (e.type === "checkpoint") {
       audio.play("checkpoint");
-      hud.banner("チェックポイント！", "good", 1);
+      // Event courses announce the next event instead.
+      if (!race.course.stages.length) hud.banner("チェックポイント！", "good", 1);
     }
+    if (e.type === "stage") {
+      const stage = race.course.stages[e.stage];
+      hud.banner(`${stage.icon} ${stage.name}`, "good", 1.8);
+    }
+    if (e.type === "dropout") hud.banner("だつらく〜！ もういちど ちょうせん！", "bad", 1.6);
+    if (e.type === "knightDown") hud.banner(e.boss ? "ナイトの おうさまを たおした！" : "ナイトが だつらく！ すすめ！", "good", 1.4);
+    if (e.type === "topple") hud.banner("わわわっ！ おっこちた！", "bad", 1.2);
+    if (e.type === "snowBody") hud.banner("からだ できた！ つぎは あたま！", "good", 1.4);
+    if (e.type === "taskDone") hud.banner(e.task === "snow" ? "⛄ ゆきだるま かんせい！" : "ごちそうさま！ おなか いっぱい！", "good", 1.6);
     if (e.type === "shortcut") {
       audio.play("shortcut");
       hud.banner(`ちかみち はっけん！「${e.name}」`, "good", 2.2);
@@ -308,7 +322,7 @@ function onRaceEvents(race, events) {
     if (e.type === "wave") hud.banner(e.count ? `${e.count}ひきを ねむらせた！` : "ねむねむ〜（だれも いなかった）", e.count ? "good" : "");
     if (e.type === "bigWave") hud.banner(`ねむねむ だいウェーブ！ ${e.count}ひき すやすや`, "good", 2);
     if (e.type === "itemBox" && e.item) hud.banner(`${ITEMS[e.item].icon} ${ITEMS[e.item].name}！`, "", 1.3);
-    if (e.type === "fall") hud.banner(e.reason === "retry" ? "チェックポイントへ もどるよ" : "あわわ… おちちゃった！", "bad", 1.2);
+    if (e.type === "fall" && e.reason !== "duel") hud.banner(e.reason === "retry" ? "チェックポイントへ もどるよ" : "あわわ… おちちゃった！", "bad", 1.2);
     if (e.type === "change") hud.banner(`${animalOf(e.animal).icon} ${animalOf(e.animal).name}に へんしん！`, "good", 1.4);
     if (e.type === "out") hud.banner("おちちゃった！ アウト…", "bad", 2);
     if (e.type === "finish") {
@@ -340,7 +354,7 @@ function finishRace() {
   if (app.gp) {
     for (const s of table) app.gp.points[s.index] += GP_POINTS[s.place - 1] ?? 0;
     app.gp.index++;
-    if (app.gp.index >= COURSE_ORDER.length) {
+    if (app.gp.index >= GP_ORDER.length) {
       app.gp.done = true;
       const order = app.gp.order();
       const gpPlace = order.findIndex((e) => e.isPlayer) + 1;

@@ -5,8 +5,10 @@
 import { clamp, wrapAngle } from "./rng.js";
 import { animalOf } from "./animals.js";
 import { groundAt, bounds } from "./world.js";
+import { actionOf } from "./challenges.js";
 import { dangerAt, spinnerAngle } from "./hazards.js";
 import { GRAVITY } from "./physics.js";
+import { mash, swimStrokes, ropeInput, weaveLane, duelPlan, snowSweep, snowDone, driveTurbo, seatX } from "./challenge-ai.js";
 
 const PERSONALITIES = [
   { id: "careful", shortcut: 0.2, aggressive: 0.4, patience: 1.3 },
@@ -56,6 +58,10 @@ export function aiInput(race, r, dt) {
     if (r.item === "bell") out.item = true;
     return out;
   }
+  if (r.state === "eating") {
+    mash(ai, dt, out);
+    return out;
+  }
   if (r.state !== "run" && r.state !== "launched") return IDLE;
   if (race.mode === "survival") return survival(race, r, dt, out);
   if (race.mode === "plaza") return wander(race, r, dt, out);
@@ -77,6 +83,11 @@ function racing(race, r, dt, out) {
     return out;
   }
   advanceNodes(race, r);
+  if (r.onRope) {
+    ropeInput(r, dt, out);
+    checkStuck(race, r, dt, out);
+    return out;
+  }
   let node = route.nodes[ai.node] || route.nodes[route.nodes.length - 1];
   let tx = node.x;
   let tz = node.z;
@@ -126,6 +137,16 @@ function racing(race, r, dt, out) {
   if (node.dodge && node.hz != null) {
     tx = dodgeLane(race, r, world.hazards[node.hz], tx);
   }
+  // Event challenges: weaving between soft obstacles, duels, the long table and the snow field.
+  if (node.weave) {
+    tx = weaveLane(race, r, node.weave, tx, dt);
+    tz = Math.min(tz, r.z + (r.vehicle ? 9 : 4));
+  }
+  if (node.spread) tx = seatX(r, node.spread);
+  if (node.duel != null) ({ x: tx, z: tz } = duelPlan(race, r, node, out, dt));
+  if (node.snowGate && !snowDone(race, r) && r.z > node.z - 4) ({ x: tx, z: tz } = snowSweep(race, r, node));
+  if (r.swimming) swimStrokes(r, dt, out);
+  if (r.vehicle) driveTurbo(race, r, out);
   // Floor sweepers and logs: hop just before they arrive.
   if (node.jumpOver && node.hz != null && r.grounded) {
     const h = world.hazards[node.hz];
@@ -154,8 +175,9 @@ function racing(race, r, dt, out) {
   }
 
   // Generic gap and step jumps from what is visible ahead.
-  if (!node.ride && !stop) terrainJumps(race, r, animal, out, node);
-  airControl(race, r, animal, out, node);
+  const onFoot = !r.vehicle && !r.swimming && !node.calm && node.duel == null;
+  if (!node.ride && !stop && onFoot) terrainJumps(race, r, animal, out, node);
+  if (onFoot) airControl(race, r, animal, out, node);
 
   // Climb nodes: keep pushing into the wall.
   if (node.act === "climb" && animal.climb && r.climbing) {
@@ -166,7 +188,8 @@ function racing(race, r, dt, out) {
   if (node.act === "double" && r.animal !== "rabbit" && r.item === "spring" && Math.abs(node.z - r.z) < 3 && r.grounded) out.item = true;
   if (node.act === "cannon") throttle = 1;
 
-  useAbilities(race, r, animal, out, node, dt);
+  if (actionOf(r) === "ability" && !r.swimming) useAbilities(race, r, animal, out, node, dt);
+  else if (r.duel >= 0 && race.interference && r.swordWait <= 0 && rivalAhead(race, r, 2.2) && ai.rng.next() < 0.03 * ai.personality.aggressive) out.ability = true;
   useItems(race, r, out, dt);
   checkStuck(race, r, dt, out);
   out.jumpHeld = out.jump || r.vy > 0 || r.gliding || (animal.glide && !r.grounded && ai.glideHold);
@@ -228,6 +251,13 @@ function advanceNodes(race, r) {
   for (let guard = 0; guard < 3 && ai.node < nodes.length - 1; guard++) {
     const n = nodes[ai.node];
     if (n.hz != null && !n.jumpOver && !n.dodge) break;
+    if (n.duel != null || n.snowGate) {
+      // These stay current until the doorway is really behind us.
+      const open = n.snowGate && snowDone(race, r) && r.z > n.z - 5;
+      if (r.z < n.z + 0.8 && !open) break;
+      ai.node++;
+      continue;
+    }
     if (n.ride) {
       const p = race.world.byId.get(n.ride);
       if (p && r.grounded && r.groundId === p.index) {
@@ -237,7 +267,8 @@ function advanceNodes(race, r) {
       break;
     }
     const close = Math.hypot(n.x - r.x, n.z - r.z) < (n.r ?? 1.4);
-    const passed = r.z > n.z + 0.6 && (n.act !== "climb" || !r.climbing);
+    // Weaving racers may be anywhere sideways, so only the distance ahead counts.
+    const passed = r.z > n.z + (n.weave ? -1.4 : 0.6) && (n.act !== "climb" || !r.climbing);
     if (close || passed) ai.node++;
     else break;
   }
@@ -521,7 +552,7 @@ function checkStuck(race, r, dt, out) {
     return;
   }
   ai.stuck += dt;
-  const limit = (ai.route && ai.route.nodes.some((n) => n.ride || n.hz != null) ? 10 : 6) * ai.personality.patience;
+  const limit = (ai.route && ai.route.nodes.some((n) => n.ride || n.hz != null || n.duel != null || n.snowGate) ? 10 : 6) * ai.personality.patience;
   if (ai.stuck > limit) {
     ai.stuck = 0;
     ai.bestZ = r.z - 30;

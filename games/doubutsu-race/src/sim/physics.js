@@ -4,6 +4,7 @@
 
 import { clamp, approach, wrapAngle } from "./rng.js";
 import { solidsNear, bounds, topAt, bottomOf, slopeOf, touchCrumble } from "./world.js";
+import { VEHICLES, SWIM, ROPE } from "./vehicles.js";
 
 export const DT = 1 / 60;
 export const GRAVITY = 28;
@@ -34,6 +35,10 @@ export function stepBody(world, r, input, dt, animal) {
   }
   const surface = r.grounded && r.groundId >= 0 ? world.solids[r.groundId] : null;
   const kind = surface ? surface.surface || "normal" : "air";
+  const ride = r.vehicle ? VEHICLES[r.vehicle] : null;
+  const swimming = !ride && kind === "water";
+  r.swimming = swimming;
+  r.onRope = kind === "rope";
 
   // --- Horizontal control ---
   const len = Math.hypot(input.x, input.z);
@@ -41,7 +46,10 @@ export function stepBody(world, r, input, dt, animal) {
   const iz = len > 1 ? input.z / len : input.z;
   let top = animal.runSpeed * r.speedScale;
   if (r.dash > 0) top = 12.8;
-  if (r.boost > 0) top = Math.max(top, 12.5);
+  if (r.rolling) top *= 0.88;
+  if (swimming) top = (r.stroke > 0 ? SWIM.stroke : SWIM.drift) * (animal.swim ?? 1);
+  if (ride) top = ride.top;
+  if (r.boost > 0) top = Math.max(top, ride ? ride.turbo : swimming ? SWIM.boost : 12.5);
   if (r.star > 0) top *= 1.18;
   if (r.carry > 0) top *= 0.86;
   if (r.slow > 0) top *= 0.55;
@@ -49,6 +57,8 @@ export function stepBody(world, r, input, dt, animal) {
   if (!r.grounded) accel *= animal.airControl * 0.75;
   if (kind === "ice") accel *= animal.id === "cat" ? 0.35 : 0.14;
   if (kind === "slide") accel *= 0.35;
+  if (swimming) accel = SWIM.accel;
+  if (ride) accel = ride.accel;
   let wantX = ix * top;
   let wantZ = iz * top;
   if (r.dash > 0) {
@@ -85,11 +95,13 @@ export function stepBody(world, r, input, dt, animal) {
     r.vx += Math.sin(surface.angle) * GRAVITY * (animal.id === "cat" ? 0.18 : 0.42) * dt;
   }
 
+  if (r.onRope && r.state === "run") stepRope(world, r, input, dt, animal, surface);
+
   // Face the direction of travel.
   const speed = Math.hypot(r.vx, r.vz);
   if (speed > 0.6 && r.state === "run") {
     const want = Math.atan2(r.vx, r.vz);
-    const turn = r.dash > 0 ? 5 : 14;
+    const turn = ride ? ride.turn : r.dash > 0 ? 5 : 14;
     r.yaw += clamp(wrapAngle(want - r.yaw), -turn * dt, turn * dt);
   }
 
@@ -104,9 +116,18 @@ export function stepBody(world, r, input, dt, animal) {
   }
   r.jumped = false;
   r.airJumped = false;
-  if (r.state === "run" && r.jumpBuffer > 0) {
+  r.stroked = false;
+  if (swimming) {
+    // In the water the jump button is a crawl stroke.
+    if (r.state === "run" && r.jumpBuffer > 0 && r.strokeWait <= 0) {
+      r.stroke = SWIM.strokeTime;
+      r.strokeWait = SWIM.strokeWait;
+      r.jumpBuffer = 0;
+      r.stroked = true;
+    }
+  } else if (r.state === "run" && r.jumpBuffer > 0 && !r.onRope) {
     if (r.coyote > 0 || r.climbing) {
-      r.vy = animal.jump * (r.springJump ? 1.55 : 1);
+      r.vy = ride ? ride.hop : animal.jump * (r.springJump ? 1.55 : 1);
       if (r.climbing) {
         // Hop off the wall backwards a little, then the cat can turn and land.
         r.vy = animal.jump * 0.9;
@@ -117,7 +138,7 @@ export function stepBody(world, r, input, dt, animal) {
       r.jumped = true;
       r.climbing = false;
       r.groundId = -1;
-    } else if (r.airJumps > 0 && r.vy < animal.jump * 0.75) {
+    } else if (!ride && r.airJumps > 0 && r.vy < animal.jump * 0.75) {
       r.vy = animal.airJumpPower || 9.5;
       r.airJumps--;
       r.jumpBuffer = 0;
@@ -149,6 +170,11 @@ export function stepBody(world, r, input, dt, animal) {
     r.gliding = false;
   }
 
+  if (!r.onRope) {
+    r.balance = 0;
+    r.balanceVel = 0;
+  }
+
   // --- Integrate with collisions ---
   const prevY = r.y;
   r.wall = null;
@@ -163,6 +189,31 @@ export function stepBody(world, r, input, dt, animal) {
   updateClimb(r, input, animal);
   r.landed = !prevGround && r.grounded;
   return r;
+}
+
+// Balancing on a tightrope: the racer stays on the line, leans on its own and has to press
+// the other way. Leaning all the way over tips it off.
+function stepRope(world, r, input, dt, animal, rope) {
+  const cx = (rope.x0 + rope.x1) / 2;
+  r.x += (cx - r.x) * Math.min(1, 10 * dt);
+  r.vx = 0;
+  r.vz = clamp(r.vz, -ROPE.speed, ROPE.speed);
+  const ease = (animal.wobble ?? 1) * (r.steady ? 0.35 : 1) * world.hazardSpeed;
+  const hurry = 0.6 + 0.4 * Math.abs(r.vz / ROPE.speed);
+  const sway = Math.sin(world.time * 1.9 + r.index * 2.1) + 0.6 * Math.sin(world.time * 3.1 + r.index);
+  r.balanceVel += (ROPE.topple * ease * r.balance + ROPE.sway * ease * hurry * sway + ROPE.control * input.x) * dt;
+  r.balanceVel *= Math.exp(-ROPE.damping * dt);
+  r.balance += r.balanceVel * dt;
+  if (Math.abs(r.balance) < 1) return;
+  const side = Math.sign(r.balance);
+  r.x = side > 0 ? rope.x1 + RADIUS : rope.x0 - RADIUS;
+  r.vx = side * 3;
+  r.vy = 2;
+  r.grounded = false;
+  r.groundId = -1;
+  r.coyote = 0;
+  r.onRope = false;
+  r.toppled = true;
 }
 
 function updateClimb(r, input, animal) {
@@ -221,6 +272,11 @@ function resolveAxis(world, r, axis, input) {
     if (axis === "x") {
       const pushLeft = r.x + RADIUS - b.x0;
       const pushRight = b.x1 - (r.x - RADIUS);
+      // Nudged into the front of a wide step by a rival: step back (z pass) instead of
+      // being thrown out of its far side.
+      const shallowZ = Math.min(r.z + RADIUS - b.z0, b.z1 - (r.z - RADIUS));
+      const sideways = Math.min(pushLeft, pushRight);
+      if (sideways > RADIUS * 2 && shallowZ < sideways) continue;
       if (pushLeft < pushRight) {
         r.x = b.x0 - RADIUS;
         if (r.vx > 0) r.vx = 0;

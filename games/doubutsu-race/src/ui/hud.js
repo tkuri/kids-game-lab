@@ -1,8 +1,17 @@
 // Race HUD: rank, course progress strip, timer, ability/item buttons, banners and hints.
 import { animalOf } from "../sim/animals.js";
 import { ITEMS } from "../sim/items.js";
+import { actionOf, SWORD_WAIT } from "../sim/challenges.js";
+import { TURBO_COOLDOWN } from "../sim/vehicles.js";
 
 const $ = (id) => document.getElementById(id);
+
+// While driving or dueling the ability button does something else, and says so.
+const EVENT_ACTIONS = {
+  turbo: { icon: "💨", name: "ターボ", accent: "#ff7a2f", wait: (p) => p.turboWait / TURBO_COOLDOWN },
+  sword: { icon: "🗡️", name: "けん", accent: "#2f8cff", wait: (p) => p.swordWait / SWORD_WAIT },
+};
+const STAGE_HINT_SECONDS = 4.5;
 
 export function formatTime(t) {
   const s = Math.max(0, t);
@@ -20,6 +29,8 @@ export function createHud(audio) {
   let bannerTimer = 0;
   let lastCount = null;
   let lastAbilityReady = false;
+  let hintStage = 0;
+  let hintTimer = 0;
 
   function setRace(r) {
     race = r;
@@ -34,7 +45,16 @@ export function createHud(audio) {
     if (racing) {
       // Checkpoint ticks along the strip.
       const span = r.course.finishZ - r.course.startZ;
-      for (const cp of r.course.checkpoints.slice(1)) {
+      // Event courses show a little picture for each event instead of plain ticks.
+      for (const stage of r.course.stages.slice(1)) {
+        const icon = document.createElement("i");
+        icon.className = "stage-icon";
+        icon.textContent = stage.icon;
+        icon.style.left = `${((stage.z - r.course.startZ) / span) * 100}%`;
+        track.append(icon);
+        markers.push(icon);
+      }
+      for (const cp of r.course.stages.length ? [] : r.course.checkpoints.slice(1)) {
         const tick = document.createElement("i");
         tick.className = "cp-tick";
         tick.style.left = `${Math.min(100, ((cp.z - r.course.startZ) / span) * 100)}%`;
@@ -51,8 +71,11 @@ export function createHud(audio) {
         markers.push(m);
       }
     }
+    $("progress-wrap").classList.toggle("has-stages", r.course.stages.length > 0);
     lastCount = null;
     bannerTimer = 0;
+    hintStage = 0;
+    hintTimer = 0;
     $("banner").className = "";
     $("banner").textContent = "";
     updateAbility(r.racers[0], true);
@@ -72,11 +95,21 @@ export function createHud(audio) {
   function updateAbility(p, force = false) {
     const animal = animalOf(p.animal);
     const button = $("ability-button");
-    if (force || button.dataset.animal !== p.animal) {
-      button.dataset.animal = p.animal;
-      $("ability-icon").textContent = animal.abilityIcon;
-      $("ability-name").textContent = animal.abilityShort;
-      button.style.setProperty("--accent", animal.accent);
+    const event = EVENT_ACTIONS[actionOf(p)];
+    const key = event ? event.name : p.animal;
+    if (force || button.dataset.action !== key) {
+      button.dataset.action = key;
+      $("ability-icon").textContent = event ? event.icon : animal.abilityIcon;
+      $("ability-name").textContent = event ? event.name : animal.abilityShort;
+      button.style.setProperty("--accent", event ? event.accent : animal.accent);
+    }
+    if (event) {
+      const wait = Math.max(0, event.wait(p));
+      button.style.setProperty("--progress", (1 - Math.min(1, wait)).toFixed(3));
+      // The sword is always at hand; only the turbo visibly recharges.
+      button.classList.toggle("ready", wait <= 0 || event === EVENT_ACTIONS.sword);
+      button.classList.remove("max", "pop");
+      return;
     }
     const ready = p.cooldown <= 0;
     const frac = ready ? 1 : 1 - p.cooldown / Math.max(animal.cooldown, p.cooldown);
@@ -89,6 +122,44 @@ export function createHud(audio) {
     if (ready && !lastAbilityReady && race?.phase === "go") button.classList.add("pop");
     if (!ready) button.classList.remove("pop");
     lastAbilityReady = ready;
+  }
+
+  // A small meter for the current event: bites left, snowball size, hearts or balance.
+  function updateMeter(p) {
+    const meter = $("event-meter");
+    const info = meterInfo(p);
+    meter.hidden = !info;
+    if (!info) return;
+    meter.className = info.kind || "";
+    $("event-meter-label").textContent = info.label;
+    $("event-meter-fill").style.setProperty("--fill", `${Math.round(info.fill * 100)}%`);
+  }
+
+  function meterInfo(p) {
+    if (p.onRope) {
+      const side = p.balance > 0.25 ? "← ひだりへ！" : p.balance < -0.25 ? "みぎへ！ →" : "いいバランス！";
+      return { kind: Math.abs(p.balance) > 0.6 ? "balance danger" : "balance", label: side, fill: 0.5 + p.balance * 0.45 };
+    }
+    if (p.state === "eating") return { label: "🍩 もぐもぐ！", fill: p.tasks[p.taskId]?.amount ?? 0 };
+    const snow = race.course.tasks.find((t) => t.type === "snow");
+    const ball = snow && p.tasks[snow.id];
+    if (ball && !ball.done && p.z < snow.gateZ + 1) {
+      const head = ball.amount >= 1;
+      return { kind: ball.fluffy ? "fast" : "", label: head ? "⛄ あたまを つくろう" : "⛄ からだを つくろう", fill: ball.amount % 1 };
+    }
+    if (p.duel >= 0 && race.interference && race.racers.length > 1 && !p.vehicle) return { kind: "hearts", label: "❤️".repeat(Math.max(0, p.hearts)), fill: 0 };
+    return null;
+  }
+
+  // Explains each event for a few seconds after arriving.
+  function stageHint(p, dt) {
+    if (p.stage !== hintStage) {
+      hintStage = p.stage;
+      hintTimer = STAGE_HINT_SECONDS;
+    }
+    hintTimer = Math.max(0, hintTimer - dt);
+    const stage = race.course.stages[p.stage];
+    return hintTimer > 0 && stage?.hint ? `${stage.icon} ${stage.hint}` : "";
   }
 
   function update(dt, focus) {
@@ -146,13 +217,14 @@ export function createHud(audio) {
     $("item-button").title = p.item ? `${ITEMS[p.item].name}：${ITEMS[p.item].help}` : "";
     // Status hints.
     const help = $("status-help");
-    let text = "";
+    updateMeter(p);
+    let text = stageHint(p, dt);
     if (p.state === "sleep") text = "💤 すやすや… ジャンプを れんだで はやく おきよう！";
     else if (p.state === "eaten") text = "🦁 もぐもぐ… ジャンプを れんだで ぬけだそう！";
     else if (p.state === "respawn") text = "チェックポイントから もういちど！";
     else if (p.wall?.solid?.climb && p.animal !== "cat" && race.mode !== "plaza") text = "🐾 ねこなら のぼれる かべだ！";
     else if (p.wall?.solid?.climb && p.animal === "cat" && !p.climbing) text = "🐾 かべに むかって すすむと のぼれるよ";
-    else if (p.item && p.itemSpin <= 0 && p.stats.items === 0 && race.time > 2 && race.time < 60) text = `${ITEMS[p.item].icon} ${ITEMS[p.item].name}：X / アイテムボタンで つかう`;
+    else if (!text && p.item && p.itemSpin <= 0 && p.stats.items === 0 && race.time > 2 && race.time < 60) text = `${ITEMS[p.item].icon} ${ITEMS[p.item].name}：X / アイテムボタンで つかう`;
     if (p.item === "bell" && (p.state === "sleep" || p.state === "eaten")) text += "（ベルで すぐ おきられる！）";
     help.textContent = text;
     help.hidden = !text;

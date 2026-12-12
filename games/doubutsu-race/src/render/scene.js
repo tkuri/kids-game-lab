@@ -6,6 +6,8 @@ import { createEffects, TILE } from "./effects.js";
 import { shadowTexture, ringTexture, textSprite, zzzTexture, dizzyTexture } from "./textures.js";
 import { themeOf } from "./palette.js";
 import { groundAt } from "../sim/world.js";
+import { updateEventView } from "./event-view.js";
+import { createGear, updateGear } from "./vehicle-model.js";
 
 const WORDS = {
   chomp: ["パクッ！", "#ff5a5a"],
@@ -25,6 +27,14 @@ const WORDS = {
   bomb: ["ポーン！", "#ff7a59"],
   warp: ["ワープ！", "#ff9be0"],
   cannon: ["ドッカーン！", "#ff7a59"],
+  turbo: ["ブーン！", "#ffb02e"],
+  clang: ["ポカッ！", "#ffe14a"],
+  swordHit: ["ポカッ！", "#ffe14a"],
+  knightDown: ["だつらく！", "#ff9be0"],
+  dropout: ["だつらく〜！", "#ff9be0"],
+  topple: ["わわっ！", "#ffffff"],
+  taskDone: ["できた！", "#ffe14a"],
+  board: ["のった！", "#7fd3ff"],
 };
 
 export function createRenderer(canvas, settings) {
@@ -105,8 +115,10 @@ export function createRenderer(canvas, settings) {
     view.course = buildCourseView(race.course, race.world, settings.quality);
     scene.add(view.course.group);
     const theme = themeOf(race.course.theme);
-    sky.setColors(theme.skyTop, theme.skyBottom);
+    view.mood = 0;
+    view.day = { top: new THREE.Color(theme.skyTop), bottom: new THREE.Color(theme.skyBottom), fog: new THREE.Color(theme.fog) };
     scene.fog = new THREE.Fog(theme.fog, 70, 260);
+    applyMood();
     // Mostly neutral bounce light so white fur stays white on green courses.
     hemi.groundColor.set("#bfb2a0").lerp(new THREE.Color(theme.far), 0.3);
     view.racers = race.racers.map((r) => createRacerView(r));
@@ -114,6 +126,30 @@ export function createRenderer(canvas, settings) {
     view.camPos.set(p.x, p.y + 14, -p.z + 22);
     view.camLook.set(p.x, p.y + 1, -p.z - 6);
     view.camTime = 0;
+  }
+
+  // Underground the sky and the lamps dim, so the crystals glow. `mood` goes from 0 (day) to 1 (cave).
+  const CAVE = { top: new THREE.Color("#171235"), bottom: new THREE.Color("#4a3f86"), fog: new THREE.Color("#3a3170") };
+
+  function applyMood() {
+    const t = view.mood;
+    const tone = (key) => new THREE.Color().lerpColors(view.day[key], CAVE[key], t);
+    sky.setColors(tone("top"), tone("bottom"));
+    scene.fog.color.copy(tone("fog"));
+    scene.fog.near = 70 - t * 40;
+    scene.fog.far = 260 - t * 120;
+    hemi.intensity = 1.6 - t * 0.5;
+    sun.intensity = 1.7 - t * 1.2;
+  }
+
+  function updateMood(dt) {
+    const cave = view.race.course.cave;
+    if (!cave) return;
+    const z = (view.race.racers[view.focus] || view.race.racers[0]).z;
+    const target = z > cave.z0 - 4 && z < cave.z1 - 2 ? 1 : 0;
+    if (Math.abs(target - view.mood) < 0.002) return;
+    view.mood += (target - view.mood) * (1 - Math.exp(-dt * 2.5));
+    applyMood();
   }
 
   function createRacerView(r) {
@@ -153,7 +189,8 @@ export function createRenderer(canvas, settings) {
     balloon.visible = false;
     group.add(bubble, starGlow, balloon);
     scene.add(group, shadow, ring, tag, zzz, dizzy);
-    return { r, group, model, shadow, ring, tag, zzz, dizzy, bubble, starGlow, balloon, animal: r.animal, hat: r.look?.hat };
+    const gear = createGear(group, r.color || "#ff7a59");
+    return { r, gear, group, model, shadow, ring, tag, zzz, dizzy, bubble, starGlow, balloon, animal: r.animal, hat: r.look?.hat };
   }
 
   function removeRacerView(rv) {
@@ -288,6 +325,34 @@ export function createRenderer(canvas, settings) {
           word(e.type, r.x, r.y, r.z, e.id);
           ringOf(x, y + 0.6, z, 10, e.type === "change" ? TILE.heart : TILE.star, e.type === "change" ? "#ff9be0" : "#ffffff", 4);
           break;
+        case "turbo":
+        case "board":
+          puffs(x, y + 0.2, z, 12, e.type === "turbo" ? "#ffb02e" : "#ffffff", 1.4);
+          word(e.type, r.x, r.y + 0.4, r.z, e.id);
+          break;
+        case "clang":
+        case "swordHit":
+          ringOf(r.x + Math.sin(r.yaw), y + 0.8, z - Math.cos(r.yaw) * 1.2, reduced ? 3 : 6, TILE.star, "#ffe14a", 3);
+          word(e.type, r.x, r.y, r.z, e.id);
+          break;
+        case "knightDown":
+        case "dropout":
+        case "taskDone":
+          ringOf(x, y + 0.8, z, 14, TILE.star, "#ffe14a", 5);
+          word(e.type, r.x, r.y + 0.6, r.z, e.id);
+          break;
+        case "topple":
+          word("topple", r.x, r.y, r.z, e.id);
+          break;
+        case "stroke":
+          puffs(x, y + 0.45, z, 6, "#e6f9ff", 1);
+          break;
+        case "bite":
+          puffs(x, y + 0.9, z - 0.8, 2, "#ffe0a8", 0.8);
+          break;
+        case "snowBody":
+          puffs(x, y + 0.3, z - 0.8, 12, "#ffffff", 1.6);
+          break;
         case "shortcut":
           if (r.isPlayer) ringOf(x, y + 0.6, z, 16, TILE.star, "#ffe14a", 5);
           break;
@@ -343,6 +408,8 @@ export function createRenderer(canvas, settings) {
       if (e.type === "land") landed.set(e.id, e.impact);
       if (e.type === "jump" || e.type === "airJump" || e.type === "superJump") jumped.add(e.id);
     }
+    updateEventView(view.course, race, race.racers[view.focus]);
+    updateMood(dt);
     for (const rv of view.racers) updateRacer(rv, dt, landed.has(rv.r.index), landed.get(rv.r.index), jumped.has(rv.r.index));
     updateWords(dt);
     effects.update(dt);
@@ -371,6 +438,9 @@ export function createRenderer(canvas, settings) {
     if (r.state === "cannon") scale = 0.01;
     rv.group.scale.setScalar(scale);
     animateAnimal(rv.model, r, dt, view.time, { landed, impact, jumped, dance: r.look?.dance });
+    updateGear(rv.gear, rv.model, r, view.race, view.time, dt);
+    // Leaning on the tightrope.
+    if (r.onRope) rv.group.rotation.z = -r.balance * 0.75;
     rv.bubble.visible = r.barrier || r.shield > 0.2;
     rv.bubble.material.opacity = r.barrier ? 0.3 : 0.12 + Math.abs(Math.sin(view.time * 6)) * 0.1;
     rv.starGlow.visible = r.star > 0;
@@ -389,18 +459,19 @@ export function createRenderer(canvas, settings) {
     }
     // Shadow on the ground below: the key cue for judging jumps.
     const ground = groundAt(view.race.world, r.x, r.z, r.y + 0.3);
+    const onHidden = Boolean(ground.solid?.hidden);
     const gy = ground.y > -50 ? ground.y : -60;
     const height = r.y - gy;
-    rv.shadow.visible = !hidden && gy > -50 && height < 30 && r.state !== "eaten";
+    rv.shadow.visible = !hidden && gy > -50 && height < 30 && r.state !== "eaten" && !onHidden;
     rv.shadow.position.set(r.x, gy + 0.04, -r.z);
     rv.shadow.scale.setScalar(Math.max(0.4, 1 - height * 0.08) * (r.isPlayer ? 1.1 : 1));
-    rv.ring.visible = r.isPlayer && !hidden && height > 1.4 && gy > -50;
+    rv.ring.visible = r.isPlayer && !hidden && height > 1.4 && gy > -50 && !onHidden;
     rv.ring.position.set(r.x, gy + 0.06, -r.z);
     const camDist = camera.position.distanceTo(rv.group.position);
     // Rivals right in front of the lens would block the view: hide them for a moment.
     if (!r.isPlayer && view.race.racers[view.focus] !== r && camDist < 2.6) rv.group.visible = false;
     rv.tag.visible = !hidden && r.state !== "eaten" && view.race.racers.length > 1 && view.camMode !== "demo" && view.camMode !== "front" && camDist > 3 && camDist < 45;
-    rv.tag.position.set(r.x, r.y + 2.05, -r.z);
+    rv.tag.position.set(r.x, r.y + (r.vehicle ? 2.6 : 2.05), -r.z);
     rv.zzz.visible = r.state === "sleep";
     rv.zzz.position.set(r.x + 0.4, r.y + 1.6 + Math.sin(view.time * 3) * 0.1, -r.z);
     rv.dizzy.visible = r.state === "stun" && !hidden;
@@ -459,6 +530,12 @@ export function createRenderer(canvas, settings) {
       ahead = 3;
     }
     if (r.dash > 0 || r.boost > 0) fov += 6;
+    if (r.vehicle) {
+      // Pull back while driving: there is less time to react.
+      dist += 1.6;
+      height += 0.7;
+      ahead = 8;
+    }
     let k = 1 - Math.exp(-dt * 5);
     if (view.camMode === "intro") {
       const t = Math.min(1, view.camTime / 3);
