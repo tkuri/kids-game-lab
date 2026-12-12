@@ -5,6 +5,7 @@ import { ALL_ANIMALS, STARTER_ANIMALS, animalOf } from "./sim/animals.js";
 import { COURSE_ORDER, GP_ORDER, COURSES } from "./sim/courses.js";
 import { ITEMS } from "./sim/items.js";
 import { loadProgress, applyResult, buy, equip, animalUnlocked } from "./sim/progress.js";
+import { cleanName, displayName, racerNames, RIVAL_NAMES } from "./sim/player-name.js";
 import { createRenderer } from "./render/scene.js";
 import { createInput } from "./ui/input.js";
 import { createHud } from "./ui/hud.js";
@@ -163,13 +164,14 @@ function startRace() {
   }
   if (debug && params.has("seed")) options.seed = Number(params.get("seed"));
   if (debug && params.get("ai") === "1") options.playerAI = true;
-  const race = newRace(options);
+  const race = newRace({ ...options, playerName: progress.playerName });
   app.screen = "race";
   app.paused = false;
   hud.show(true);
   renderer.setCamera(mode === "survival" ? "arena" : "intro");
   audio.setSong(race.course.theme);
   input.clear();
+  if (race.playerName && race.mode !== "plaza") hud.banner(`がんばれ、${race.playerName}！`, "good cheer", 3);
   if (debug && params.has("skip")) {
     for (let i = 0; i < 60 * Number(params.get("skip")); i++) stepRace(race, NO_INPUT);
     renderer.setCamera(mode === "survival" ? "arena" : "follow");
@@ -181,7 +183,7 @@ function startPlaza() {
   app.showcase = false;
   app.gp = null;
   const animals = STARTER_ANIMALS.filter((a) => a !== app.pick.animal);
-  const race = newRace({ mode: "plaza", animal: animalUnlocked(progress, app.pick.animal) ? app.pick.animal : "rabbit", rivalAnimals: animals, seed: 5 });
+  const race = newRace({ mode: "plaza", animal: animalUnlocked(progress, app.pick.animal) ? app.pick.animal : "rabbit", rivalAnimals: animals, seed: 5, playerName: progress.playerName });
   app.screen = "race";
   app.paused = false;
   hud.show(true);
@@ -202,7 +204,7 @@ function createGp() {
   const pool = [];
   while (pool.length < 7) pool.push(...STARTER_ANIMALS);
   const rivals = pool.slice(0, 7).sort(() => Math.random() - 0.5);
-  const names = ["あなた", "ぴょんた", "がおー", "しゅんすけ", "ぽち", "みけ", "うさみ", "レオ"];
+  const names = racerNames(progress.playerName, RIVAL_NAMES.slice(0, 7));
   const gp = {
     index: 0,
     seed,
@@ -213,7 +215,7 @@ function createGp() {
     done: false,
     order() {
       return gp.points
-        .map((points, i) => ({ points, i, name: i === 0 ? "あなた" : names[i], animal: i === 0 ? app.pick.animal : rivals[i - 1], isPlayer: i === 0 }))
+        .map((points, i) => ({ points, i, name: names[i], animal: i === 0 ? app.pick.animal : rivals[i - 1], isPlayer: i === 0 }))
         .sort((a, b) => b.points - a.points || a.i - b.i);
     },
   };
@@ -328,7 +330,8 @@ function onRaceEvents(race, events) {
     if (e.type === "finish") {
       audio.play("finish");
       const solo = race.mode === "time" || race.mode === "free";
-      hud.banner(solo ? "ゴール！" : `ゴール！ ${e.place}い！`, "big", 3);
+      const prefix = race.playerName ? `${race.playerName} ` : "";
+      hud.banner(solo ? `${prefix}ゴール！` : `${prefix}ゴール！ ${e.place}い！`, "big", 3);
       renderer.setCamera("finish");
     }
   }
@@ -421,6 +424,17 @@ function toAnimalSelect() {
 // --- Menu actions --------------------------------------------------------------------
 
 const actions = {
+  playerName() {
+    input.clear();
+    UI.showNameDialog(app, actions);
+  },
+  saveName(raw) {
+    progress.playerName = cleanName(raw);
+    save();
+    if (app.screen === "title") UI.showTitle(app, actions);
+    else UI.showAnimalSelect(app, actions);
+    UI.toast(`${displayName(progress.playerName)}、よろしくね！`);
+  },
   click: () => {
     audio.unlock();
     audio.play("click");

@@ -11,6 +11,53 @@ function watchErrors(page) {
 
 const game = (page, fn) => page.evaluate(fn);
 
+test("動物レース: player name is literal text, persists normally and reaches the race", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/games/doubutsu-race/");
+  const nameButton = page.locator('[data-act="playerName"]');
+  await nameButton.click();
+  const dialog = page.getByRole("dialog", { name: "🏷️ じぶんの なまえ" });
+  const input = dialog.getByLabel("なまえ", { exact: true });
+  await input.fill("たろう");
+  await input.press("Enter");
+  await expect(nameButton).toHaveText("🏷️ たろう ✏️");
+  await expect(nameButton).toBeFocused();
+  await page.locator('[data-act="pickMode:race"]').click();
+  await expect(nameButton).toHaveText("🏷️ たろう ✏️");
+
+  await nameButton.click();
+  await input.fill("<b>x");
+  // The Enter used to commit an IME conversion must not submit the dialog.
+  await input.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true, keyCode: 229 });
+  await expect(dialog).toBeVisible();
+  // Tapping the button works even if the phone has not finished the conversion yet.
+  await input.dispatchEvent("compositionstart");
+  await dialog.getByRole("button", { name: "これに する！" }).click();
+  await expect(nameButton).toHaveText("🏷️ <b>x ✏️");
+  await expect(nameButton.locator("b")).toHaveCount(0);
+
+  await page.reload();
+  await expect(nameButton).toHaveText("🏷️ <b>x ✏️");
+  expect(await page.evaluate(() => window.__game)).toBeUndefined();
+  await nameButton.click();
+  await expect(input).toHaveValue("<b>x");
+  await input.press("Escape");
+  await expect(nameButton).toBeFocused();
+
+  // Debug reads the same ordinary save while exposing the simulation for inspection.
+  await page.goto("/games/doubutsu-race/?debug=1");
+  await expect(nameButton).toHaveText("🏷️ <b>x ✏️");
+  expect(await game(page, () => window.__game.app.race.playerName)).toBe("");
+  await page.locator('[data-act="pickMode:race"]').click();
+  await expect(nameButton).toHaveText("🏷️ <b>x ✏️");
+  await page.locator('[data-act="animalNext"]').click();
+  await page.locator('[data-act="startRace"]').click();
+  expect(await game(page, () => window.__game.app.race.racers[0].name)).toBe("<b>x");
+  await expect(page.locator("#banner")).toHaveText("がんばれ、<b>x！");
+  await expect(page.locator("#banner b")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("動物レース: portal → title → animal → course → race with keys → pause → title", async ({ page }) => {
   test.setTimeout(90_000);
   const errors = watchErrors(page);

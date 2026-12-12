@@ -2,6 +2,7 @@
 
 import { STARTER_ANIMALS, ALL_ANIMALS } from "./animals.js";
 import { COURSE_ORDER } from "./courses.js";
+import { cleanName } from "./player-name.js";
 
 export const SHOP = [
   ...[
@@ -61,6 +62,7 @@ export function defaultProgress() {
   for (const id of ALL_ANIMALS) equipped[id] = { color: "base", hat: "none", trail: "none", dance: "hop" };
   return {
     version: 1,
+    playerName: "",
     coins: 0,
     owned: [],
     equipped,
@@ -80,6 +82,7 @@ export function loadProgress(raw) {
   const base = defaultProgress();
   if (!raw || typeof raw !== "object") return base;
   const p = { ...base, ...raw };
+  p.playerName = cleanName(raw.playerName);
   p.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : 0;
   p.owned = Array.isArray(raw.owned) ? raw.owned.filter((id) => typeof id === "string") : [];
   p.equipped = { ...base.equipped };

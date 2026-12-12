@@ -7,6 +7,7 @@ import { SHOP, ACHIEVEMENTS, owns, animalUnlocked, recordFor } from "../sim/prog
 import { COATS } from "../render/animal-model.js";
 import { ITEMS } from "../sim/items.js";
 import { formatTime } from "./hud.js";
+import { cleanName, nameCharacters, MAX_NAME } from "../sim/player-name.js";
 
 const menus = document.getElementById("menus");
 const dialogs = document.getElementById("dialogs");
@@ -55,6 +56,75 @@ export function clearDialogs() {
 
 const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 
+function nameButton(progress) {
+  const label = progress.playerName ? `🏷️ ${progress.playerName} ✏️` : "🏷️ なまえを つける";
+  return `<button class="btn name-button" data-act="playerName" title="${esc(label)}">${esc(label)}</button>`;
+}
+
+export function showNameDialog(app, actions) {
+  let composing = false;
+  const close = () => {
+    clearDialogs();
+    menus.inert = false;
+    menus.querySelector('[data-act="playerName"]')?.focus({ preventScroll: true });
+  };
+  // iOS keeps composing while a button is tapped, so the button always accepts the text as it is.
+  const confirm = () => {
+    actions.saveName(cleanName(input.value));
+    close();
+  };
+  menus.inert = true;
+  mount(dialogs, `
+    <div class="shade">
+      <div class="panel name-dialog" role="dialog" aria-modal="true" aria-labelledby="name-heading">
+        <h2 id="name-heading">🏷️ じぶんの なまえ</h2>
+        <label for="player-name">なまえ</label>
+        <input id="player-name" type="text" value="${esc(app.progress.playerName)}" autocomplete="off" enterkeyhint="done" aria-describedby="name-count name-help" autofocus>
+        <p id="name-count" aria-live="polite">8もじまで</p>
+        <p id="name-help">ニックネームが おすすめ。なまえは この きかいの なかだけに のこるよ。<br>からっぽで きめると「あなた」に もどるよ。</p>
+        <div class="row end">
+          <button class="btn" data-act="cancelName">やめる</button>
+          <button class="btn go" data-act="confirmName">これに する！</button>
+        </div>
+      </div>
+    </div>`, { click: actions.click, cancelName: close, confirmName: confirm });
+  const input = dialogs.querySelector("input");
+  const count = dialogs.querySelector("#name-count");
+  function updateCount() {
+    if (composing) return;
+    const length = nameCharacters(input.value.normalize("NFC")).length;
+    count.textContent = length > MAX_NAME ? "8もじまで。はじめの 8もじに なるよ" : `8もじまで（いま ${length}もじ）`;
+  }
+  input.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  input.addEventListener("compositionend", () => {
+    composing = false;
+    updateCount();
+  });
+  input.addEventListener("input", updateCount);
+  // Keep every typing key inside the modal, including P / Escape game controls.
+  dialogs.querySelector(".name-dialog").addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (composing || event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "Enter" && event.target === input) {
+      event.preventDefault();
+      confirm();
+    } else if (event.key === "Tab") {
+      const controls = [...dialogs.querySelectorAll("input, button")];
+      const index = controls.indexOf(document.activeElement);
+      if ((event.shiftKey && index === 0) || (!event.shiftKey && index === controls.length - 1)) {
+        event.preventDefault();
+        controls[event.shiftKey ? controls.length - 1 : 0].focus();
+      }
+    }
+  });
+  updateCount();
+}
+
 // --- Title -----------------------------------------------------------------------
 
 export function showTitle(app, actions) {
@@ -64,6 +134,7 @@ export function showTitle(app, actions) {
       <div class="logo-wrap">
         <h1 class="logo">動物<span class="race">レース</span></h1>
         <div class="subtitle">とんで！ のぼって！ かけぬけろ！</div>
+        <div class="title-name">${nameButton(p)}</div>
         <p class="tagline">あしが はやいだけでは かてない！ どうぶつの とくぎを つかいこなそう</p>
         <div class="menu-grid">
           <button class="btn go" data-act="pickMode:race" autofocus><span class="ic">🏁</span>レースで あそぶ</button>
@@ -104,7 +175,7 @@ export function showAnimalSelect(app, actions) {
   mount(menus, `
     <div class="shade side">
       <div class="panel side-panel">
-        <div class="panel-head"><h2>${mode.icon} どうぶつを えらぼう</h2><span class="coins">🪙 ${p.coins}</span></div>
+        <div class="panel-head"><h2>${mode.icon} どうぶつを えらぼう</h2><div class="select-name">${nameButton(p)}</div><span class="coins">🪙 ${p.coins}</span></div>
         <div class="select-layout">
           <div class="animal-grid">${cards}</div>
           <div class="animal-detail" style="--accent:${a.accent}">
@@ -185,7 +256,7 @@ export function showResult(app, data, actions) {
   const rows = data.standings.map((s) => {
     const r = race.racers[s.index];
     const time = race.mode === "survival" ? (s.survived ? "のこった！" : `${Math.max(0, s.time).toFixed(1)}びょう`) : r.finished ? formatTime(s.time) : "ゴールまえ";
-    return `<li class="${r.isPlayer ? "me" : ""}"><span class="p">${s.place}い</span><span>${animalOf(r.animal).icon}</span><span>${esc(r.name)}</span><span>${time}</span></li>`;
+    return `<li class="${r.isPlayer ? "me" : ""}"><span class="p">${s.place}い</span><span>${animalOf(r.animal).icon}</span><span class="racer-name" title="${esc(r.name)}">${esc(r.name)}</span><span>${time}</span></li>`;
   }).join("");
   const player = race.racers[0];
   const st = player.stats;
@@ -195,7 +266,10 @@ export function showResult(app, data, actions) {
     return `<div class="unlock">${a.icon} じっせき「${a.name}」</div>`;
   }).join("");
   const solo = race.mode === "time" || race.mode === "free";
-  const title = race.mode === "survival"
+  const namedWinner = race.playerName && data.place === 1 && !solo;
+  const title = namedWinner
+    ? `🏆 ${race.playerName} 1い！ やったね！`
+    : race.mode === "survival"
     ? data.place === 1 ? "🏆 さいごまで のこった！" : `${data.place}い`
     : solo ? `ゴール！ ${formatTime(player.finishTime)}` : data.place === 1 ? "🏆 1い！ やったね！" : `${data.place}い ゴール！`;
   const gpButtons = app.gp && !app.gp.done
@@ -208,7 +282,7 @@ export function showResult(app, data, actions) {
       <div class="panel">
         <div class="result-layout">
           <div>
-            <div class="big-place">${title}</div>
+            <div class="big-place${namedWinner ? " named" : ""}">${esc(title)}</div>
             ${best}
             <p class="stat-line">${animalOf(player.animal).icon} とくぎ ${st.abilities}かい・ぱっくん ${st.eats}・ねむらせた ${st.sleeps}・おちた ${st.falls}かい</p>
             ${st.shortcuts.length ? `<p class="stat-line">🗺️ みつけた ちかみち：${st.shortcuts.map(esc).join("、")}</p>` : ""}
@@ -234,7 +308,7 @@ export function showResult(app, data, actions) {
 
 function gpStandings(app) {
   const gp = app.gp;
-  const rows = gp.order().map((e, i) => `<li class="${e.isPlayer ? "me" : ""}"><span class="p">${i + 1}い</span><span>${ANIMALS[e.animal].icon}</span><span>${esc(e.name)}</span><span>${e.points}pt</span></li>`).join("");
+  const rows = gp.order().map((e, i) => `<li class="${e.isPlayer ? "me" : ""}"><span class="p">${i + 1}い</span><span>${ANIMALS[e.animal].icon}</span><span class="racer-name" title="${esc(e.name)}">${esc(e.name)}</span><span>${e.points}pt</span></li>`).join("");
   const head = gp.done ? (gp.order()[0].isPlayer ? "👑 グランプリ ゆうしょう！" : "グランプリ おわり！") : `グランプリ ${gp.index + 1} / ${GP_ORDER.length}`;
   return `<h3>${head}</h3><ol class="standings">${rows}</ol>`;
 }

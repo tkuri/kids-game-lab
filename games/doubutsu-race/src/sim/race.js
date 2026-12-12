@@ -2,6 +2,7 @@
 // Pure logic (no DOM, no Three.js) so races can be simulated in tests and balance runs.
 
 import { createRng, clamp } from "./rng.js";
+import { cleanName, racerNames, RIVAL_NAMES } from "./player-name.js";
 import { ANIMALS, animalOf, STARTER_ANIMALS } from "./animals.js";
 import { buildCourse, COURSES } from "./courses.js";
 import { buildArena, buildPlaza } from "./arena.js";
@@ -23,7 +24,6 @@ export const DIFFICULTIES = {
 };
 export const DIFFICULTY_ORDER = ["nonbiri", "kantan", "futsuu", "muzukashii", "gekimuzu"];
 
-const RIVAL_NAMES = ["ぴょんた", "がおー", "しゅんすけ", "ぽち", "みけ", "うさみ", "レオ", "はやて", "ころ", "たま", "くるみ"];
 const COLORS = ["#ff7a59", "#4aa3ff", "#ffcf3a", "#8b6cff", "#3cc47a", "#ff6fae", "#4dd0e1", "#ff9f1c"];
 const SLEEP_TIME = 2.1;
 const EAT_TIME = 1.8;
@@ -31,7 +31,7 @@ const AFTER_SHIELD = 3;
 const START_COUNT = 3;
 
 // Creates a race. options: { course, mode, animal, difficulty, seed, rivals, interference,
-// assist, playerAI, look, rivalAnimals }
+// assist, playerAI, playerName, look, rivalAnimals }
 export function createRace(options = {}) {
   const mode = options.mode || "race";
   const difficulty = DIFFICULTIES[options.difficulty] || DIFFICULTIES.futsuu;
@@ -43,6 +43,7 @@ export function createRace(options = {}) {
   const world = createWorld(course, { hazardSpeed: difficulty.hazard, crumbleDelay: mode === "survival" ? 1.8 : difficulty.crumble });
   const race = {
     mode,
+    playerName: cleanName(options.playerName),
     course,
     courseId: options.course || "wakuwaku",
     world,
@@ -65,12 +66,13 @@ export function createRace(options = {}) {
   const playerAnimal = options.animal || "rabbit";
   const rivalAnimals = options.rivalAnimals || pickRivals(rng, playerAnimal, count - 1);
   const names = options.names || [...RIVAL_NAMES].sort(() => rng.next() - 0.5);
+  const assignedNames = racerNames(race.playerName, Array.from({ length: count - 1 }, (_, i) => names[(i + 1) % names.length]));
   const spawn = startSpots(course, count);
   for (let i = 0; i < count; i++) {
     const isPlayer = i === 0;
     const animal = isPlayer ? playerAnimal : rivalAnimals[i - 1];
     const r = createRacer(i, animal, spawn[i], isPlayer);
-    r.name = isPlayer ? "あなた" : names[i % names.length];
+    r.name = assignedNames[i];
     r.color = COLORS[i % COLORS.length];
     r.look = isPlayer ? options.look || {} : rivalLook(rng, animal);
     if (!isPlayer || options.playerAI) r.ai = createAi(r, rng, difficulty, mode);
