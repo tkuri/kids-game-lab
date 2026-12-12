@@ -6,6 +6,7 @@ const SONGS = {
   jungle: { tempo: 120, root: 57, scale: [0, 3, 5, 7, 10], wave: "triangle" },
   savanna: { tempo: 140, root: 62, scale: [0, 2, 4, 7, 9], wave: "sawtooth" },
   sweets: { tempo: 126, root: 65, scale: [0, 2, 4, 5, 7, 9, 11], wave: "square" },
+  grand: { tempo: 138, root: 60, scale: [0, 2, 4, 5, 7, 9, 11], wave: "triangle" },
   arena: { tempo: 150, root: 55, scale: [0, 3, 5, 7, 10], wave: "square" },
   plaza: { tempo: 108, root: 60, scale: [0, 2, 4, 7, 9], wave: "triangle" },
   menu: { tempo: 116, root: 64, scale: [0, 2, 4, 7, 9], wave: "triangle" },
@@ -151,6 +152,18 @@ export function createAudio(settings) {
     change: (t) => {
       for (let i = 0; i < 6; i++) tone(midi(72 + i * 2), t + i * 0.04, 0.12, { type: "triangle", vol: 0.1 });
     },
+    board: (t) => {
+      tone(392, t, 0.12, { type: "square", vol: 0.1 });
+      tone(392, t + 0.16, 0.2, { type: "square", vol: 0.1 });
+    },
+    swing: (t) => noise(t, 0.12, 0.1, 1800),
+    clang: (t) => {
+      noise(t, 0.08, 0.16, 900);
+      tone(520, t, 0.1, { type: "triangle", vol: 0.14, slide: 0.7 });
+    },
+    knightDown: (t) => tone(700, t, 0.5, { type: "triangle", vol: 0.16, slide: 0.3 }),
+    stroke: (t) => noise(t, 0.18, 0.12, 700),
+    bite: (t) => noise(t, 0.05, 0.14, 2600),
     click: (t) => tone(midi(84), t, 0.05, { type: "square", vol: 0.06 }),
     coin: (t) => {
       tone(midi(88), t, 0.08, { type: "square", vol: 0.08 });

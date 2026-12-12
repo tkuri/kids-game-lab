@@ -1,7 +1,7 @@
 // Moving obstacles that bump animals away (they never block like walls do).
 // Each hazard keeps its own clock so the dog's sleep wave can pause it.
 
-import { groundAt } from "./world.js";
+import { groundAt, killLevel } from "./world.js";
 
 const BODY = 0.45;
 
@@ -32,7 +32,7 @@ function stepRoller(world, h, dt) {
     const ground = groundAt(world, ball.x, ball.z, ball.y + 2);
     const floor = ground.y > -100 ? ground.y + h.r : ball.y - dt * 12;
     ball.y += (floor - ball.y) * Math.min(1, dt * 12);
-    if (ball.z < h.zEnd || ball.y < world.killY) ball.alive = false;
+    if (ball.z < h.zEnd || ball.y < killLevel(world, ball.z)) ball.alive = false;
   }
   h.balls = h.balls.filter((b) => b.alive);
 }
@@ -54,6 +54,11 @@ export function pusherOffset(h) {
   if (phase < 0.35) return h.ext;
   if (phase < 0.75) return h.ext * (1 - (phase - 0.35) / 0.4);
   return 0;
+}
+
+// Soft bumpers stand still or slide from side to side.
+export function bumperX(h) {
+  return h.x + (h.amp ? h.amp * Math.sin((Math.PI * 2 * h.t) / h.period + (h.offset || 0)) : 0);
 }
 
 // Returns a bump {vx, vy, vz} when the animal touches a hazard, otherwise null.
@@ -111,6 +116,16 @@ function hitOne(h, x, y, z) {
       if (out >= h.ext * 0.98) return { vx: h.side * 5, vy: 3, vz: 0 };
     }
     return null;
+  }
+  if (h.type === "bumper") {
+    if (y > h.y + h.hgt || y + 1 < h.y) return null;
+    const dx = x - bumperX(h);
+    const dz = z - h.z;
+    const d = Math.hypot(dx, dz);
+    if (d > h.r + BODY) return null;
+    // Boing: always back or sideways, never a free push past the obstacle.
+    const side = Math.abs(dx) < 0.15 ? 1 : Math.sign(dx);
+    return { vx: side * 5.5, vy: 4.5, vz: dz < 0 ? -4 : 2, stun: 0.3 };
   }
   if (h.type === "roller" && h.log) {
     // Rolling logs span the whole path: jump over them.

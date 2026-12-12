@@ -3,6 +3,7 @@
 // from moving/crumbling/tilting solids whose offsets are recomputed every step.
 
 import { clamp } from "./rng.js";
+import { createKnights } from "./challenges.js";
 
 const BUCKET = 8;
 
@@ -39,6 +40,8 @@ export function createWorld(course, { hazardSpeed = 1, crumbleDelay = 0.55 } = {
     items: course.items.map((item) => ({ ...item, respawn: 0 })),
     bananas: [],
     killY: course.killY ?? -8,
+    knights: createKnights(course),
+    duels: course.duels.map(() => ({ dropped: null })),
   };
   indexSolids(world);
   return world;
@@ -61,6 +64,12 @@ export function solidsNear(world, z) {
   return world.buckets.get(Math.floor(z / BUCKET)) || EMPTY;
 }
 const EMPTY = [];
+
+// Falling below this height counts as a fall; caves lie deeper than the rest of the course.
+export function killLevel(world, z) {
+  const zone = world.course.killZones.find((k) => z >= k.z0 && z < k.z1);
+  return zone ? zone.y : world.killY;
+}
 
 // Current bounds of a solid including its motion offset.
 export function bounds(s) {

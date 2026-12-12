@@ -5,6 +5,7 @@ import { addBlock, createMerger, mergerGeometry, createBatches, shade, mix } fro
 import { boostTexture, holdTexture, itemBoxTexture, signTexture, bannerTexture, iconTexture, waterTexture } from "./textures.js";
 import { pendulumHead, spinnerAngle, pusherOffset } from "../sim/hazards.js";
 import { ANIMALS } from "../sim/animals.js";
+import { buildEventView } from "./event-view.js";
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -27,7 +28,7 @@ export function buildCourseView(course, world, quality) {
   // Static blocks: one merged, vertex-colored mesh.
   const merger = createMerger();
   for (const s of world.solids) {
-    if (s.move || s.crumble || s.tilt) continue;
+    if (s.move || s.crumble || s.tilt || s.hidden) continue;
     addBlock(merger, s, blockColors(theme, s));
   }
   const staticMesh = new THREE.Mesh(mergerGeometry(merger), new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -53,6 +54,7 @@ export function buildCourseView(course, world, quality) {
   hazards(group, world, theme, view);
   decor(group, course, theme, quality);
   signs(group, course);
+  buildEventView(group, course, world, view);
   return view;
 }
 
@@ -61,14 +63,15 @@ function climbFaces(group, world, theme) {
   const tex = holdTexture();
   for (const s of world.solids) {
     if (!s.climb) continue;
-    const h = s.y1 - Math.max(0, s.y0);
+    const base = s.faceFrom ?? Math.max(0, s.y0);
+    const h = s.y1 - base;
     const w = s.x1 - s.x0;
     const t = tex.clone();
     t.needsUpdate = true;
     t.repeat.set(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
     const material = new THREE.MeshLambertMaterial({ map: t, color: new THREE.Color(colorFor(theme, s.mat)).lerp(new THREE.Color("#ffffff"), 0.35) });
     const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
-    front.position.set((s.x0 + s.x1) / 2, Math.max(0, s.y0) + h / 2, -s.z0 + 0.03);
+    front.position.set((s.x0 + s.x1) / 2, base + h / 2, -s.z0 + 0.03);
     group.add(front);
     const depth = s.z1 - s.z0;
     for (const side of [-1, 1]) {
@@ -77,7 +80,7 @@ function climbFaces(group, world, theme) {
       t2.repeat.set(Math.max(1, Math.round(depth / 3)), Math.max(1, Math.round(h / 3)));
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(depth, h), new THREE.MeshLambertMaterial({ map: t2, color: material.color }));
       plane.rotation.y = side * Math.PI / 2;
-      plane.position.set(side < 0 ? s.x0 - 0.03 : s.x1 + 0.03, Math.max(0, s.y0) + h / 2, -(s.z0 + s.z1) / 2);
+      plane.position.set(side < 0 ? s.x0 - 0.03 : s.x1 + 0.03, base + h / 2, -(s.z0 + s.z1) / 2);
       group.add(plane);
     }
   }
@@ -109,7 +112,9 @@ function boostPads(group, course, view) {
     const d = t.z1 - t.z0;
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
     pad.rotation.x = -Math.PI / 2;
-    pad.position.set((t.x0 + t.x1) / 2, t.y0 + 0.53, -(t.z0 + t.z1) / 2);
+    // Currents in the water float on the surface; pads on land lie on the floor.
+    const y = t.look === "current" ? t.y1 - 0.95 : t.y0 + 0.53;
+    pad.position.set((t.x0 + t.x1) / 2, y, -(t.z0 + t.z1) / 2);
     group.add(pad);
     view.boosts.push(material);
   }
@@ -441,10 +446,10 @@ function signs(group, course) {
   const postMat = lambert("#8a5a35");
   for (const sgn of course.signs) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 6), postMat);
-    post.position.set(sgn.x, 1.1, -sgn.z);
+    post.position.set(sgn.x, sgn.y + 1.1, -sgn.z);
     group.add(post);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.12), new THREE.MeshBasicMaterial({ map: signTexture(sgn.text, sgn.icon), transparent: true }));
-    board.position.set(sgn.x, 2.5, -sgn.z + 0.05);
+    board.position.set(sgn.x, sgn.y + 2.5, -sgn.z + 0.05);
     group.add(board);
   }
 }
@@ -471,7 +476,7 @@ export function updateCourseView(view, world, time, reduced) {
     mesh.rotation.x = Math.sin(time * 1.3) * 0.3;
     mesh.position.y = box.y + Math.sin(time * 2.4 + box.x) * 0.12;
   }
-  for (const h of view.hazards) h.update();
+  for (const h of view.hazards) h.update(time);
   for (const m of view.boosts) m.map.offset.y = -time * 1.8;
   for (const t of view.waters) {
     t.offset.x = Math.sin(time * 0.3) * 0.1;

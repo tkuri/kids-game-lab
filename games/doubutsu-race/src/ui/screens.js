@@ -1,7 +1,7 @@
 // Menu screens built from small HTML templates. Every button uses data-act names,
 // handled by the `actions` object passed in from main.js.
 import { ANIMALS, ALL_ANIMALS, animalOf } from "../sim/animals.js";
-import { COURSES, COURSE_ORDER } from "../sim/courses.js";
+import { COURSES, COURSE_ORDER, GP_ORDER } from "../sim/courses.js";
 import { DIFFICULTIES, DIFFICULTY_ORDER } from "../sim/race.js";
 import { SHOP, ACHIEVEMENTS, owns, animalUnlocked, recordFor } from "../sim/progress.js";
 import { COATS } from "../render/animal-model.js";
@@ -16,6 +16,7 @@ const COURSE_PICS = {
   jungle: ["🌴", "linear-gradient(#3cb35a, #1f8a6e)"],
   savanna: ["🦒", "linear-gradient(#ffd27a, #e8a24a)"],
   sweets: ["🍩", "linear-gradient(#ffc2e2, #ff8fc7)"],
+  zenbu: ["🚗🗡️⛰️⛵⛄", "linear-gradient(100deg, #9be15d, #ffd27a 35%, #6bb8ff 65%, #eaf5ff)"],
 };
 
 export const MODE_INFO = {
@@ -145,14 +146,14 @@ export function showCourseSelect(app, actions) {
     if (mode === "time" && time) best = `ベスト ${formatTime(time)}`;
     else if (rec) best = `さいこう ${rec.bestPlace}い${rec.wins ? " 👑" : ""}`;
     const goodFor = c.best.map((x) => ANIMALS[x].icon).join("");
-    return `<button class="course-card ${id === app.pick.course ? "on" : ""}" data-act="selectCourse:${id}">
+    return `<button class="course-card ${id === app.pick.course ? "on" : ""} ${c.wide ? "wide" : ""}" data-act="selectCourse:${id}">
       <div class="pic" style="background:${bg}">${pic}</div>
       <b>${c.name}</b><small>${c.level}・${esc(c.blurb)}</small><small>とくいな どうぶつ ${goodFor}</small>
       <div class="best">${best}</div></button>`;
   }).join("");
   const diff = DIFFICULTY_ORDER.map((id) => `<button class="${s.difficulty === id ? "on" : ""}" data-act="setDifficulty:${id}">${DIFFICULTIES[id].name}</button>`).join("");
   const info = MODE_INFO[mode];
-  const gpList = mode === "gp" ? `<p class="lead">コース：${COURSE_ORDER.map((id) => COURSES[id].short).join(" → ")}</p>` : "";
+  const gpList = mode === "gp" ? `<p class="lead">コース：${GP_ORDER.map((id) => COURSES[id].short).join(" → ")}</p>` : "";
   mount(menus, `
     <div class="shade">
       <div class="panel">
@@ -234,7 +235,7 @@ export function showResult(app, data, actions) {
 function gpStandings(app) {
   const gp = app.gp;
   const rows = gp.order().map((e, i) => `<li class="${e.isPlayer ? "me" : ""}"><span class="p">${i + 1}い</span><span>${ANIMALS[e.animal].icon}</span><span>${esc(e.name)}</span><span>${e.points}pt</span></li>`).join("");
-  const head = gp.done ? (gp.order()[0].isPlayer ? "👑 グランプリ ゆうしょう！" : "グランプリ おわり！") : `グランプリ ${gp.index + 1} / ${COURSE_ORDER.length}`;
+  const head = gp.done ? (gp.order()[0].isPlayer ? "👑 グランプリ ゆうしょう！" : "グランプリ おわり！") : `グランプリ ${gp.index + 1} / ${GP_ORDER.length}`;
   return `<h3>${head}</h3><ol class="standings">${rows}</ol>`;
 }
 
@@ -371,6 +372,7 @@ export function showHelp(target, actions) {
           <div class="help-card"><b>🎮 そうさ</b><br>パソコン：<kbd>←→↑↓</kbd>か<kbd>WASD</kbd>で いどう、<kbd>Space</kbd> ジャンプ、<kbd>Z</kbd> とくぎ、<kbd>X</kbd> アイテム、<kbd>R</kbd> もどる、<kbd>Esc</kbd> ポーズ<br>スマホ：ひだりがわを なぞって いどう、みぎの ボタンで ジャンプ・とくぎ・アイテム</div>
           <div class="help-card"><b>🏁 ルール</b><br>アスレチックを こえて ゴールを めざそう。おちても チェックポイントから すぐ もどれるよ。ジャンプは ながく おすと たかく とぶ。<br>みちが わかれる ところは かんばんを みてね。どうぶつごとに とくいな みちが あるよ！</div>
           <div class="help-card"><b>🐾 とくぎ</b><br>🐰 うさぎ：くうちゅうで もう1かい ジャンプ。Zで ちょうジャンプ<br>🦁 ライオン：Zで まえの ライバルを ぱっくん！ ボールも たべる<br>🐆 チーター：Zで ちょうこうそくダッシュ<br>🐶 いぬ：Zで ねむねむウェーブ。しかけも ねむる。ためると コースじゅう<br>🐱 ねこ：🐾の かべに むかって すすむと のぼれる。Zで とびつき</div>
+          <div class="help-card"><b>🎪 ぜんぶいり アスレチック</b><br>🗡️ けん：Z（とくぎボタン）で ナイトを たおすと とびらが ひらく<br>🚗⛵ くるま・ふね：Zで ターボ　🍩 たべもの：ジャンプを れんだ<br>🏊 およぐ：ジャンプを リズムよく　🎪 つなわたり：かたむいたら はんたいへ ←→<br>⛄ ゆきだるま：ふわふわの ゆきを とおると はやく おおきくなる</div>
           <div class="help-card"><b>🎁 アイテム</b><br>${items}</div>
         </div>
         <div class="row end" style="margin-top:12px"><button class="btn go" data-act="closeHelp" autofocus>わかった！</button></div>

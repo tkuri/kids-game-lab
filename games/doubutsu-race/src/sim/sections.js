@@ -179,7 +179,7 @@ export function bigFork(b, z, o = {}) {
   return z + len;
 }
 
-function slideWalls(b, x0, x1, z0, z1, ya, yb) {
+export function slideWalls(b, x0, x1, z0, z1, ya, yb) {
   b.ramp(x0 - 0.5, x0, z0, z1, ya + 1.2, yb + 1.2, { mat: "rail", thick: ya + 4, noAssist: true });
   b.ramp(x1, x1 + 0.5, z0, z1, ya + 1.2, yb + 1.2, { mat: "rail", thick: ya + 4, noAssist: true });
 }
@@ -516,7 +516,7 @@ export function changeGates(b, z, half = 7) {
 }
 
 // Trees, flowers and flags along the edges; the renderer picks shapes by theme.
-function sideDecor(b, z0, z1, edge) {
+export function sideDecor(b, z0, z1, edge) {
   for (let z = z0 + 2; z < z1; z += 7) {
     const k = Math.floor(z * 7.31) % 5;
     b.deco("side", -edge - 1 - (k % 3), 0, z + (k % 2) * 2, { k });

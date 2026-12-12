@@ -3,6 +3,7 @@
 
 import { createBuilder } from "./builder.js";
 import * as S from "./sections.js";
+import * as E from "./event-sections.js";
 
 export const COURSES = {
   wakuwaku: {
@@ -108,9 +109,50 @@ export const COURSES = {
       return S.goal(b, z);
     },
   },
+  // Drawn by a child as one long snake of events (design/stage-note-athletic.jpg), in the same order.
+  zenbu: {
+    id: "zenbu",
+    name: "ぜんぶいり アスレチック",
+    short: "ぜんぶいり",
+    level: "ながい だいぼうけん",
+    blurb: "くるま・けん・たべもの・やま・ちか・ふね・ゆきだるま！ 14しゅもくに ちょうせん",
+    theme: "grand",
+    wide: true,
+    best: ["dog", "lion", "cheetah"],
+    build(b, o) {
+      let z = S.start(b, 0);
+      b.stage(-99, "🚩", "スタート", "");
+      z = E.steppingBlocks(b, z);
+      b.stage(z, "🏃", "はしる", "まっすぐ ダッシュ！");
+      z = S.straight(b, z, 24, { items: true, boost: true });
+      z = E.shapeLanes(b, z);
+      z = S.straight(b, z, 10, { items: true });
+      z = E.carRoad(b, z);
+      z = E.swordDuel(b, z);
+      z = E.eatingContest(b, z);
+      z = S.straight(b, z, 12, { items: true });
+      if (o.changeGates) S.changeGates(b, z - 5);
+      z = E.mountain(b, z);
+      const cave = z + 26;
+      z = E.undergroundSlide(b, z);
+      z = E.undergroundSwim(b, z);
+      z = E.geysers(b, z);
+      E.caveShell(b, cave, z - 8);
+      z = E.swordDuel(b, z, { rows: 2 });
+      z = E.boatBay(b, z);
+      z = S.straight(b, z, 12, { items: true });
+      if (o.changeGates) S.changeGates(b, z - 5);
+      z = E.tightropes(b, z);
+      z = E.snowmanField(b, z);
+      z = E.carRoad(b, z, { len: 56, finale: true, through: 16.5 });
+      return S.goal(b, z);
+    },
+  },
 };
 
-export const COURSE_ORDER = ["wakuwaku", "jungle", "savanna", "sweets"];
+export const COURSE_ORDER = ["wakuwaku", "jungle", "savanna", "sweets", "zenbu"];
+// The grand prix keeps its original four races; the long event course is raced on its own.
+export const GP_ORDER = ["wakuwaku", "jungle", "savanna", "sweets"];
 
 const cache = new Map();
 
@@ -121,7 +163,7 @@ export function buildCourse(id, options = {}) {
   const def = COURSES[id] || COURSES.wakuwaku;
   const b = createBuilder(def.theme, options);
   const { end, finishZ } = def.build(b, options);
-  const course = b.finish(end, { id: def.id, name: def.name, finishZ, startZ: 2 });
+  const course = b.finish(end, { id: def.id, name: def.name, finishZ, startZ: 2, cave: b.cave || null });
   cache.set(key, course);
   return course;
 }
