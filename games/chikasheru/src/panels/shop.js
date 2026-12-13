@@ -1,9 +1,9 @@
 // Shops and conversations: work, buy, talk, and the comedic "こっそり…" event.
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, SECRET_DOOR, TOOLS, STAT_KEYS, STAT_ICONS, shopItems } from '../data/catalog.js';
-import { JOBS, OUTFITS, ACCESSORIES, PETS, TREASURES } from '../data/world.js';
+import { JOBS, SHOPS, OUTFITS, ACCESSORIES, PETS, TREASURES } from '../data/world.js';
 import {
   buyFurniture, buyStyle, buyConnector, buySecretDoor, buyTool, toolMissing, buyOutfit, buyAccessory, adoptPet, buySeeds,
-  levelOk, jobLevel, hearts, addFriend, person, talk, requestFor, requestItems, completeRequest, inviteFriend, earn,
+  levelOk, shopOpen, jobLevel, hearts, addFriend, person, talk, requestFor, requestItems, completeRequest, inviteFriend, earn,
 } from '../sim/progress.js';
 import { addToCollection } from '../sim/state.js';
 import { sfx } from '../audio.js';
@@ -87,6 +87,25 @@ function goodsFor(state, shop) {
   return out;
 }
 
+function startJob(app, id, back) {
+  closePanel();
+  app.go('game', { kind: 'job', id, back });
+}
+
+export function openJobs(app, back) {
+  openPanel('おしごとボード', (body) => {
+    const available = SHOPS.filter((shop) => shop.job && shopOpen(app.state, shop.id));
+    const list = el('div', { class: 'list' });
+    for (const shop of available) {
+      const job = JOBS[shop.job];
+      list.append(el('div', { class: 'item' },
+        el('div', { class: 'grow' }, el('div', {}, job.name), el('p', { class: 'note' }, job.howto)),
+        button(`はたらく！（${job.base}えん〜）`, () => startJob(app, shop.job, back), 'btn main', { 'data-start-job': shop.job })));
+    }
+    body.append(list);
+  });
+}
+
 export function openShop(app, shop, startTab) {
   const s = app.state;
   const tabs = [];
@@ -128,10 +147,7 @@ export function openShop(app, shop, startTab) {
       el('p', {}, job.howto),
       el('p', { class: 'note' }, `おしごと レベル ${jobLevel(s, shop.job)} ／ ${rec?.count || 0}かい はたらいた${rec ? '' : '　（はじめては ボーナス 500えん！）'}`),
       el('p', { class: 'note' }, 'しっぱいしても だいじょうぶ。がんばった ぶん おきゅうりょうが もらえるよ。'),
-      button(`はたらく！（${job.base}えん〜）`, () => {
-        closePanel();
-        app.go('game', { kind: 'job', id: shop.job, back: 'town' });
-      }, 'btn main', { 'data-start-job': shop.job }),
+      button(`はたらく！（${job.base}えん〜）`, () => startJob(app, shop.job, 'town'), 'btn main', { 'data-start-job': shop.job }),
     );
   }
 

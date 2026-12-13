@@ -8,6 +8,8 @@ import { exportText, importText, photoKey, loadSlot } from '../sim/save.js';
 import { sfx } from '../audio.js';
 import { el, openPanel, refreshPanel, closePanel, toast, button, itemThumb, petThumb, yen } from '../ui.js';
 import { gemIcon } from '../render/paint.js';
+import { allBases } from '../sim/sky.js';
+import { openPetPanel } from './pets.js';
 
 export function openMenu(app) {
   openPanel('メニュー', (body) => {
@@ -15,6 +17,7 @@ export function openMenu(app) {
     const b = (ico, label, fn) => button(`${ico} ${label}`, fn, 'btn');
     body.append(el('div', { class: 'grid' },
       b('🎒', 'もちもの', () => openBag(app)),
+      ...(s.player.where === 'sky' ? [b('🐾', 'ペット', () => openPetPanel(app, app.scene.api?.respawn))] : []),
       b('⭐', 'きちの ひょうか', () => openRatings(app)),
       b('🎯', 'ミッション', () => openMissions(app)),
       b('📖', 'ずかん', () => openCollection(app)),
@@ -27,6 +30,10 @@ export function openMenu(app) {
         app.go('title');
       }),
     ));
+    if (s.sky.arrived) {
+      body.append(el('h3', {}, 'そらの あそびかた'),
+        el('p', {}, 'まちの はしごから そらの きちへ。「そうじゅう」で、やじるしキーか いきたい ほうを おして とぼう。まちを ながめながら、くもの かけらを 3つ あつめると、へやを ひろげられるよ。'));
+    }
   });
 }
 
@@ -61,7 +68,7 @@ export function openRatings(app) {
       el('p', { class: 'note' }, 'どの ひょうかを のばすかは じゆう！ へやの かず・しゅるい・はっけん・しかけでも レベルが あがるよ。'),
       el('div', { class: 'stat-bars' }, ...STAT_KEYS.map((k) => el('div', {}, `${STAT_ICONS[k]} ${STAT_LABELS[k]}`, el('i', { style: `width:${Math.max(4, (stats[k] / maxV) * 100)}%` }), `${'★'.repeat(starsFor(stats[k]))}`))),
       el('h3', {}, 'へやの ようす'),
-      el('div', { class: 'list' }, ...roomIds(s.base).map((id) => {
+      el('div', { class: 'list' }, ...allBases(s).filter((base) => base === s.base || s.sky.arrived).flatMap(roomIds).map((id) => {
         const r = roomStats(s, id);
         const top = STAT_KEYS.slice().sort((a, b) => r.stats[b] - r.stats[a]).slice(0, 2);
         const best = top.map((k) => `${STAT_ICONS[k]}${r.stats[k]}`).join(' ');

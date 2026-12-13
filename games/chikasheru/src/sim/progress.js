@@ -6,6 +6,7 @@ import {
 import { addToCollection } from './state.js';
 import { baseLevel, roomStats, roomPurpose, roomCount, baseStats, gadgetCount } from './score.js';
 import { roomIds, deepestFloor, makeRoom, roomSpan } from './base.js';
+import { allBases, baseOfItem } from './sky.js';
 import { rngFor, pick } from './rng.js';
 
 const creator = (s) => s.mode === 'creator';
@@ -274,11 +275,11 @@ export function sleep(state) {
   state.day += 1;
   state.hour = 8;
   state.stats.sleeps += 1;
-  state.daily = { day: state.day, park: [], heist: false, radar: false, visitors: [], talked: [] };
+  state.daily = { day: state.day, park: [], puffs: [], puffOrigin: state.sky.arrived ? state.sky.x : null, heist: false, radar: false, visitors: [], talked: [] };
   const news = [];
   // Garden: planted seeds grow one stage per night.
   for (const [uid, g] of Object.entries(state.garden)) {
-    if (!state.base.items.some((it) => String(it.uid) === uid)) {
+    if (!baseOfItem(state, Number(uid))) {
       delete state.garden[uid];
       continue;
     }
@@ -445,7 +446,7 @@ export function craft(state, recipeId) {
 export const FLOWERS = ['チューリップ', 'ひまわり', 'あさがお', 'バラ', 'すずらん', 'コスモス'];
 
 export function plant(state, uid, kind) {
-  const it = state.base.items.find((o) => o.uid === uid);
+  const it = baseOfItem(state, uid)?.items.find((o) => o.uid === uid);
   if (!it || FURNITURE[it.id].play !== 'grow') return fail('？');
   if (state.garden[uid]) return fail('もう うえてあるよ');
   if (kind === 'star') {
@@ -462,7 +463,7 @@ export function plant(state, uid, kind) {
 
 export function harvest(state, uid) {
   const g = state.garden[uid];
-  if (!g || g.stage < 3) return fail('まだ さいてないよ');
+  if (!baseOfItem(state, uid) || !g || g.stage < 3) return fail('まだ さいてないよ');
   delete state.garden[uid];
   const isNew = addToCollection(state, 'flowers', g.flower);
   if (g.kind === 'star') earn(state, 400);
@@ -472,7 +473,7 @@ export function harvest(state, uid) {
 // ---------- missions and achievements ----------
 
 function anyRoom(state, test) {
-  return roomIds(state.base).some((id) => test(roomStats(state, id).stats, roomPurpose(state, id).id));
+  return allBases(state).flatMap(roomIds).some((id) => test(roomStats(state, id).stats, roomPurpose(state, id).id));
 }
 
 const MISSION_CHECKS = {
@@ -482,6 +483,9 @@ const MISSION_CHECKS = {
   wallpaper: (s) => (s.stats.styled || 0) >= 1,
   dig_first: (s) => s.dig.count >= 1,
   new_room: (s) => roomCount(s) >= 2,
+  sky_visit: (s) => s.stats.skyVisits >= 1,
+  sky_fly: (s) => s.stats.flights >= 1,
+  sky_expand: (s) => s.stats.skyExpanded >= 1,
   cute_room: (s) => anyRoom(s, (st, p) => st.cute >= 10 && p === 'bed'),
   floor2: (s) => (s.stats.deepestVisit || 0) >= 1,
   chest: (s) => (s.stats.chests || 0) >= 1,
@@ -540,7 +544,7 @@ export const ACHIEVEMENTS = [
   { id: 'heist', text: 'おもちゃロボに かった！', check: (s) => s.stats.heists >= 1 },
   { id: 'secret', text: 'ひみつの とびらの もちぬし', check: (s) => s.base.secretDoors.length >= 1 },
   { id: 'friends', text: 'まちの にんきもの（だれかと ハート5）', check: (s) => Object.keys(s.people).some((id) => hearts(s, id) >= 5) },
-  { id: 'mix', text: 'かわいい＋かっこいい（ミックスの へや）', check: (s) => roomIds(s.base).some((id) => roomStats(s, id).bonuses.includes('かわいい＋かっこいい ミックス')) },
+  { id: 'mix', text: 'かわいい＋かっこいい（ミックスの へや）', check: (s) => allBases(s).flatMap(roomIds).some((id) => roomStats(s, id).bonuses.includes('かわいい＋かっこいい ミックス')) },
   { id: 'lv8', text: 'ゆめの ちかワールド（きちレベル8）', check: (s) => s.mode === 'normal' && baseLevel(s).lv >= 8 },
 ];
 

@@ -1,21 +1,22 @@
 // The secret base: walk around, play with furniture, redecorate, dig and build.
 import { FURNITURE, CONNECTORS, STAT_ICONS } from '../data/catalog.js';
-import { COLS, FLOORS_DEEP, BLOCK_TILES, TILES, ENTRANCE_X, RESIDENTS } from '../data/world.js';
+import { COLS, BLOCK_TILES, TILES, ENTRANCE_X, RESIDENTS } from '../data/world.js';
 import {
   isOpen, blockOf, roomAtTile, segmentAt, findPath, canPlace, placeItem, moveItem, removeItem, itemAtPoint,
   canDig, wallState, placeConnector, canPlaceConnector, removeConnector, roomSpan, deepestFloor, splitRoom, mergeRooms,
-  setSecretDoor, roomIds,
+  setSecretDoor, roomIds, exitFloor,
 } from '../sim/base.js';
+import { expandSky, placeBase, baseOfRoom, SKY_LADDERS } from '../sim/sky.js';
 import { buildRoom, visitorComment, addFriend, isNight } from '../sim/progress.js';
 import { roomName } from '../sim/score.js';
 import { addToCollection, ownedCount } from '../sim/state.js';
 import {
-  drawBase, tileFromWorld, SURF, PITCH, WORLD_W, WORLD_H, ROOM_H, roomTop, floorY, BLOCK_W, doorAnim,
+  drawBase, tileFromWorld, SURF, PITCH, WORLD_W, SKY_WORLD_H, groundOfSky, ROOM_H, roomTop, floorY, BLOCK_W,
 } from '../render/base-view.js';
 import { TILE } from '../render/paint.js';
 import { sfx } from '../audio.js';
 import { $, el, toast, openPanel, closePanel, button, itemThumb, panelOpen } from '../ui.js';
-import { useItem, PLAY_LABEL } from './activities.js';
+import { useItem, PLAY_LABEL, flyHouse, noticeSky } from './activities.js';
 import { openRoomStyle } from '../panels/room.js';
 import { openPetPanel } from '../panels/pets.js';
 import { snapshotPhoto } from '../panels/menu.js';
@@ -24,7 +25,9 @@ const TABS = [
   ['all', 'ぜんぶ'], ['main', 'かぐ'], ['small', 'こもの'], ['back', 'かべ'], ['ceil', 'てんじょう'], ['rug', 'ゆか'],
 ];
 
-export function baseScene(app) {
+export function baseScene(app, place = 'base') {
+  const sky = place === 'sky';
+  const doorAnim = {};
   const cam = { x: 700, y: 400, z: 1, free: false };
   let mode = 'play';
   let overview = false;
@@ -45,18 +48,25 @@ export function baseScene(app) {
   let digged = null;
 
   const S = () => app.state;
+  const B = () => placeBase(S(), place);
+  const entry = sky ? SKY_LADDERS[1] + 0.5 : ENTRANCE_X + 1.5;
+  const entryFloor = sky ? 1 : 0;
+  const inside = (f) => f >= 0 && f < B().grid.length;
+  const actorY = (f) => f < 0 ? SURF - 30 : sky && f === exitFloor(B()) ? groundOfSky : floorY(f) - 2;
+  const position = () => sky ? { f: S().sky.f, x: S().sky.playerX } : S().player;
   const creator = () => S().mode === 'creator';
 
   // ---------- camera ----------
   const toScreen = (wx, wy) => ({ x: (wx - cam.x) * cam.z + app.w / 2, y: (wy - cam.y) * cam.z + app.h / 2 });
   const toWorld = (sx, sy) => ({ x: (sx - app.w / 2) / cam.z + cam.x, y: (sy - app.h / 2) / cam.z + cam.y });
-  const minZoom = () => Math.min(app.w / WORLD_W, (app.h - 120) / (SURF + (deepestFloor(S().base) + 2) * PITCH)) * 0.98;
+  const overviewHeight = () => sky ? SKY_WORLD_H : SURF + (deepestFloor(B()) + 2) * PITCH;
+  const minZoom = () => Math.min(app.w / WORLD_W, (app.h - 120) / overviewHeight()) * 0.98;
   const walkZoom = () => Math.max(minZoom(), Math.min(1.6, (app.h - 150) / (PITCH * 1.35), app.w / (BLOCK_W * 3.2)));
 
   function clampCam() {
     const halfW = app.w / 2 / cam.z;
     const halfH = app.h / 2 / cam.z;
-    const maxY = SURF + (Math.min(FLOORS_DEEP - 1, deepestFloor(S().base) + 1) + 1) * PITCH + 40;
+    const maxY = sky ? SKY_WORLD_H : SURF + (Math.min(B().grid.length - 1, deepestFloor(B()) + 1) + 1) * PITCH + 40;
     cam.x = WORLD_W < halfW * 2 ? WORLD_W / 2 : Math.max(halfW, Math.min(WORLD_W - halfW, cam.x));
     cam.y = maxY < halfH * 2 ? maxY / 2 : Math.max(halfH - 60 / cam.z, Math.min(maxY - halfH + 80 / cam.z, cam.y));
   }
@@ -64,7 +74,7 @@ export function baseScene(app) {
   function playerWorld() {
     if (player.ride) return { x: player.ride.x, y: player.ride.y };
     if (player.f < 0) return { x: ENTRANCE_X * TILE + TILE / 2, y: SURF - 30 };
-    return { x: player.x * TILE, y: floorY(player.f) - 2 };
+    return { x: player.x * TILE, y: actorY(player.f) };
   }
 
   function setOverview(on) {
@@ -73,7 +83,7 @@ export function baseScene(app) {
     if (on) {
       cam.z = minZoom();
       cam.x = WORLD_W / 2;
-      cam.y = (SURF + (deepestFloor(S().base) + 2) * PITCH) / 2;
+      cam.y = overviewHeight() / 2;
     } else cam.z = walkZoom();
     clampCam();
     buildBar();
@@ -82,32 +92,37 @@ export function baseScene(app) {
   // ---------- actors ----------
   function spawnActors() {
     const s = S();
-    pets = s.pets.map((p) => ({ pet: p, f: Math.max(0, Math.min(FLOORS_DEEP - 1, p.f || 0)), x: p.x || 15, facing: 1, target: null, wait: Math.random() * 2, action: 'idle', t: Math.random() * 10 }));
-    for (const a of pets) if (!segmentAt(s.base, a.f, a.x)) Object.assign(a, { f: 0, x: 15 });
-    visitors = s.daily.visitors.map((id, i) => ({ id, res: RESIDENTS.find((r) => r.id === id), f: 0, x: 14 + i, facing: 1, path: [], wait: 1 + i, bubble: null, bubbleT: 0, visited: new Set() }));
+    pets = s.pets.filter((p) => p.follow || (baseOfRoom(s, p.home) || s.base) === B()).map((p) => {
+      const home = p.home && roomSpan(B(), p.home);
+      const saved = (p.where || 'base') === place && segmentAt(B(), p.f, p.x);
+      const f = p.follow && inside(player.f) ? player.f : saved ? p.f : home?.f ?? entryFloor;
+      const x = p.follow && inside(player.f) ? player.x : saved ? p.x : home ? home.x0 + 1.5 : entry;
+      return { pet: p, f, x, facing: 1, target: null, wait: Math.random() * 2, action: 'idle', t: Math.random() * 10 };
+    });
+    visitors = (sky ? [] : s.daily.visitors).map((id, i) => ({ id, res: RESIDENTS.find((r) => r.id === id), f: 0, x: 14 + i, facing: 1, path: [], wait: 1 + i, bubble: null, bubbleT: 0, visited: new Set() }));
   }
 
   function wanderTarget(f, x) {
-    const seg = segmentAt(S().base, f, x);
+    const seg = segmentAt(B(), f, x);
     if (!seg) return x;
     return seg.x0 + 0.6 + Math.random() * (seg.x1 - seg.x0 - 1.2);
   }
 
   function updatePets(dt) {
-    const s = S();
     for (const a of pets) {
       a.t += dt;
       if (a.pet.egg) {
         a.action = 'idle';
         continue;
       }
-      if (a.pet.follow && player.f >= 0) {
+      if (a.pet.follow && inside(player.f)) {
         if (a.f !== player.f && !player.ride) {
           a.f = player.f;
-          a.x = player.x - player.facing * 1.2;
+          a.x = player.x;
+          a.target = null;
         }
         const tx = player.x - player.facing * 1.1;
-        const seg = segmentAt(s.base, a.f, tx);
+        const seg = segmentAt(B(), a.f, tx);
         a.target = seg ? tx : a.target;
       } else if (a.wait > 0) {
         a.wait -= dt;
@@ -130,13 +145,12 @@ export function baseScene(app) {
           a.action = 'walk';
         }
       }
-      a.pet.f = a.f;
-      a.pet.x = Math.round(a.x * 10) / 10;
+      const homeBase = baseOfRoom(S(), a.pet.home) || S().base;
+      if (homeBase === B()) Object.assign(a.pet, { f: a.f, x: Math.round(a.x * 10) / 10, where: place });
     }
   }
 
   function updateVisitors(dt) {
-    const s = S();
     for (const v of visitors) {
       if (v.bubbleT > 0) v.bubbleT -= dt;
       if (v.path.length) {
@@ -146,12 +160,12 @@ export function baseScene(app) {
       v.wait -= dt;
       if (v.wait > 0) continue;
       // Pick a room to visit; comment on it when arriving.
-      const ids = roomIds(s.base).filter((id) => !v.visited.has(id));
-      const pool = ids.length ? ids : roomIds(s.base);
+      const ids = roomIds(B()).filter((id) => !v.visited.has(id));
+      const pool = ids.length ? ids : roomIds(B());
       const id = pool[Math.floor(Math.random() * pool.length)];
-      const span = roomSpan(s.base, id);
+      const span = roomSpan(B(), id);
       if (!span) continue;
-      const path = findPath(s.base, { f: v.f, x: v.x }, { f: span.f, x: span.x0 + 1 + Math.random() * (span.x1 - span.x0 - 2) });
+      const path = findPath(B(), { f: v.f, x: v.x }, { f: span.f, x: span.x0 + 1 + Math.random() * (span.x1 - span.x0 - 2) });
       if (path) {
         v.path = path;
         v.room = id;
@@ -167,8 +181,8 @@ export function baseScene(app) {
     if (a.ride) {
       const r = a.ride;
       r.k = Math.min(1, r.k + dt * r.speed / Math.max(1, Math.abs(r.to - r.from)));
-      const y0 = r.from < 0 ? SURF - 30 : floorY(r.from) - 2;
-      const y1 = r.to < 0 ? SURF - 30 : floorY(r.to) - 2;
+      const y0 = actorY(r.from);
+      const y1 = actorY(r.to);
       r.y = y0 + (y1 - y0) * r.k;
       r.x = r.cx + (r.type === 'slide' ? Math.sin(r.k * Math.abs(r.to - r.from) * 3) * 16 : 0);
       if (r.k >= 1) {
@@ -180,13 +194,13 @@ export function baseScene(app) {
       return false;
     }
     if (step.ride) {
-      const c = S().base.connectors.find((cc) => cc.uid === step.ride);
+      const c = B().connectors.find((cc) => cc.uid === step.ride);
       if (!c) {
         a.path = [];
         return true;
       }
       const def = CONNECTORS[c.type];
-      a.ride = { uid: c.uid, type: c.type, from: a.f, to: step.f, k: 0, speed: 1.6 * def.speed, cx: c.x * TILE + TILE / 2, x: c.x * TILE + TILE / 2, y: floorY(Math.max(0, a.f)) };
+      a.ride = { uid: c.uid, type: c.type, from: a.f, to: step.f, k: 0, speed: 1.6 * def.speed, cx: c.x * TILE + TILE / 2, x: c.x * TILE + TILE / 2, y: actorY(a.f) };
       if (a === player) sfx(c.type === 'slide' ? 'jump' : 'tap');
       return false;
     }
@@ -200,11 +214,10 @@ export function baseScene(app) {
       return !a.path.length;
     }
     a.facing = Math.sign(d);
-    const before = a.x;
     a.x += Math.sign(d) * Math.min(Math.abs(d), dt * speed);
     a.phase = (a.phase || 0) + dt * 12;
     // Secret bookshelf doors slide open when someone passes.
-    for (const door of S().base.secretDoors) {
+    for (const door of B().secretDoors) {
       if (door.f !== a.f) continue;
       const bx = door.b * BLOCK_TILES;
       if (Math.abs(a.x - bx) < 1.2) {
@@ -213,7 +226,6 @@ export function baseScene(app) {
         doorAnim[key] = Math.min(1, (doorAnim[key] || 0) + dt * 4);
       }
     }
-    void before;
     return false;
   }
 
@@ -231,35 +243,34 @@ export function baseScene(app) {
     // Keyboard walking
     const left = app.keys.has('arrowleft') || app.keys.has('a');
     const right = app.keys.has('arrowright') || app.keys.has('d');
-    if ((left || right) && !player.ride && player.f >= 0 && !panelOpen()) {
+    if ((left || right) && !player.ride && inside(player.f) && !panelOpen()) {
       player.path = [];
       player.then = null;
       const dir = right ? 1 : -1;
-      const seg = segmentAt(s.base, player.f, player.x);
+      const seg = segmentAt(B(), player.f, player.x);
       const nx = player.x + dir * dt * 4;
       if (seg && nx > seg.x0 + 0.4 && nx < seg.x1 - 0.4) player.x = nx;
       player.facing = dir;
       player.phase += dt * 12;
       player.action = 'walk';
       cam.free = false;
+      savePosition();
       return;
     }
     if (player.path.length || player.ride) {
       const done = stepAlong(player, dt, 4.2);
       player.action = player.ride ? (player.ride.type === 'ladder' ? 'climb' : 'idle') : 'walk';
-      if (player.f > (s.stats.deepestVisit || 0)) {
+      if (!sky && player.f > (s.stats.deepestVisit || 0)) {
         s.stats.deepestVisit = player.f;
         app.after();
       }
       if (done && !player.path.length && !player.ride) {
         player.action = 'idle';
-        if (player.f < 0) {
-          leaveForTown();
-          return;
-        }
         const fn = player.then;
         player.then = null;
-        fn?.();
+        savePosition();
+        if (fn) fn();
+        else if (player.f === exitFloor(B())) leaveForTown();
       }
     } else if (player.action === 'walk') player.action = 'idle';
     // Glowing footprints
@@ -268,13 +279,18 @@ export function baseScene(app) {
       trail.push({ f: player.f, x: player.x * TILE, t: app.t });
       if (trail.length > 40) trail.shift();
     }
-    s.player.f = Math.max(0, player.f);
-    s.player.x = Math.round(player.x * 10) / 10;
+    savePosition();
+  }
+
+  function savePosition() {
+    if (!inside(player.f)) return;
+    const x = Math.round(player.x * 10) / 10;
+    if (sky) Object.assign(S().sky, { f: player.f, playerX: x });
+    else Object.assign(S().player, { f: player.f, x });
   }
 
   function walkTo(f, x, then = null) {
-    const s = S();
-    const path = findPath(s.base, { f: player.f, x: player.x }, { f, x });
+    const path = findPath(B(), { f: player.f, x: player.x }, { f, x });
     if (!path) {
       toast('そこへは いけないよ。はしごで つなごう！');
       sfx('bad');
@@ -287,15 +303,19 @@ export function baseScene(app) {
   }
 
   function leaveForTown() {
-    S().player.where = 'town';
-    app.save(true);
-    app.go('town', { from: 'base' });
+    if (sky) S().player.townX = S().sky.x;
+    app.go('town', { from: place });
+  }
+
+  function walkOut(toSky = false) {
+    const leave = toSky ? () => app.go('sky', { from: place }) : leaveForTown;
+    if (!walkTo(exitFloor(B()), sky ? player.x : ENTRANCE_X + 0.5, leave) && !sky) leave();
   }
 
   function climbUpKey(dir) {
     // Up/down at a connector column.
-    const s = S();
-    const c = s.base.connectors.find((cc) => Math.abs(cc.x + 0.5 - player.x) < 0.7 && player.f >= cc.top && player.f <= cc.bottom);
+    if (player.ride) return;
+    const c = B().connectors.find((cc) => Math.abs(cc.x + 0.5 - player.x) < 0.7 && player.f >= cc.top && player.f <= cc.bottom);
     if (!c) return;
     const def = CONNECTORS[c.type];
     const to = player.f + dir;
@@ -304,6 +324,7 @@ export function baseScene(app) {
       toast(`${def.name}は くだりせんようだよ`);
       return;
     }
+    player.then = null;
     player.x = c.x + 0.5;
     player.path = [{ f: to, x: c.x + 0.5, ride: c.uid }, { f: to, x: c.x + 0.5 }];
   }
@@ -311,7 +332,7 @@ export function baseScene(app) {
   // ---------- edit helpers ----------
   function pushUndo() {
     const s = S();
-    undo.push(JSON.stringify({ base: s.base, furniture: s.inv.furniture, connectors: s.inv.connectors, secretDoors: s.inv.secretDoors, money: s.money }));
+    undo.push(JSON.stringify({ base: B(), puffs: s.sky.puffs, furniture: s.inv.furniture, connectors: s.inv.connectors, secretDoors: s.inv.secretDoors, money: s.money }));
     if (undo.length > 30) undo.shift();
   }
 
@@ -320,7 +341,10 @@ export function baseScene(app) {
     if (!snap) return;
     const s = S();
     const d = JSON.parse(snap);
-    s.base = d.base;
+    if (sky) {
+      Object.assign(s.sky, { base: d.base, puffs: d.puffs });
+      if (!segmentAt(B(), player.f, player.x)) sceneApi.teleport(entryFloor, entry);
+    } else s.base = d.base;
     s.inv.furniture = d.furniture;
     s.inv.connectors = d.connectors;
     s.inv.secretDoors = d.secretDoors;
@@ -330,6 +354,7 @@ export function baseScene(app) {
     sfx('pop');
     toast('ひとつ もどしたよ');
     refreshTray();
+    buildBar();
     app.after();
   }
 
@@ -436,7 +461,7 @@ export function baseScene(app) {
       // Snap onto a table/shelf when the pointer is above one.
       const ty = Math.max(0, Math.min(2, Math.floor((floorY(f) - wpt.y) / TILE)));
       for (let yy = ty; yy >= 0; yy--) {
-        if (canPlace(S().base, def, f, x, yy, drag?.uid ? [drag.uid] : []).ok) {
+        if (canPlace(B(), def, f, x, yy, drag?.uid ? [drag.uid] : []).ok) {
           y = yy;
           break;
         }
@@ -450,8 +475,8 @@ export function baseScene(app) {
     const def = FURNITURE[drag.id];
     const g = ghostAt(def, sx, sy);
     const ignore = drag.uid ? [drag.uid, ...(drag.carried || [])] : [];
-    const check = g.f >= 0 && g.f < FLOORS_DEEP ? canPlace(S().base, def, g.f, g.x, g.y, ignore) : { ok: false, reason: 'へやの なかに おいてね' };
-    drag.ghost = { def, f: Math.max(0, Math.min(FLOORS_DEEP - 1, g.f)), x: g.x, y: g.y, ok: check.ok, reason: check.reason, color: drag.color, flip: drag.flip };
+    const check = g.f >= 0 && g.f < B().grid.length ? canPlace(B(), def, g.f, g.x, g.y, ignore) : { ok: false, reason: 'へやの なかに おいてね' };
+    drag.ghost = { def, f: Math.max(0, Math.min(B().grid.length - 1, g.f)), x: g.x, y: g.y, ok: check.ok, reason: check.reason, color: drag.color, flip: drag.flip };
   }
 
   function dropGhost() {
@@ -471,7 +496,7 @@ export function baseScene(app) {
         undo.pop();
         return;
       }
-      const r = placeItem(s.base, d.id, g.f, g.x, g.y, d.color);
+      const r = placeItem(B(), d.id, g.f, g.x, g.y, d.color);
       if (!r.ok) {
         undo.pop();
         toast(r.reason);
@@ -484,7 +509,7 @@ export function baseScene(app) {
       selected = r.item.uid;
       showFloat();
     } else {
-      const r = moveItem(s.base, d.uid, g.f, g.x, g.y);
+      const r = moveItem(B(), d.uid, g.f, g.x, g.y);
       if (!r.ok) {
         undo.pop();
         toast(r.reason);
@@ -508,7 +533,7 @@ export function baseScene(app) {
     const s = S();
     const box = $('#float-tools');
     if (mode === 'edit' && selected) {
-      const it = s.base.items.find((o) => o.uid === selected);
+      const it = B().items.find((o) => o.uid === selected);
       if (!it) return hideFloat();
       const def = FURNITURE[it.id];
       const p = toScreen((it.x + def.w / 2) * TILE, floorY(it.f) - (it.y + def.h) * TILE - 8);
@@ -528,7 +553,7 @@ export function baseScene(app) {
         }],
         ['📦', 'しまう', () => {
           pushUndo();
-          const gone = removeItem(s.base, it.uid);
+          const gone = removeItem(B(), it.uid);
           if (!creator()) for (const id of gone) s.inv.furniture[id] = (s.inv.furniture[id] || 0) + 1;
           delete s.garden[it.uid];
           selected = null;
@@ -550,21 +575,21 @@ export function baseScene(app) {
       return;
     }
     if (mode === 'edit' && selectedRoom) {
-      const span = roomSpan(s.base, selectedRoom);
+      const span = roomSpan(B(), selectedRoom);
       if (!span) return hideFloat();
       const p = toScreen((span.x0 + span.x1) / 2 * TILE, roomTop(span.f) + 10);
-      box.replaceChildren(el('button', { type: 'button', onclick: () => openRoomStyle(app, selectedRoom, () => app.after()), 'data-tool': 'room' }, el('b', {}, '🖌'), `${roomName(s, selectedRoom)}の スタイル`));
+      box.replaceChildren(el('button', { type: 'button', onclick: () => openStyle(selectedRoom), 'data-tool': 'room' }, el('b', {}, '🖌'), `${roomName(s, selectedRoom)}の スタイル`));
       box.hidden = false;
       box.style.left = `${Math.max(120, Math.min(app.w - 120, p.x))}px`;
       box.style.top = `${Math.max(150, p.y + 40)}px`;
       return;
     }
     if (mode === 'build' && selected) {
-      const c = s.base.connectors.find((cc) => cc.uid === selected);
+      const c = B().connectors.find((cc) => cc.uid === selected);
       if (!c || c.fixed) return hideFloat();
       const p = toScreen(c.x * TILE + TILE / 2, roomTop(c.top));
       const tryChange = (top, bottom) => {
-        const ok = canPlaceConnector(s.base, c.type, c.x, top, bottom, c.uid);
+        const ok = canPlaceConnector(B(), c.type, c.x, top, bottom, c.uid);
         if (!ok.ok) {
           toast(ok.reason);
           sfx('bad');
@@ -583,7 +608,7 @@ export function baseScene(app) {
         el('button', { type: 'button', onclick: () => (c.bottom - c.top > 1 ? tryChange(c.top, c.bottom - 1) : null) }, el('b', {}, '↕'), 'みじかく'),
         el('button', { type: 'button', onclick: () => {
           pushUndo();
-          const gone = removeConnector(s.base, c.uid);
+          const gone = removeConnector(B(), c.uid);
           if (gone && !creator()) s.inv.connectors[gone.type] = (s.inv.connectors[gone.type] || 0) + 1;
           selected = null;
           hideFloat();
@@ -611,7 +636,7 @@ export function baseScene(app) {
     refreshTray();
     buildBar();
     if (m === 'edit') toast('したの かぐを ドラッグして おこう。おいた かぐは タップで いろ・むき・しまう！');
-    if (m === 'build') toast('しろい わくを タップで ほる！ トンネルは へやに できるよ');
+    if (m === 'build') toast(sky ? 'しろい わくの くもを ひろげよう！' : 'しろい わくを タップで ほる！ トンネルは へやに できるよ');
   }
 
   function buildBar() {
@@ -619,26 +644,31 @@ export function baseScene(app) {
     const b = (ico, label, fn, cls = '', action = label) => el('button', { type: 'button', class: cls, onclick: fn, 'data-action': action }, el('span', { class: 'ico' }, ico), label);
     if (mode === 'play') {
       bar.replaceChildren(
-        b('🏙', 'まちへ', () => {
-          if (!walkTo(-1, ENTRANCE_X + 0.5)) leaveForTown();
-        }, 'main', 'town'),
+        b('🏙', 'まちへ', () => walkOut(), 'main', 'town'),
+        ...(sky ? [b('🧭', 'そうじゅう', () => flyHouse(app), '', 'fly')]
+          : S().sky.arrived ? [b('☁', 'そらへ', () => walkOut(true), '', 'sky')] : []),
         b('🛋', 'もようがえ', () => setMode('edit'), 'pink', 'edit'),
-        b('⛏', 'ほる・つくる', () => setMode('build'), '', 'build'),
+        b(sky ? '☁' : '⛏', sky ? 'くもを ひろげる' : 'ほる・つくる', () => setMode('build'), '', 'build'),
         b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
-        b('🐾', 'ペット', () => openPetPanel(app, () => spawnActors()), '', 'pets'),
+        ...(!sky ? [b('🐾', 'ペット', () => openPetPanel(app, spawnActors), '', 'pets')] : []),
         b('📷', 'しゃしん', () => takePhoto(), '', 'photo'),
       );
     } else {
       bar.replaceChildren(
+        ...(sky && mode === 'build' ? [el('span', { class: 'chip' }, creator() ? '☁ かけら ∞' : `☁ かけら ${S().sky.puffs}`)] : []),
         b('✔', 'おわり', () => setMode('play'), 'on', 'done'),
         b('↶', 'もどす', () => doUndo(), '', 'undo'),
         b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
         mode === 'edit' ? b('🖌', 'へやの いろ', () => {
-          const id = roomAtTile(S().base, Math.max(0, player.f), Math.floor(player.x)) || roomIds(S().base)[0];
-          openRoomStyle(app, id, () => app.after());
+          const id = roomAtTile(B(), Math.max(0, player.f), Math.floor(player.x)) || roomIds(B())[0];
+          openStyle(id);
         }, '', 'room-style') : b('🔐', 'ひみつのとびら', () => toast('へやと へやの あいだの ✕ を タップして つけられるよ'), '', 'secret'),
       );
     }
+  }
+
+  function openStyle(id) {
+    openRoomStyle(app, id, app.after, sky ? pushUndo : undefined);
   }
 
   function takePhoto() {
@@ -666,11 +696,11 @@ export function baseScene(app) {
     const s = S();
     const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
     // Surface: back to town.
-    if (w.y < SURF) {
-      if (!walkTo(-1, ENTRANCE_X + 0.5)) leaveForTown();
+    if (sky ? w.y > floorY(B().grid.length - 1) + 10 : w.y < SURF) {
+      walkOut();
       return;
     }
-    if (f < 0 || f >= FLOORS_DEEP) return;
+    if (f < 0 || f >= B().grid.length) return;
     // Pets and visitors first.
     for (const a of pets) {
       if (a.f === f && Math.abs(a.x - w.x / TILE) < 0.8 && Math.abs(floorY(f) - 20 - w.y) < 40) {
@@ -684,14 +714,15 @@ export function baseScene(app) {
         return;
       }
     }
-    if (!isOpen(s.base, f, blockOf(tx))) {
+    if (!isOpen(B(), f, blockOf(tx))) {
+      if (sky) return;
       const check = canDig(s, f, blockOf(tx));
       if (check.ok) startDig(f, blockOf(tx));
       else if (check.needTool) toast(check.reason);
       return;
     }
     if (inRoom) {
-      const it = itemAtPoint(s.base, f, tx, ty);
+      const it = itemAtPoint(B(), f, tx, ty);
       if (it && FURNITURE[it.id].play) {
         useOrWalk(it);
         return;
@@ -716,7 +747,7 @@ export function baseScene(app) {
 
   function visitorTap(v) {
     const s = S();
-    const room = roomAtTile(s.base, v.f, Math.floor(v.x));
+    const room = roomAtTile(B(), v.f, Math.floor(v.x));
     const c = room ? visitorComment(s, v.id, room) : { text: 'ひみつきち、たのしいね！' };
     openPanel(`${v.res.name}が あそびに きてるよ`, (body) => {
       body.append(
@@ -742,6 +773,7 @@ export function baseScene(app) {
   }
 
   function startDig(f, b) {
+    if (sky) return;
     digged = { f, b };
     app.go('game', { kind: 'play', id: 'dig', f, b, back: 'base' });
   }
@@ -749,19 +781,19 @@ export function baseScene(app) {
   function tapBuild(w) {
     const s = S();
     const { f, tx } = tileFromWorld(w.x, w.y);
-    if (f < 0 || f >= FLOORS_DEEP) return;
+    if (f < 0 || f >= B().grid.length) return;
     const b = blockOf(tx);
     // Wall toggle circles near the top of block boundaries.
     const bx = Math.round(w.x / BLOCK_W);
-    if (Math.abs(w.x - bx * BLOCK_W) < 26 && Math.abs(w.y - (roomTop(f) + 26)) < 26 && wallState(s.base, f, bx)) {
+    if (Math.abs(w.x - bx * BLOCK_W) < 26 && Math.abs(w.y - (roomTop(f) + 26)) < 26 && wallState(B(), f, bx)) {
       wallMenu(f, bx);
       return;
     }
     // Existing connector?
-    const c = s.base.connectors.find((cc) => Math.abs(cc.x + 0.5 - w.x / TILE) < 0.6 && f >= Math.max(0, cc.top) && f <= cc.bottom);
+    const c = B().connectors.find((cc) => Math.abs(cc.x + 0.5 - w.x / TILE) < 0.6 && f >= Math.max(0, cc.top) && f <= cc.bottom);
     if (c && !pendingConnector) {
       if (c.fixed) {
-        toast('ちじょうへの はしごは うごかせないよ');
+        toast(sky ? 'くもの いえの はしごは うごかせないよ' : 'ちじょうへの はしごは うごかせないよ');
         return;
       }
       selected = c.uid;
@@ -770,8 +802,8 @@ export function baseScene(app) {
     }
     if (pendingConnector) {
       const type = pendingConnector;
-      const below = canPlaceConnector(s.base, type, tx, f, f + 1);
-      const above = canPlaceConnector(s.base, type, tx, f - 1, f);
+      const below = canPlaceConnector(B(), type, tx, f, f + 1);
+      const above = canPlaceConnector(B(), type, tx, f - 1, f);
       const [top, bottom] = below.ok ? [f, f + 1] : above.ok ? [f - 1, f] : [null, null];
       if (top === null) {
         toast(below.reason);
@@ -779,7 +811,7 @@ export function baseScene(app) {
         return;
       }
       pushUndo();
-      const r = placeConnector(s.base, type, tx, top, bottom);
+      const r = placeConnector(B(), type, tx, top, bottom);
       if (r.ok) {
         if (!creator()) s.inv.connectors[type] -= 1;
         sfx('place');
@@ -792,7 +824,22 @@ export function baseScene(app) {
       }
       return;
     }
-    if (!isOpen(s.base, f, b)) {
+    if (!isOpen(B(), f, b)) {
+      if (sky) {
+        pushUndo();
+        const result = expandSky(s, f, b);
+        if (!result.ok) {
+          undo.pop();
+          toast(result.reason);
+          sfx('bad');
+          return;
+        }
+        sfx('great');
+        toast(result.joined ? 'へやが ひろく なった！' : 'あたらしい へやが できた！', 'good');
+        buildBar();
+        app.after();
+        return;
+      }
       const check = canDig(s, f, b);
       if (check.ok) startDig(f, b);
       else {
@@ -801,7 +848,7 @@ export function baseScene(app) {
       }
       return;
     }
-    if (s.base.grid[f][b] === -1) {
+    if (B().grid[f][b] === -1) {
       openPanel('へやに する？', (body) => {
         body.append(
           el('p', {}, creator() ? 'トンネルを へやに するよ。' : 'トンネルを へやに するよ（200えん）。となりの へやと つながるよ。'),
@@ -828,13 +875,13 @@ export function baseScene(app) {
 
   function wallMenu(f, b) {
     const s = S();
-    const ws = wallState(s.base, f, b);
+    const ws = wallState(B(), f, b);
     openPanel(ws === 'none' ? 'かべを つくる？' : 'この かべ', (body) => {
       const row = el('div', { class: 'row' });
       if (ws === 'none') {
         row.append(button('かべで わける', () => {
           pushUndo();
-          const r = splitRoom(s.base, f, b);
+          const r = splitRoom(B(), f, b);
           closePanel();
           if (!r.ok) {
             undo.pop();
@@ -848,7 +895,7 @@ export function baseScene(app) {
       } else {
         row.append(button('かべを とって つなげる', () => {
           pushUndo();
-          const r = mergeRooms(s.base, f, b);
+          const r = mergeRooms(B(), f, b);
           if (r.refundSecret && !creator()) s.inv.secretDoors += 1;
           closePanel();
           sfx('place');
@@ -858,7 +905,7 @@ export function baseScene(app) {
         if (ws === 'door' && (creator() || s.inv.secretDoors > 0)) {
           row.append(button('🔐 ひみつの ほんだなドアにする', () => {
             pushUndo();
-            setSecretDoor(s.base, f, b, true);
+            setSecretDoor(B(), f, b, true);
             if (!creator()) s.inv.secretDoors -= 1;
             closePanel();
             sfx('door');
@@ -869,7 +916,7 @@ export function baseScene(app) {
         if (ws === 'secret') {
           row.append(button('ふつうの ドアに もどす', () => {
             pushUndo();
-            setSecretDoor(s.base, f, b, false);
+            setSecretDoor(B(), f, b, false);
             if (!creator()) s.inv.secretDoors += 1;
             closePanel();
             app.after();
@@ -883,7 +930,6 @@ export function baseScene(app) {
   }
 
   function tapEdit(w) {
-    const s = S();
     const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
     if (picked) {
       drag = { kind: 'new', id: picked.id, color: picked.color };
@@ -891,7 +937,7 @@ export function baseScene(app) {
       const r = app.canvas.getBoundingClientRect();
       updateGhost(p.x + r.left, p.y + r.top);
       dropGhost();
-      if (ownedCount(s, picked.id) <= 0) picked = null;
+      if (ownedCount(S(), picked.id) <= 0) picked = null;
       refreshTray();
       return;
     }
@@ -901,14 +947,14 @@ export function baseScene(app) {
       hideFloat();
       return;
     }
-    const it = itemAtPoint(s.base, f, tx, ty);
+    const it = itemAtPoint(B(), f, tx, ty);
     if (it) {
       selected = it.uid;
       selectedRoom = null;
       sfx('pick');
     } else {
       selected = null;
-      selectedRoom = roomAtTile(s.base, f, tx);
+      selectedRoom = roomAtTile(B(), f, tx);
     }
     showFloat();
   }
@@ -928,11 +974,17 @@ export function baseScene(app) {
       player.bubble = text;
       player.bubbleT = seconds;
     },
-    respawn: () => spawnActors(),
+    respawn() {
+      spawnActors();
+      if (!sky && noticeSky(app)) buildBar();
+    },
     teleport(f, x) {
       player.f = f;
       player.x = x;
       player.path = [];
+      player.ride = null;
+      player.then = null;
+      savePosition();
       cam.free = false;
     },
   };
@@ -941,19 +993,32 @@ export function baseScene(app) {
     api: sceneApi,
     enter(params = {}) {
       const s = S();
-      s.player.where = 'base';
-      if (params.arrive || params.from === 'town') {
-        player.f = 0;
-        player.x = ENTRANCE_X + 0.5;
-        if (params.from === 'town') {
-          player.f = -1;
-          player.path = [{ f: 0, x: ENTRANCE_X + 0.5, ride: 1 }, { f: 0, x: ENTRANCE_X + 1.6 }];
-        } else {
-          player.f = s.player.f;
-          player.x = s.player.x;
-          if (!segmentAt(s.base, player.f, player.x)) Object.assign(player, { f: 0, x: ENTRANCE_X + 1.5 });
-        }
+      s.player.where = place;
+      const saved = params.landing || position();
+      Object.assign(player, segmentAt(B(), saved.f, saved.x) ? { f: saved.f, x: saved.x } : { f: entryFloor, x: entry });
+      player.then = null;
+      player.path = [];
+      player.bubbleT = 0;
+      if (params.from === 'town' || sky && params.from === 'base') {
+        const ladder = B().connectors.find((c) => c.fixed && c.x === (sky ? params.ladder ?? SKY_LADDERS[1] : ENTRANCE_X));
+        const x = ladder.x + 0.5;
+        Object.assign(player, { f: exitFloor(B()), x, path: [
+          { f: entryFloor, x, ride: ladder.uid },
+          { f: entryFloor, x: sky ? x : x + 1.1 },
+        ] });
       }
+      if (sky) {
+        s.sky.arrived = true;
+        const recordVisit = () => {
+          s.stats.skyVisits += 1;
+          s.sky.visited = true;
+          app.after();
+        };
+        if (player.path.length) player.then = recordVisit;
+        else if (params.warp || !s.sky.visited) recordVisit();
+      } else noticeSky(app);
+      if (params.warp) sceneApi.say('ワープ！');
+      savePosition();
       player.ride = null;
       player.busy = 0;
       player.action = 'idle';
@@ -968,6 +1033,7 @@ export function baseScene(app) {
       buildBar();
       refreshTray();
       undo = [];
+      trail.length = 0;
       if (params.dug) {
         // Back from digging: show the new space.
         const { f, b } = params.dug;
@@ -980,7 +1046,7 @@ export function baseScene(app) {
         refreshTray();
       }
       if (params.resume) mode = params.resume;
-      $('#where').textContent = creator() ? '🎨 じゆうに つくる モード' : '🏠 ひみつきち';
+      $('#where').textContent = sky ? '☁ そらの ひみつきち' : creator() ? '🎨 じゆうに つくる モード' : '🏠 ひみつきち';
       app.after();
     },
     exit() {
@@ -995,6 +1061,7 @@ export function baseScene(app) {
     },
     update(dt) {
       updatePlayer(dt);
+      if (app.state?.player.where !== place) return;
       updatePets(dt);
       updateVisitors(dt);
       if (player.bubbleT > 0) player.bubbleT -= dt;
@@ -1019,7 +1086,7 @@ export function baseScene(app) {
     },
     draw(ctx) {
       const s = S();
-      ctx.fillStyle = '#7d6a90';
+      ctx.fillStyle = sky ? (isNight(s) ? '#223571' : '#b7e9ff') : '#7d6a90';
       ctx.fillRect(0, 0, app.w, app.h);
       ctx.save();
       ctx.translate(app.w / 2, app.h / 2);
@@ -1055,10 +1122,13 @@ export function baseScene(app) {
         bubble: player.bubbleT > 0 ? player.bubble : null,
       });
       drawBase(ctx, s, {
+        base: B(),
+        doorAnim,
+        view: { x: cam.x - app.w / 2 / cam.z, y: cam.y - app.h / 2 / cam.z, w: app.w / cam.z, h: app.h / cam.z },
         t: app.t,
         night: isNight(s),
         reduced: app.settings.reduced,
-        labels: overview || mode !== 'play' || cam.z < 0.8,
+        labels: sky || overview || mode !== 'play' || cam.z < 0.8,
         mode,
         selected: mode === 'edit' ? selected : null,
         ghost: drag?.ghost || null,
@@ -1067,7 +1137,7 @@ export function baseScene(app) {
         ride: player.ride,
       });
       if (mode === 'edit' && selectedRoom) {
-        const span = roomSpan(s.base, selectedRoom);
+        const span = roomSpan(B(), selectedRoom);
         if (span) {
           ctx.save();
           ctx.setLineDash([10, 6]);
@@ -1092,7 +1162,7 @@ export function baseScene(app) {
       if (mode === 'edit' && !picked) {
         const w = toWorld(p.x, p.y);
         const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
-        const it = inRoom ? itemAtPoint(S().base, f, tx, ty) : null;
+        const it = inRoom ? itemAtPoint(B(), f, tx, ty) : null;
         if (it && (it.uid === selected || true)) {
           pointerStart.item = it;
         }
@@ -1117,7 +1187,7 @@ export function baseScene(app) {
         const it = pointerStart.item;
         if (!drag) {
           const def = FURNITURE[it.id];
-          const carried = S().base.items.filter((o) => o !== it && o.f === it.f && FURNITURE[o.id].layer === 'main' && def.surface && o.y === it.y + def.h && o.x >= it.x && o.x < it.x + def.w).map((o) => o.uid);
+          const carried = B().items.filter((o) => o !== it && o.f === it.f && FURNITURE[o.id].layer === 'main' && def.surface && o.y === it.y + def.h && o.x >= it.x && o.x < it.x + def.w).map((o) => o.uid);
           drag = { kind: 'move', id: it.id, uid: it.uid, color: it.color, flip: it.flip, carried };
           selected = it.uid;
           hideFloat();
@@ -1165,8 +1235,7 @@ export function baseScene(app) {
       if (k === 'arrowdown' || k === 's') climbUpKey(1);
       if (k === ' ' || k === 'enter') {
         if (mode !== 'play') return;
-        const s = S();
-        const near = s.base.items
+        const near = B().items
           .filter((it) => it.f === player.f && FURNITURE[it.id].play)
           .map((it) => ({ it, d: Math.abs(it.x + FURNITURE[it.id].w / 2 - player.x) }))
           .sort((a, b) => a.d - b.d)[0];

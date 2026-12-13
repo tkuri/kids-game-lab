@@ -3,6 +3,7 @@ import { FURNITURE } from '../data/catalog.js';
 import { hasSlot } from '../sim/save.js';
 import { drawItem } from '../render/furniture.js';
 import { drawPerson, drawPet } from '../render/character.js';
+import { drawSkyHouse } from '../render/sky-house.js';
 import { box, circ, line, text, glow, sparkle, heart, star, shade } from '../render/paint.js';
 import { $, el, openPanel, button } from '../ui.js';
 import { openSettings, openAlbum, openCollection } from '../panels/menu.js';
@@ -97,6 +98,13 @@ export function titleScene(app) {
       const colors = ['#ff7fae', '#ffb24d', '#ff7fae', '#7cc4f2', '#b48cff'];
       const lx = w / 2 - (chars.length - 1) * size * 0.45;
       const ly = Math.max(70, h * 0.15);
+      const side = w / 2 - size * 2.9;
+      const space = h * 0.37 - (ly + size * 0.75 + 32);
+      if (side >= 100 || space < 34) {
+        drawSkyHouse(ctx, side / 2, Math.min(ly + 16, h * 0.35), Math.min(0.68, (side - 20) / 200), { t, reduced: app.settings.reduced });
+      } else {
+        drawSkyHouse(ctx, w * 0.77, h * 0.34, Math.max(0.18, Math.min(0.53, (space - 26) / 100)), { t, reduced: app.settings.reduced });
+      }
       box(ctx, w / 2 - size * 2.9, ly - size * 0.75, size * 5.8, size * 1.5, size * 0.6, 'rgba(255,248,236,.9)', '#fff', 5);
       chars.forEach((c, i) => letter(ctx, c, lx + i * size * 0.9, ly, size, colors[i], i));
       star(ctx, w / 2 + size * 2.8, ly - size * 0.6, size * 0.22, '#ffe27a', '#6b3f2a', 2);

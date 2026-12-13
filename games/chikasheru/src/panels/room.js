@@ -1,6 +1,7 @@
 // Room style: wallpaper, floor, light and name. Owned styles can be used in any room for free.
 import { WALLS, FLOORS, LIGHTS, STAT_KEYS, STAT_LABELS, STAT_ICONS } from '../data/catalog.js';
 import { roomStats, roomName, roomPurpose } from '../sim/score.js';
+import { baseOfRoom } from '../sim/sky.js';
 import { sfx } from '../audio.js';
 import { el, openPanel, refreshPanel, toast, button } from '../ui.js';
 
@@ -15,16 +16,16 @@ const FLOOR_SWATCH = {
 };
 const NAMES = ['しんしつ', 'リビング', 'ゲームルーム', 'カフェ', 'ひみつの しれいしつ', 'ちかていえん', 'うちゅうきち', 'ペットルーム', 'おひめさまの へや', 'まほうの へや', 'あそびば', 'ないしょの へや'];
 
-export function openRoomStyle(app, roomId, onChange) {
+export function openRoomStyle(app, roomId, onChange, beforeChange) {
   const s = app.state;
-  const room = s.base.rooms[roomId];
+  const room = baseOfRoom(s, roomId)?.rooms[roomId];
   if (!room) return;
   const render = (body) => {
     const { stats, bonuses } = roomStats(s, roomId);
     const section = (title, table, owned, key, swatch) => {
       const wrap = el('div', { class: 'swatches' });
       for (const [id, def] of Object.entries(table)) {
-        const have = owned.includes(id) || s.mode === 'creator';
+        const have = room[key] === id || owned.includes(id) || s.mode === 'creator';
         if (!have && (def.found || def.price === undefined)) continue;
         if (!have) continue;
         const color = swatch[id] || def.color;
@@ -32,6 +33,7 @@ export function openRoomStyle(app, roomId, onChange) {
           type: 'button', title: def.name, 'aria-label': def.name, class: room[key] === id ? 'on' : '',
           style: `background:${color === 'rainbow' ? 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)' : color}`,
           onclick: () => {
+            beforeChange?.();
             room[key] = id;
             s.stats.styled = (s.stats.styled || 0) + 1;
             sfx('place');
@@ -51,6 +53,7 @@ export function openRoomStyle(app, roomId, onChange) {
       section('ライト・てんじょう', LIGHTS, s.inv.lights, 'light', {}),
       el('h3', { style: 'margin:12px 0 6px' }, 'へやの なまえ'),
       el('div', { class: 'row' }, ...['', ...NAMES].map((n) => button(n || `おまかせ（${roomPurpose(s, roomId).name}）`, () => {
+        beforeChange?.();
         room.name = n;
         sfx('pick');
         onChange?.();
@@ -60,6 +63,7 @@ export function openRoomStyle(app, roomId, onChange) {
         el('input', { type: 'text', maxlength: '12', placeholder: 'じぶんで つける', value: NAMES.includes(room.name) ? '' : room.name || '', 'aria-label': 'へやの なまえ', id: 'room-name' }),
         button('きめる', () => {
           const v = document.querySelector('#room-name').value.trim().slice(0, 12);
+          beforeChange?.();
           room.name = v;
           toast(v ? `「${v}」に したよ` : 'おまかせに したよ');
           onChange?.();

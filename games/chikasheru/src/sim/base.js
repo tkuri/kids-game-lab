@@ -41,8 +41,9 @@ export function createBase() {
   return base;
 }
 
+export const exitFloor = (base) => base.kind === 'sky' ? base.grid.length : -1;
 export const blockOf = (x) => Math.floor(x / BLOCK_TILES);
-export const isOpen = (base, f, b) => f >= 0 && f < FLOORS_DEEP && b >= 0 && b < COLS && base.grid[f][b] !== SOLID;
+export const isOpen = (base, f, b) => Number.isInteger(f) && Number.isInteger(b) && f >= 0 && f < base.grid.length && b >= 0 && b < COLS && base.grid[f][b] !== SOLID;
 export const roomIdAt = (base, f, b) => (isOpen(base, f, b) && base.grid[f][b] > 0 ? base.grid[f][b] : null);
 export const roomAtTile = (base, f, x) => roomIdAt(base, f, blockOf(x));
 
@@ -125,6 +126,7 @@ function adjacentOpen(base, f, b) {
 
 // A hint is visible when the block touches open space, or the radar has scanned it.
 export function hintAt(state, f, b) {
+  if (state.player?.where === 'sky' || state.base.kind === 'sky') return null;
   const base = state.base;
   if (isOpen(base, f, b)) return null;
   const visible = adjacentOpen(base, f, b) || base.radar.includes(`${f},${b}`);
@@ -139,7 +141,7 @@ export function hintAt(state, f, b) {
 
 export function canDig(state, f, b) {
   const base = state.base;
-  if (f < 0 || f >= FLOORS_DEEP || b < 0 || b >= COLS) return { ok: false, reason: 'ここは ほれないよ' };
+  if (state.player?.where === 'sky' || base.kind === 'sky' || f < 0 || f >= base.grid.length || b < 0 || b >= COLS) return { ok: false, reason: 'ここは ほれないよ' };
   if (isOpen(base, f, b)) return { ok: false, reason: 'もう ほってあるよ' };
   if (!adjacentOpen(base, f, b)) return { ok: false, reason: 'となりから ほってね' };
   const rock = rockAt(f);
@@ -297,7 +299,7 @@ export function itemsOnTop(base, it) {
 
 export function canPlace(base, def, f, x, y, ignore = []) {
   if (!def) return { ok: false, reason: '？' };
-  if (f < 0 || f >= FLOORS_DEEP || x < 0 || x + def.w > TILES || y < 0 || y + def.h > ROOM_TILES_H) return { ok: false, reason: 'はみだしちゃう' };
+  if (f < 0 || f >= base.grid.length || x < 0 || x + def.w > TILES || y < 0 || y + def.h > ROOM_TILES_H) return { ok: false, reason: 'はみだしちゃう' };
   const room = roomAtTile(base, f, x);
   if (!room) return { ok: false, reason: 'へやの なかに おいてね' };
   for (let tx = x; tx < x + def.w; tx++) {
@@ -387,9 +389,9 @@ export function itemAtPoint(base, f, tx, ty, layers = ['ceil', 'main', 'back', '
 export function canPlaceConnector(base, type, x, top, bottom, ignoreUid = null) {
   const def = CONNECTORS[type];
   if (!def) return { ok: false, reason: '？' };
-  if (top < 0 || bottom <= top || bottom >= FLOORS_DEEP || x < 0 || x >= TILES) return { ok: false, reason: '2つの かいを つないでね' };
+  if (top < 0 || bottom <= top || bottom >= base.grid.length || x < 0 || x >= TILES) return { ok: false, reason: '2つの かいを つないでね' };
   for (let f = top; f <= bottom; f++) {
-    if (!isOpen(base, f, blockOf(x))) return { ok: false, reason: `ちか${f + 1}かいを ほってね` };
+    if (!isOpen(base, f, blockOf(x))) return { ok: false, reason: base.kind === 'sky' ? `${base.grid.length - f}かいの くもを ひろげてね` : `ちか${f + 1}かいを ほってね` };
     const blocked = base.items.some((it) => {
       const d = FURNITURE[it.id];
       return it.f === f && d.layer === 'main' && it.x <= x && it.x + d.w > x;
@@ -436,10 +438,11 @@ export function segmentAt(base, f, x) {
   return segments(base, f).find((s) => x >= s.x0 && x < s.x1) || null;
 }
 
-// Walk graph over floors. Surface is floor -1 (reached only by the entrance ladder).
+// Walk graph over floors and the shared exterior landing.
 // Returns steps: {f, x} walk targets; a change of f means riding a connector at that x.
 export function findPath(base, from, to) {
-  const key = (f, x) => (f < 0 ? 'surface' : `${f}:${segmentAt(base, f, x)?.x0}`);
+  const exit = exitFloor(base);
+  const key = (f, x) => (f === exit ? 'surface' : `${f}:${segmentAt(base, f, x)?.x0}`);
   const startKey = key(from.f, from.x);
   const goalKey = key(to.f, to.x);
   if (startKey.endsWith('undefined') || goalKey.endsWith('undefined')) return null;
@@ -448,29 +451,34 @@ export function findPath(base, from, to) {
   const queue = [{ f: from.f, x: from.x, k: startKey }];
   while (queue.length) {
     const cur = queue.shift();
-    for (const c of base.connectors) {
+    const connectors = base.kind === 'sky'
+      ? [...base.connectors].sort((a, b) => Math.abs(a.x + 0.5 - cur.x) - Math.abs(b.x + 0.5 - cur.x))
+      : base.connectors;
+    for (const c of connectors) {
       const def = CONNECTORS[c.type];
       const floors = [];
       for (let f = c.top; f <= c.bottom; f++) floors.push(f);
       if (!floors.includes(cur.f)) continue;
-      if (cur.f >= 0 && segmentAt(base, cur.f, c.x)?.x0 !== segmentAt(base, cur.f, cur.x)?.x0) continue;
+      if (cur.f !== exit && segmentAt(base, cur.f, c.x)?.x0 !== segmentAt(base, cur.f, cur.x)?.x0) continue;
       for (const f of floors) {
         if (f === cur.f) continue;
         if (!def.both && f < cur.f) continue; // slides and poles only go down
         const k = key(f, c.x);
-        if (prev.has(k)) continue;
+        if (k.endsWith('undefined') || prev.has(k)) continue;
         prev.set(k, { from: cur, via: c, f });
         queue.push({ f, x: c.x, k });
       }
     }
   }
   if (!prev.has(goalKey)) return null;
-  const steps = [{ f: to.f, x: to.x }];
+  const finalX = to.f === exit && base.kind === 'sky' ? prev.get(goalKey).via.x + 0.5 : to.x;
+  const steps = [{ f: to.f, x: finalX }];
   let k = goalKey;
   while (prev.get(k)) {
     const link = prev.get(k);
-    steps.unshift({ f: link.f, x: link.via.x, ride: link.via.uid });
-    steps.unshift({ f: link.from.f, x: link.via.x });
+    const x = link.via.x + (base.kind === 'sky' ? 0.5 : 0);
+    steps.unshift({ f: link.f, x, ride: link.via.uid });
+    steps.unshift({ f: link.from.f, x });
     k = link.from.k;
   }
   return steps;

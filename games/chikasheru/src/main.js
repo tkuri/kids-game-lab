@@ -8,6 +8,7 @@ import { $, toast, closePanel, panelOpen, yen } from './ui.js';
 import { titleScene } from './scenes/title.js';
 import { baseScene } from './scenes/base.js';
 import { townScene } from './scenes/town.js';
+import { flightScene } from './scenes/flight.js';
 import { gameScene } from './scenes/minigame.js';
 import { openMenu, openMissions, openRatings } from './panels/menu.js';
 
@@ -101,7 +102,7 @@ app.startGame = (mode, { fresh = false, instant = false } = {}) => {
   }
   app.state = state;
   app.save(true);
-  const where = state.player.where === 'town' ? 'town' : 'base';
+  const where = ['town', 'sky'].includes(state.player.where) ? state.player.where : 'base';
   app.go(where, { arrive: true, instant });
 };
 
@@ -147,11 +148,15 @@ $('#panel').addEventListener('pointerdown', (e) => {
 app.scenes = {
   title: titleScene(app),
   base: baseScene(app),
+  sky: baseScene(app, 'sky'),
   town: townScene(app),
+  flight: flightScene(app),
   game: gameScene(app),
 };
 
 let fading = false;
+let swapped = false;
+let queuedGo = null;
 app.go = (name, params2 = {}) => {
   const next = app.scenes[name];
   const swap = () => {
@@ -162,6 +167,8 @@ app.go = (name, params2 = {}) => {
     $('#float-tools').hidden = true;
     $('#where').textContent = '';
     app.scene = next;
+    document.body.classList.toggle('in-sky', name === 'sky');
+    document.body.classList.toggle('in-flight', name === 'flight');
     setTune(name === 'town' ? 'town' : name === 'game' ? 'game' : 'base');
     next.enter?.(params2);
     app.hud();
@@ -170,17 +177,26 @@ app.go = (name, params2 = {}) => {
     swap();
     return;
   }
-  if (fading) return;
+  if (fading) {
+    // The new scene's buttons already work while it fades in, so keep that tap for later.
+    if (swapped) queuedGo = [name, params2];
+    return;
+  }
   fading = true;
+  swapped = false;
   const fade = $('#fade');
   fade.hidden = false;
   requestAnimationFrame(() => fade.classList.add('on'));
   setTimeout(() => {
     swap();
+    swapped = true;
     fade.classList.remove('on');
     setTimeout(() => {
       fade.hidden = true;
       fading = false;
+      const queued = queuedGo;
+      queuedGo = null;
+      if (queued) app.go(...queued);
     }, 360);
   }, 360);
 };
@@ -232,6 +248,7 @@ app.canvas.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   const p = pos(e);
+  p.cancelled = e.type === 'pointercancel';
   pointers.delete(e.pointerId);
   app.scene?.pointerUp?.(p, pointers);
 };
@@ -250,6 +267,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (panelOpen()) return;
+  if (app.scene === app.scenes.flight && [' ', 'Enter'].includes(e.key) && document.activeElement?.closest('button, a')) return;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key) && document.activeElement?.tagName !== 'INPUT') e.preventDefault();
   app.keys.add(e.key.toLowerCase());
   app.scene?.key?.(e);

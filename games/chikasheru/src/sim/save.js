@@ -1,8 +1,10 @@
 // Save data: versioned, validated, repaired gently. Items are moved to storage rather than lost.
 import { FURNITURE, CONNECTORS } from '../data/catalog.js';
-import { COLS, FLOORS_DEEP, PETS } from '../data/world.js';
+import { COLS, BLOCK_TILES, PETS } from '../data/world.js';
 import { createState, SAVE_VERSION } from './state.js';
-import { canPlace, canPlaceConnector } from './base.js';
+import { canPlace, canPlaceConnector, segmentAt } from './base.js';
+import { clampTownX } from './town.js';
+import { FLIGHT_HEIGHT } from './flight.js';
 
 export const KEY_PREFIX = 'kids-game-lab:chikasheru';
 export const slotKey = (mode) => `${KEY_PREFIX}:${mode === 'creator' ? 'creator' : 'normal'}:v1`;
@@ -16,9 +18,78 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 function fillDefaults(target, defaults) {
   for (const [k, v] of Object.entries(defaults)) {
     if (!(k in target) || target[k] === undefined || target[k] === null && v !== null) target[k] = structuredClone(v);
-    else if (isObj(v) && isObj(target[k]) && k !== 'rooms' && k !== 'people' && k !== 'jobs' && k !== 'garden' && k !== 'furniture' && k !== 'treasures' && k !== 'connectors' && k !== 'dishes' && k !== 'found') fillDefaults(target[k], v);
+    else if (isObj(v) && isObj(target[k]) && k !== 'sky' && k !== 'rooms' && k !== 'people' && k !== 'jobs' && k !== 'garden' && k !== 'furniture' && k !== 'treasures' && k !== 'connectors' && k !== 'dishes' && k !== 'found') fillDefaults(target[k], v);
   }
   return target;
+}
+
+function repairBase(base, fresh, inv) {
+  // The grid must have the right shape; a broken grid cannot be guessed, so refuse it.
+  if (!isObj(base)) throw new Error('bad base');
+  delete base.kind;
+  if (fresh.kind) base.kind = fresh.kind;
+  if (!isObj(base.rooms)) base.rooms = {};
+  const grid = base.grid;
+  if (!Array.isArray(grid) || grid.length !== fresh.grid.length || grid.some((row) => !Array.isArray(row) || row.length !== COLS)) throw new Error('bad grid');
+  for (const row of grid) for (let b = 0; b < COLS; b++) row[b] = Number.isInteger(row[b]) ? row[b] : 0;
+  for (const row of grid) for (let b = 0; b < COLS; b++) if (row[b] > 0 && !isObj(base.rooms[row[b]])) base.rooms[row[b]] = { wall: 'cream', floor: 'wood', light: 'warm', name: '' };
+  const maxId = Math.max(1, ...grid.flat());
+  base.nextRoom = Math.max(Number(base.nextRoom) || fresh.nextRoom, maxId + 1);
+  // Re-place items one by one; anything that no longer fits goes back to storage.
+  const conns = Array.isArray(base.connectors) ? base.connectors : [];
+  base.connectors = structuredClone(fresh.connectors);
+  const items = Array.isArray(base.items) ? base.items : [];
+  base.items = [];
+  let maxUid = fresh.nextUid - 1;
+  const toStorage = (id) => { inv.furniture[id] = (inv.furniture[id] || 0) + 1; };
+  const order = new Map(items.filter(isObj).map((it, i) => [Number(it.uid), i]));
+  const sorted = items.filter(isObj).sort((a, b) => (a.y || 0) - (b.y || 0));
+  for (const it of sorted) {
+    const def = FURNITURE[it.id];
+    if (!def) {
+      (inv.retired ||= []).push(it.id);
+      continue;
+    }
+    const clean = { uid: Number(it.uid) || 0, id: it.id, f: it.f | 0, x: it.x | 0, y: it.y | 0, color: def.colors.includes(it.color) ? it.color : def.colors[0], flip: !!it.flip };
+    if (it.on === false) clean.on = false;
+    if (canPlace(base, def, clean.f, clean.x, clean.y).ok && clean.uid && !base.items.some((o) => o.uid === clean.uid)) {
+      base.items.push(clean);
+      maxUid = Math.max(maxUid, clean.uid);
+    } else toStorage(it.id);
+  }
+  base.items.sort((a, b) => order.get(a.uid) - order.get(b.uid));
+  for (const c of conns) {
+    if (!isObj(c) || c.fixed || !CONNECTORS[c.type]) continue;
+    if (canPlaceConnector(base, c.type, c.x | 0, c.top | 0, c.bottom | 0).ok) {
+      base.connectors.push({ uid: Number(c.uid) || 0, type: c.type, x: c.x | 0, top: c.top | 0, bottom: c.bottom | 0 });
+      maxUid = Math.max(maxUid, Number(c.uid) || 0);
+    } else inv.connectors[c.type] = (inv.connectors[c.type] || 0) + 1;
+  }
+  base.nextUid = Math.max(Number(base.nextUid) || 2, maxUid + 1);
+  base.secretDoors = (Array.isArray(base.secretDoors) ? base.secretDoors : []).filter((d) => isObj(d) && d.f >= 0 && d.f < fresh.grid.length);
+}
+
+function repairSky(s, fresh) {
+  const sky = s.sky;
+  try {
+    if (!isObj(sky) || !isObj(sky.base)) throw new Error('bad sky');
+    const base = sky.base;
+    if (!isObj(base.rooms) || !base.grid?.every?.((row) => Array.isArray(row) && row.every((id) => id === 0 || Number.isInteger(id) && id >= 1001))
+      || fresh.base.connectors.some((c) => base.grid.some((row) => !(row[Math.floor(c.x / BLOCK_TILES)] > 0)))) {
+      throw new Error('bad clouds');
+    }
+    fillDefaults(sky, fresh);
+    repairBase(base, fresh.base, s.inv);
+    sky.x = clampTownX(Number.isFinite(sky.x) ? sky.x : fresh.x);
+    sky.y = Number.isFinite(sky.y) ? Math.max(0, Math.min(FLIGHT_HEIGHT, sky.y)) : fresh.y;
+    sky.puffs = Number.isFinite(sky.puffs) ? Math.max(0, Math.floor(sky.puffs)) : 0;
+    sky.arrived = sky.arrived === true;
+    sky.visited = sky.visited === true;
+    if (!segmentAt(base, sky.f, sky.playerX)) Object.assign(sky, { f: fresh.f, playerX: fresh.playerX });
+  } catch {
+    s.sky = fresh;
+  }
+  if (s.player.where === 'sky' && !s.sky.arrived) s.player.where = 'base';
 }
 
 export function repairState(raw) {
@@ -30,48 +101,13 @@ export function repairState(raw) {
   s.mode = mode;
   s.version = SAVE_VERSION;
   s.money = Math.max(0, Math.floor(Number(s.money) || 0));
-  // The grid must have the right shape; a broken grid cannot be guessed, so refuse it.
-  const grid = s.base.grid;
-  if (!Array.isArray(grid) || grid.length !== FLOORS_DEEP || grid.some((row) => !Array.isArray(row) || row.length !== COLS)) throw new Error('bad grid');
-  for (const row of grid) for (let b = 0; b < COLS; b++) row[b] = Number.isInteger(row[b]) ? row[b] : 0;
-  for (const row of grid) for (let b = 0; b < COLS; b++) if (row[b] > 0 && !s.base.rooms[row[b]]) s.base.rooms[row[b]] = { wall: 'cream', floor: 'wood', light: 'warm', name: '' };
-  const maxId = Math.max(1, ...grid.flat());
-  s.base.nextRoom = Math.max(Number(s.base.nextRoom) || 2, maxId + 1);
-  // Re-place items one by one; anything that no longer fits goes back to storage.
-  const items = Array.isArray(s.base.items) ? s.base.items : [];
-  s.base.items = [];
-  let maxUid = 1;
-  const toStorage = (id) => { s.inv.furniture[id] = (s.inv.furniture[id] || 0) + 1; };
-  const order = new Map(items.map((it, i) => [it, i]));
-  const sorted = items.filter(isObj).sort((a, b) => (a.y || 0) - (b.y || 0));
-  for (const it of sorted) {
-    const def = FURNITURE[it.id];
-    if (!def) {
-      (s.inv.retired ||= []).push(it.id);
-      continue;
-    }
-    const clean = { uid: Number(it.uid) || 0, id: it.id, f: it.f | 0, x: it.x | 0, y: it.y | 0, color: def.colors.includes(it.color) ? it.color : def.colors[0], flip: !!it.flip };
-    if (it.on === false) clean.on = false;
-    if (canPlace(s.base, def, clean.f, clean.x, clean.y).ok && clean.uid && !s.base.items.some((o) => o.uid === clean.uid)) {
-      s.base.items.push(clean);
-      maxUid = Math.max(maxUid, clean.uid);
-    } else toStorage(it.id);
-  }
-  s.base.items.sort((a, b) => order.get(items.find((o) => o.uid === a.uid)) - order.get(items.find((o) => o.uid === b.uid)));
-  const conns = Array.isArray(s.base.connectors) ? s.base.connectors : [];
-  s.base.connectors = conns.filter((c) => c?.fixed);
-  if (!s.base.connectors.length) s.base.connectors = structuredClone(fresh.base.connectors);
-  for (const c of conns) {
-    if (!isObj(c) || c.fixed || !CONNECTORS[c.type]) continue;
-    if (canPlaceConnector(s.base, c.type, c.x | 0, c.top | 0, c.bottom | 0).ok) {
-      s.base.connectors.push({ uid: Number(c.uid) || 0, type: c.type, x: c.x | 0, top: c.top | 0, bottom: c.bottom | 0 });
-      maxUid = Math.max(maxUid, Number(c.uid) || 0);
-    } else s.inv.connectors[c.type] = (s.inv.connectors[c.type] || 0) + 1;
-  }
+  repairBase(s.base, fresh.base, s.inv);
+  repairSky(s, fresh.sky);
+  if (!isObj(s.daily)) s.daily = fresh.daily;
+  s.daily.puffs = Array.isArray(s.daily.puffs) ? s.daily.puffs : [];
+  if (!Number.isFinite(s.daily.puffOrigin)) s.daily.puffOrigin = null;
   s.pets = (Array.isArray(s.pets) ? s.pets : []).filter((p) => isObj(p) && PETS[p.kind]);
-  for (const p of s.pets) maxUid = Math.max(maxUid, Number(p.uid) || 0);
-  s.base.nextUid = Math.max(Number(s.base.nextUid) || 2, maxUid + 1);
-  s.base.secretDoors = (s.base.secretDoors || []).filter((d) => isObj(d) && d.f >= 0 && d.f < FLOORS_DEEP);
+  for (const p of s.pets) s.base.nextUid = Math.max(s.base.nextUid, (Number(p.uid) || 0) + 1);
   for (const [k, v] of Object.entries(s.inv.furniture)) if (!FURNITURE[k] || !(v > 0)) delete s.inv.furniture[k];
   return s;
 }

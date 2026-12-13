@@ -70,6 +70,8 @@ function item(id, name, shop, price, opts) {
 export const FURNITURE = Object.fromEntries([
   // --- かぐや（家具） ---
   item('bed_small', 'ちいさなベッド', 'kagu', 600, { w: 2, surface: true, colors: SHOP_COLORS.basic, stats: [1, 0, 0, 3, 0, 0], theme: 'natural', play: 'sleep', tags: ['bed'], draw: 'bed' }),
+  item('helm', 'そうじゅうかん', 'found', 0, { w: 2, colors: ['wood'], play: 'fly' }),
+  item('job_board', 'おしごとボード', 'found', 0, { layer: 'back', w: 2, colors: ['wood'], play: 'jobs' }),
   item('bed_big', 'おおきなベッド', 'kagu', 1000, { w: 3, surface: true, colors: SHOP_COLORS.basic, stats: [2, 0, 1, 4, 0, 0], play: 'sleep', tags: ['bed'], draw: 'bed' }),
   item('bed_princess', 'おひめさまベッド', 'kagu', 2400, { w: 3, h: 2, colors: ['pink', 'lavender', 'white', 'gold'], stats: [4, 0, 3, 3, 0, 1], theme: 'princess', play: 'sleep', tags: ['bed'], lv: 3 }),
   item('bed_capsule', 'カプセルベッド', 'techno', 2200, { w: 3, colors: ['white', 'black', 'neon'], stats: [0, 4, 1, 2, 1, 0], theme: 'future', play: 'sleep', tags: ['bed'], lv: 3 }),

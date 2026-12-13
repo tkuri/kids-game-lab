@@ -2,6 +2,8 @@
 import { FURNITURE } from '../data/catalog.js';
 import { INGREDIENTS, RECIPES, TREASURES, COLS, FLOORS_DEEP } from '../data/world.js';
 import { sleep, cook, craft, craftMissing, plant, harvest, earn } from '../sim/progress.js';
+import { placeBase, skyReady } from '../sim/sky.js';
+import { openJobs } from '../panels/shop.js';
 import { isOpen } from '../sim/base.js';
 import { addToCollection } from '../sim/state.js';
 import { sfx, setMusic } from '../audio.js';
@@ -15,7 +17,7 @@ export const PLAY_LABEL = {
   sleep: 'ねる', sit: 'すわる', game: 'あそぶ', cook: 'りょうり', cafe: 'カフェ', swim: 'およぐ', dress: 'きがえ',
   radar: 'レーダー', movie: 'えいが', grow: 'そだてる', bath: 'おふろ', dance: 'おどる', chest: 'あける', toggle: 'でんき',
   read: 'よむ', tv: 'みる', piano: 'ひく', music: 'おんがく', stars: 'ほしを みる', bounce: 'とぶ', warp: 'ワープ',
-  craft: 'つくる', wish: 'ねがう',
+  fly: 'そうじゅう', jobs: 'おしごと', craft: 'つくる', wish: 'ねがう',
 };
 
 const STORIES = [
@@ -28,6 +30,20 @@ const STORIES = [
   'エレベーターや すべりだいで、へやと へやを つなごう！',
   'まちの みんなと なかよく なると、ひみつきちに あそびに きてくれるよ。',
 ];
+
+export function noticeSky(app) {
+  const s = app.state;
+  if (s.sky.arrived || !skyReady(s)) return false;
+  s.sky.arrived = true;
+  app.skyArrival = s;
+  toast('☁ そらから くもの いえが やってきた！ はしごで のぼってみよう', 'pink');
+  app.save();
+  return true;
+}
+
+export function flyHouse(app) {
+  app.go('flight');
+}
 
 export function useItem(app, scene, it) {
   const s = app.state;
@@ -98,16 +114,16 @@ export function useItem(app, scene, it) {
       scene.say('わぁ、おもしろい！');
       break;
     case 'game':
-      app.go('game', { kind: 'play', id: 'arcade', back: 'base' });
+      app.go('game', { kind: 'play', id: 'arcade', back: s.player.where });
       break;
     case 'dance':
-      app.go('game', { kind: 'play', id: 'dance', back: 'base' });
+      app.go('game', { kind: 'play', id: 'dance', back: s.player.where });
       break;
     case 'movie':
-      app.go('game', { kind: 'play', id: 'movie', back: 'base' });
+      app.go('game', { kind: 'play', id: 'movie', back: s.player.where });
       break;
     case 'stars':
-      app.go('game', { kind: 'play', id: 'stars', back: 'base' });
+      app.go('game', { kind: 'play', id: 'stars', back: s.player.where });
       break;
     case 'dress':
       openDress(app);
@@ -116,7 +132,8 @@ export function useItem(app, scene, it) {
       openBag(app);
       break;
     case 'radar':
-      useRadar(app, scene);
+      if (s.player.where === 'sky') toast('レーダーは ちかで つかえるよ');
+      else useRadar(app, scene);
       break;
     case 'read':
       openPanel('ほんを よもう', (body) => {
@@ -147,16 +164,30 @@ export function useItem(app, scene, it) {
     case 'grow':
       openGrow(app, it);
       break;
+    case 'fly':
+      flyHouse(app);
+      break;
+    case 'jobs':
+      openJobs(app, s.player.where);
+      break;
     case 'warp': {
-      const others = s.base.items.filter((o) => o.id === 'warp_gate' && o.uid !== it.uid);
+      const where = s.player.where;
+      const otherPlace = where === 'sky' ? 'base' : 'sky';
+      const local = placeBase(s, where).items.filter((o) => o.id === 'warp_gate' && o.uid !== it.uid);
+      const others = local.length ? local : placeBase(s, otherPlace).items.filter((o) => o.id === 'warp_gate');
       if (!others.length) {
         toast('ワープゲートを もう1こ おくと ワープできるよ');
         return;
       }
       const to = others[(others.indexOf(others.find((o) => o.uid > it.uid)) + others.length) % others.length] || others[0];
       sfx('find');
-      scene.teleport(to.f, to.x + 1.4);
-      scene.say('ワープ！');
+      const x = to.x + FURNITURE[to.id].w / 2;
+      if (local.length) {
+        scene.teleport(to.f, to.x + 1.4);
+        scene.say('ワープ！');
+      } else {
+        app.go(otherPlace, { landing: { f: to.f, x }, warp: true });
+      }
       countPlay();
       break;
     }
@@ -271,7 +302,7 @@ function openCafe(app, scene) {
     body.append(
       el('p', {}, guests.length ? `${guests.map((v) => v.res.name).join('と ')}が きてるよ！ のみものや りょうりを だそう。` : 'ドリンクを つくって みよう。まちの ともだちを よぶと おきゃくさんに なるよ。'),
       el('div', { class: 'row' },
-        button('☕ ドリンクを つくる（ミニゲーム）', () => app.go('game', { kind: 'job', id: 'cafe', practice: true, back: 'base' }), 'btn main'),
+        button('☕ ドリンクを つくる（ミニゲーム）', () => app.go('game', { kind: 'job', id: 'cafe', practice: true, back: s.player.where }), 'btn main'),
         guests.length ? button('🍰 りょうりを だす', () => {
           const dish = Object.entries(s.inv.dishes).find(([, n]) => n > 0)?.[0];
           if (!dish) {

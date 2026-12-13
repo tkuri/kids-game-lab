@@ -2,6 +2,7 @@
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, TOOLS } from '../data/catalog.js';
 import { OUTFITS, ACCESSORIES, SHOES, BLUEPRINT_ORDER } from '../data/world.js';
 import { createBase } from './base.js';
+import { createSky } from './sky.js';
 
 export const SAVE_VERSION = 1;
 
@@ -22,6 +23,7 @@ export function createState(mode = 'normal', seed = 1) {
     day: 1,
     hour: 8,
     base: createBase(),
+    sky: createSky(),
     inv: {
       furniture: {},
       treasures: {},
@@ -47,8 +49,8 @@ export function createState(mode = 'normal', seed = 1) {
     missions: { done: [] },
     collection: { furniture: [], treasures: [], dishes: [], flowers: [], pets: [], outfits: ['hoodie'] },
     achievements: [],
-    stats: { jobs: 0, played: 0, photos: 0, heists: 0, invites: 0, crafted: 0, gameBest: 0, danceBest: 0, sleeps: 0 },
-    daily: { day: 1, park: [], heist: false, radar: false, visitors: [], talked: [] },
+    stats: { jobs: 0, played: 0, photos: 0, heists: 0, invites: 0, crafted: 0, gameBest: 0, danceBest: 0, sleeps: 0, skyVisits: 0, flights: 0, skyExpanded: 0 },
+    daily: { day: 1, park: [], puffs: [], puffOrigin: null, heist: false, radar: false, visitors: [], talked: [] },
     garden: {},
   };
   if (creator) unlockEverything(state);

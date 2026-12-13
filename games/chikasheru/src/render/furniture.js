@@ -14,6 +14,30 @@ function lampGlow(ctx, x, y, r, on, color = '#fff2b8') {
 }
 
 const D = {
+  helm(ctx, r, p) {
+    const x = r.x + 31;
+    const y = r.y + 21;
+    box(ctx, r.x + 6, r.b - 19, r.w - 12, 18, 5, p.main, p.dark, 2);
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      line(ctx, x, y, x + Math.cos(a) * 19, y + Math.sin(a) * 19, p.dark, 3);
+    }
+    circ(ctx, x, y, 14, null, p.main, 5);
+    circ(ctx, x, y, 4, '#efc978', p.dark, 1.5);
+    line(ctx, r.x + r.w - 22, r.b - 17, r.x + r.w - 15, r.b - 34, '#6b5668', 4);
+    circ(ctx, r.x + r.w - 15, r.b - 34, 5, '#e8879f', p.dark, 1.5);
+  },
+  job_board(ctx, r, p) {
+    box(ctx, r.x + 4, r.y + 2, r.w - 8, r.h - 5, 5, p.main, p.dark, 2);
+    const notes = ['#fff4cf', '#ffd7db', '#d7f3e8'];
+    notes.forEach((color, i) => {
+      const x = r.x + 11 + i * ((r.w - 22) / 3);
+      const y = r.y + 9 + (i % 2) * 5;
+      box(ctx, x, y, 19, 23, 2, color);
+      circ(ctx, x + 9, y + 3, 2, '#ba6d77');
+      for (let j = 0; j < 3; j++) line(ctx, x + 4, y + 9 + j * 4, x + 15 - j, y + 9 + j * 4, '#ab8580', 1);
+    });
+  },
   bed(ctx, r, p, o) {
     const head = r.x + 4;
     box(ctx, head, r.b - 40, 9, 40, 4, p.dark);
