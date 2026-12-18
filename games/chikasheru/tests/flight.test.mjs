@@ -1,7 +1,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectPuffs, FLIGHT_HEIGHT, skyPuffs, stepFlight, townNews } from '../src/sim/flight.js';
+import { ISLANDS, visitIsland, collectPuffs, FLIGHT_HEIGHT, skyPuffs, stepFlight, townNews } from '../src/sim/flight.js';
 import { sleep } from '../src/sim/progress.js';
 import { repairState } from '../src/sim/save.js';
 import { expandSky } from '../src/sim/sky.js';
@@ -13,8 +13,8 @@ test('puffs stay put on a flight, are reproducible, and move after sleep', () =>
   s.sky.arrived = true;
   const puffs = skyPuffs(s);
   assert.deepEqual(puffs, skyPuffs(createState('normal', 11)));
-  assert.equal(puffs.length, 8);
-  assert.equal(puffs.filter((p) => p.amount === 3).length, 1);
+  assert.equal(puffs.length, 16);
+  assert.equal(puffs.filter((p) => p.amount === 3 && p.y >= 670).length, 2);
   assert.ok(puffs.filter((p) => Math.abs(p.x - s.sky.x) < 520 && p.y < 52).length >= 2);
   assert.ok(puffs.some((p) => p.x > TOWN_W * 0.85));
   const first = puffs[0];
@@ -26,21 +26,21 @@ test('puffs stay put on a flight, are reproducible, and move after sleep', () =>
   sleep(s);
   assert.deepEqual(s.daily.puffs, []);
   assert.equal(s.sky.puffs, 3);
-  assert.equal(skyPuffs(s).length, 8);
+  assert.equal(skyPuffs(s).length, 16);
   assert.notDeepEqual(skyPuffs(s).slice(2), puffs.slice(2));
 });
 
-test('older saves get daily puff fields, and a full first day pays for two rooms', () => {
+test('older saves get daily puff fields, and a full first day can fund multiple rooms', () => {
   const s = createState('normal', 31);
   delete s.daily.puffs;
   delete s.daily.puffOrigin;
   const loaded = repairState(s);
   for (const p of skyPuffs(loaded)) collectPuffs(loaded, p.x, p.y);
-  assert.equal(loaded.sky.puffs, 10);
+  assert.equal(loaded.sky.puffs, 29);
   assert.equal(skyPuffs(loaded).length, 0);
-  assert.equal(expandSky(loaded, 0, 1).ok, true);
-  assert.equal(expandSky(loaded, 1, 1).ok, true);
-  assert.equal(loaded.sky.puffs, 4);
+  assert.equal(expandSky(loaded, 2, 4).ok, true);
+  assert.equal(expandSky(loaded, 3, 4).ok, true);
+  assert.equal(loaded.sky.puffs, 23);
 });
 
 test('flight accelerates, stops at the limits, and arrives under autopilot', () => {
@@ -56,6 +56,8 @@ test('flight accelerates, stops at the limits, and arrives under autopilot', () 
   };
   run({ x: -1, y: -1 }, 240);
   assert.deepEqual([craft.x, craft.y, craft.vx, craft.vy], [80, 0, 0, 0]);
+  run({ y: 1 }, 240);
+  assert.equal(craft.y, FLIGHT_HEIGHT);
   run({ x: 1, y: 1 }, 1000);
   assert.deepEqual([craft.x, craft.y, craft.vx, craft.vy], [TOWN_W - 80, FLIGHT_HEIGHT, 0, 0]);
   craft.target = { x: 1000, y: 72 };
@@ -79,4 +81,19 @@ test('town news lists visible requests, lights, the map mark and open jobs', () 
   s.inv.map.done = true;
   assert.equal(townNews(s).filter((row) => row.kind === 'park').length, 2);
   assert.ok(!townNews(s).some((row) => row.kind === 'map'));
+});
+
+test('島の発見は残り、おくりものは島ごとに毎日一度', () => {
+  const s = createState();
+  assert.equal(townNews(s).filter((r) => r.text.startsWith('？？？')).length, 3);
+  for (const i of ISLANDS) {
+    assert.ok(visitIsland(s, i.x, i.y).first);
+    assert.equal(visitIsland(s, i.x, i.y), null);
+  }
+  assert.equal(s.sky.puffs, 5);
+  const loaded = repairState(s);
+  for (const i of ISLANDS) assert.equal(visitIsland(loaded, i.x, i.y), null);
+  sleep(loaded);
+  for (const i of ISLANDS) assert.equal(visitIsland(loaded, i.x, i.y).first, false);
+  assert.equal(loaded.sky.puffs, 10);
 });

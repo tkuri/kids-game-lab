@@ -1,8 +1,10 @@
 // Save data: versioned, validated, repaired gently. Items are moved to storage rather than lost.
 import { FURNITURE, CONNECTORS } from '../data/catalog.js';
-import { COLS, BLOCK_TILES, PETS } from '../data/world.js';
+import { BLOCK_TILES, PETS } from '../data/world.js';
 import { createState, SAVE_VERSION } from './state.js';
-import { canPlace, canPlaceConnector, segmentAt } from './base.js';
+import { extendLadders } from './sky.js';
+import { colsOf, canPlace, canPlaceConnector, segmentAt } from './base.js';
+import { carById, CAR_COLORS } from '../data/cars.js';
 import { clampTownX } from './town.js';
 import { FLIGHT_HEIGHT } from './flight.js';
 
@@ -30,9 +32,9 @@ function repairBase(base, fresh, inv) {
   if (fresh.kind) base.kind = fresh.kind;
   if (!isObj(base.rooms)) base.rooms = {};
   const grid = base.grid;
-  if (!Array.isArray(grid) || grid.length !== fresh.grid.length || grid.some((row) => !Array.isArray(row) || row.length !== COLS)) throw new Error('bad grid');
-  for (const row of grid) for (let b = 0; b < COLS; b++) row[b] = Number.isInteger(row[b]) ? row[b] : 0;
-  for (const row of grid) for (let b = 0; b < COLS; b++) if (row[b] > 0 && !isObj(base.rooms[row[b]])) base.rooms[row[b]] = { wall: 'cream', floor: 'wood', light: 'warm', name: '' };
+  if (!Array.isArray(grid) || grid.length !== fresh.grid.length || grid.some((row) => !Array.isArray(row) || row.length !== colsOf(fresh))) throw new Error('bad grid');
+  for (const row of grid) for (let b = 0; b < colsOf(fresh); b++) row[b] = Number.isInteger(row[b]) ? row[b] : 0;
+  for (const row of grid) for (let b = 0; b < colsOf(fresh); b++) if (row[b] > 0 && !isObj(base.rooms[row[b]])) base.rooms[row[b]] = { wall: 'cream', floor: 'wood', light: 'warm', name: '' };
   const maxId = Math.max(1, ...grid.flat());
   base.nextRoom = Math.max(Number(base.nextRoom) || fresh.nextRoom, maxId + 1);
   // Re-place items one by one; anything that no longer fits goes back to storage.
@@ -69,17 +71,52 @@ function repairBase(base, fresh, inv) {
   base.secretDoors = (Array.isArray(base.secretDoors) ? base.secretDoors : []).filter((d) => isObj(d) && d.f >= 0 && d.f < fresh.grid.length);
 }
 
+// Only the original two-storey footprint needs translating. Room IDs and garden keys stay intact.
+function migrateSky(sky) {
+  const base = sky.base;
+  if (!Array.isArray(base.grid) || base.grid.length !== 2 ||
+      !base.grid.every((row) => Array.isArray(row) && row.length === 12)) return false;
+  const empty = () => Array(18).fill(0);
+  base.grid = [empty(), empty(), ...base.grid.map((row) => [0, 0, 0, ...row, 0, 0, 0])];
+  for (const item of Array.isArray(base.items) ? base.items.filter(isObj) : []) {
+    item.f += 2;
+    item.x += 9;
+  }
+  for (const c of Array.isArray(base.connectors) ? base.connectors.filter(isObj) : []) {
+    c.top += 2;
+    c.bottom += 2;
+    c.x += 9;
+  }
+  for (const door of Array.isArray(base.secretDoors) ? base.secretDoors.filter(isObj) : []) {
+    door.f += 2;
+    door.b += 3;
+  }
+  sky.f += 2;
+  sky.playerX += 9;
+  return true;
+}
+
 function repairSky(s, fresh) {
   const sky = s.sky;
   try {
     if (!isObj(sky) || !isObj(sky.base)) throw new Error('bad sky');
     const base = sky.base;
+    const migrated = migrateSky(sky);
     if (!isObj(base.rooms) || !base.grid?.every?.((row) => Array.isArray(row) && row.every((id) => id === 0 || Number.isInteger(id) && id >= 1001))
-      || fresh.base.connectors.some((c) => base.grid.some((row) => !(row[Math.floor(c.x / BLOCK_TILES)] > 0)))) {
+      || fresh.base.connectors.some((c) => base.grid.slice(c.top).some((row) => !(row[Math.floor(c.x / BLOCK_TILES)] > 0)))) {
       throw new Error('bad clouds');
     }
     fillDefaults(sky, fresh);
     repairBase(base, fresh.base, s.inv);
+    extendLadders(base);
+    if (!Array.isArray(sky.islands)) sky.islands = [];
+    if (migrated && Array.isArray(s.pets)) {
+      for (const pet of s.pets) {
+        if (pet?.where !== 'sky') continue;
+        pet.f += 2;
+        pet.x += 9;
+      }
+    }
     sky.x = clampTownX(Number.isFinite(sky.x) ? sky.x : fresh.x);
     sky.y = Number.isFinite(sky.y) ? Math.max(0, Math.min(FLIGHT_HEIGHT, sky.y)) : fresh.y;
     sky.puffs = Number.isFinite(sky.puffs) ? Math.max(0, Math.floor(sky.puffs)) : 0;
@@ -103,7 +140,23 @@ export function repairState(raw) {
   s.money = Math.max(0, Math.floor(Number(s.money) || 0));
   repairBase(s.base, fresh.base, s.inv);
   repairSky(s, fresh.sky);
+  const garage = s.garage;
+  const cars = [];
+  for (const item of Array.isArray(garage?.cars) ? garage.cars : []) {
+    const car = carById(item?.id);
+    if (!car || cars.some((c) => c.id === car.id)) continue;
+    cars.push({ id: car.id, color: CAR_COLORS.includes(item.color) ? item.color : car.color });
+  }
+  const valid = cars.some((c) => c.id === garage?.current);
+  s.garage = {
+    cars,
+    current: valid ? garage.current : cars[0]?.id ?? null,
+    riding: valid && garage.riding === true && s.player.where !== 'sky',
+  };
+  if (!isObj(s.stats)) s.stats = fresh.stats;
+  if (!Number.isFinite(s.stats.driveDistance) || s.stats.driveDistance < 0) s.stats.driveDistance = 0;
   if (!isObj(s.daily)) s.daily = fresh.daily;
+  if (!Array.isArray(s.daily.islands)) s.daily.islands = [];
   s.daily.puffs = Array.isArray(s.daily.puffs) ? s.daily.puffs : [];
   if (!Number.isFinite(s.daily.puffOrigin)) s.daily.puffOrigin = null;
   s.pets = (Array.isArray(s.pets) ? s.pets : []).filter((p) => isObj(p) && PETS[p.kind]);

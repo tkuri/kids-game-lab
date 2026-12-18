@@ -82,6 +82,8 @@ export const SHOPS = [
   { id: 'dougu', name: 'どうぐや', icon: '⛏️', job: null, awning: ['#d9a35f', '#fff3df'], wall: '#e8d2b3', keeper: { name: 'ゴンさん', hat: 'miner', hatColor: '#f7c948', apron: '#8b6a4a', hair: '#3a2a1f', say: 'ほって ほって ほりまくれ！' } },
   { id: 'himitsu', name: 'ひみつのおみせ', icon: '🔮', job: null, lv: 4, awning: ['#3a2b6b', '#c9a8ff'], wall: '#4b3b7c', keeper: { name: 'ナゾさん', hat: 'wizard', hatColor: '#4e3a8a', apron: '#2d2152', hair: '#c9c2ff', say: 'ふふふ…めずらしいもの、あるよ。' } },
   { id: 'toy', name: 'おもちゃのやかた', icon: '🤖', job: null, adventure: true, awning: ['#ff9f43', '#fff4e0'], wall: '#ffe2b8', keeper: { name: 'ロボまる', hat: 'robot', hatColor: '#cfd8e6', apron: '#8aa0c0', hair: '#cfd8e6', say: 'たからばこは ボクが まもってるよ！' } },
+  { id: 'kuruma', name: 'くるまや', icon: '🚗', job: null, awning: ['#ef565f', '#fff8df'], wall: '#a5e4ed',
+    keeper: { name: 'ブルンさん', hat: 'cap', hatColor: '#ef565f', apron: '#4689ba', hair: '#754935', say: 'おねだんが たかいほど はやいよ！' } },
 ];
 
 export const JOBS = {
@@ -198,6 +200,8 @@ export const MISSIONS = [
   { id: 'wallpaper', text: 'かべがみを かえてみよう', reward: { money: 200 } },
   { id: 'dig_first', text: 'ちかを ほってみよう', reward: { treasure: 'rose_quartz' } },
   { id: 'new_room', text: 'あたらしい へやを つくろう', reward: { money: 400 } },
+  { id: 'buy_car', text: 'くるまを かおう', reward: { money: 300 } },
+  { id: 'drive_car', text: 'くるまで まちを はしろう', reward: { money: 500 } },
   { id: 'sky_visit', text: 'そらの ひみつきちへ のぼろう', reward: { money: 500 } },
   { id: 'sky_fly', text: 'くもの いえを うごかそう', reward: { item: 'star_lamp' } },
   { id: 'sky_expand', text: 'くもを ひろげて へやを ふやそう', reward: { money: 1000 } },

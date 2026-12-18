@@ -145,7 +145,7 @@ test("ちかしぇる: first cloud-house flight, landing and saved expansion", a
 
   await action("fly").click();
   await inScene("flight");
-  await expect(page.locator("#where")).toContainText("きょう あと 8こ");
+  await expect(page.locator("#where")).toContainText("きょう あと 16こ");
   await screenshot("flight-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   for (const id of ["land", "news", "inside"]) {
@@ -162,7 +162,7 @@ test("ちかしぇる: first cloud-house flight, landing and saved expansion", a
   await expect.poll(async () => (await sky()).puffs).toBeGreaterThanOrEqual(3);
   await page.keyboard.up("ArrowRight");
   await expect.poll(() => app(page, () => window.__chika.state.stats.flights)).toBe(1);
-  await expect(page.locator("#where")).toContainText("きょう あと 7こ");
+  await expect(page.locator("#where")).toContainText("きょう あと 15こ");
 
   await action("news").press("Space");
   await expect(page.locator("#panel-title")).toHaveText("まちの ようす");
@@ -182,8 +182,9 @@ test("ちかしぇる: first cloud-house flight, landing and saved expansion", a
   await inScene("flight");
   await action("inside").press("Enter");
   await inScene("sky");
-  expect(await app(page, () => window.__chika.state.sky.f)).toBe(1);
+  expect(await app(page, () => window.__chika.state.sky.f)).toBe(3);
   await page.setViewportSize({ width: 390, height: 844 });
+  await screenshot("sky-walk");
   await action("overview").click();
   await screenshot("sky-overview-day");
   const hour = await app(page, () => {
@@ -199,15 +200,20 @@ test("ちかしぇる: first cloud-house flight, landing and saved expansion", a
     window.__chika.hud();
   }, hour);
   await action("build").click();
-  const cloud = await app(page, () => window.__chika.scenes.sky.debug.toScreen(216, 310));
+  // Pan to the left wing now that build mode fits four floors at a tappable scale.
+  await page.mouse.move(60, 360);
+  await page.mouse.down();
+  await page.mouse.move(330, 360, { steps: 5 });
+  await page.mouse.up();
+  const cloud = await app(page, () => window.__chika.scenes.sky.debug.toScreen(648, 670));
   await page.locator("#world").click({ position: cloud });
-  const expanded = () => app(page, () => window.__chika.state.sky.base.grid[0][1]);
+  const expanded = () => app(page, () => window.__chika.state.sky.base.grid[2][4]);
   await expect.poll(expanded).toBeGreaterThan(0);
   const room = await expanded();
   await expect.poll(async () => (await sky()).puffs).toBe(landed.puffs - 3);
   await expect.poll(() => app(page, () => {
     const saved = JSON.parse(localStorage.getItem("kids-game-lab:chikasheru:normal:v1"));
-    return saved.sky.base.grid[0][1];
+    return saved.sky.base.grid[2][4];
   })).toBe(room);
   await page.reload();
   await action("つづきから").click();
@@ -215,6 +221,16 @@ test("ちかしぇる: first cloud-house flight, landing and saved expansion", a
   expect(await expanded()).toBe(room);
   expect(await sky()).toEqual({ ...landed, puffs: landed.puffs - 3 });
   expect(await app(page, () => window.__chika.state.daily.puffs)).toContain("puff0");
+  await action("fly").click();
+  await inScene("flight");
+  await action("news").click();
+  await page.getByRole("button", { name: /？？？の しま.*ほしの そら/ }).click();
+  await expect.poll(async () => (await sky()).y, { timeout: 9000 }).toBe(910);
+  await expect.poll(() => app(page, () => window.__chika.state.sky.islands)).toContain("star");
+  await screenshot("flight-stars");
+  await action("land").click();
+  await inScene("town");
+  await screenshot("after-high-landing");
   expect(errors).toEqual([]);
 });
 
@@ -234,5 +250,39 @@ test("ちかしぇる: phone portrait layout and creator mode keep a separate sa
   await expect(page.locator("#tray .thing[data-item]").first()).toBeVisible();
   const normal = await page.evaluate(() => localStorage.getItem("kids-game-lab:chikasheru:normal:v1"));
   expect(normal).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test("ちかしぇる: buy a car, drive faster than walking and keep it after dismounting", async ({ page }) => {
+  const errors = watchErrors(page);
+  const action = (name) => page.locator('#bar [data-action="' + name + '"]');
+  await page.goto("/games/chikasheru/?seed=11&mute=1&reduced=1");
+  await action("はじめから").click();
+  await app(page, () => {
+    window.__chika.state.money = 10000;
+  });
+  await action("town").click();
+  await action("car").click();
+  const wagon = page.locator('[data-car="wagon"]');
+  await wagon.getByRole("button", { name: "かう" }).click();
+  await wagon.getByRole("button", { name: "のってみる！" }).click();
+  await expect(action("car")).toContainText("おりる");
+  const position = () => app(page, () => {
+    const game = window.__chika;
+    return { t: game.t, x: game.scenes.town.debug.player.x };
+  });
+  await page.keyboard.down("ArrowLeft");
+  await expect.poll(() => app(page, () => window.__chika.scenes.town.debug.player.velocity)).toBe(-650);
+  const start = await position();
+  await expect.poll(async () => (await position()).x).toBeLessThan(start.x - 150);
+  const end = await position();
+  await page.keyboard.up("ArrowLeft");
+  expect((start.x - end.x) / (end.t - start.t)).toBeGreaterThan(320);
+  await action("car").click();
+  await expect(action("car")).toContainText("くるまに のる");
+  await page.reload();
+  await action("つづきから").click();
+  await expect(action("car")).toContainText("くるまに のる");
+  expect(await app(page, () => window.__chika.state.garage.current)).toBe("wagon");
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,8 @@
 import { FURNITURE } from '../data/catalog.js';
 import { PLACES, TOWN_W } from '../sim/town.js';
 import { isNight, requestFor, shopOpen } from '../sim/progress.js';
+import { drawCar } from './car.js';
+import { carById } from '../data/cars.js';
 import { drawPerson } from './character.js';
 import { drawItem } from './furniture.js';
 import { OUT, shade, box, circ, ell, line, poly, rr, paint, text, glow, sparkle } from './paint.js';
@@ -94,6 +96,7 @@ function drawShop(ctx, p, s, t, reduced) {
     drawItem(ctx, def, def.colors[0], 0, 0, def.w * 48, def.h * 48, { t, reduced: reduced });
     ctx.restore();
   });
+  if (shop.id === 'kuruma') drawCar(ctx, winX + w * 0.26, winY + 68, carById('mini'), { scale: 0.65 });
   if (shop.id === 'toy') {
     ctx.save();
     ctx.translate(winX + 50, winY + 70);
@@ -175,7 +178,7 @@ function drawHatch(ctx, p, t, reduced) {
 
 function drawStreet(ctx, s, { camX, scale, groundY, width, height, grass }) {
   ctx.fillStyle = grass ? (isNight(s) ? '#484d85' : '#aed9bf') : isNight(s) ? '#8a7fa8' : '#eadcc8';
-  ctx.fillRect(0, groundY, width, height - groundY);
+  ctx.fillRect(0, groundY, width, Math.max(0, height - groundY));
   ctx.save();
   ctx.translate(width / 2 - camX * scale, groundY);
   ctx.scale(scale, scale);
@@ -230,7 +233,8 @@ export function drawTownGround(ctx, s, view, { t = 0, reduced = false, people = 
     const req = requestFor(s, n.res.id);
     const look = { ...n.res.look, outfit: 'hoodie', outfitColor: n.res.look.top, shoes: 'sneakers', acc: 'none' };
     const walking = n.target !== null && n.wait <= 0;
-    drawPerson(ctx, n.x, 0, 0.95, look, { t: n.t, facing: n.facing, action: walking ? 'walk' : 'idle', phase: n.phase, blink: n.t % 3.7 < 0.12, reduced });
+    drawPerson(ctx, n.x, 0, 0.95, look, { t: n.t, facing: n.facing, action: n.cheer > 0 ? 'cheer' : walking ? 'walk' : 'idle', phase: n.phase, blink: n.t % 3.7 < 0.12, reduced });
+    if (n.cheer > 0) text(ctx, '♥', n.x + 26, -92, { size: 24, color: '#ff5281', stroke: '#fff' });
     if (req) {
       box(ctx, n.x - 13, -118, 26, 28, 10, '#ffd84a', OUT, 2);
       text(ctx, '！', n.x, -104, { size: 18, color: '#6b4a35' });

@@ -1,4 +1,5 @@
 // Money, shopping, finds, jobs, days, friends, missions. Rules only; the UI shows the results.
+import { carById, DRIVE_GOAL } from '../data/cars.js';
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, TOOLS, SECRET_DOOR, ROOM_COST } from '../data/catalog.js';
 import {
   TREASURES, JOBS, RESIDENTS, SHOPS, OUTFITS, ACCESSORIES, PETS, MAX_PETS, RECIPES, DISHES, MISSIONS,
@@ -45,6 +46,17 @@ export function shopOpen(state, shopId) {
 }
 
 // ---------- shopping ----------
+
+export function buyCar(state, id) {
+  const car = carById(id);
+  if (!car) return fail('この くるまは ないよ');
+  const garage = state.garage;
+  if (garage.cars.some((c) => c.id === id)) return fail('もう もっているよ');
+  if (!pay(state, car.price)) return fail('おかねが たりないよ');
+  garage.cars.push({ id, color: car.color });
+  garage.current ??= id;
+  return { ok: true };
+}
 
 export function buyFurniture(state, id, count = 1) {
   const def = FURNITURE[id];
@@ -275,7 +287,7 @@ export function sleep(state) {
   state.day += 1;
   state.hour = 8;
   state.stats.sleeps += 1;
-  state.daily = { day: state.day, park: [], puffs: [], puffOrigin: state.sky.arrived ? state.sky.x : null, heist: false, radar: false, visitors: [], talked: [] };
+  state.daily = { day: state.day, park: [], islands: [], puffs: [], puffOrigin: state.sky.arrived ? state.sky.x : null, heist: false, radar: false, visitors: [], talked: [] };
   const news = [];
   // Garden: planted seeds grow one stage per night.
   for (const [uid, g] of Object.entries(state.garden)) {
@@ -477,6 +489,8 @@ function anyRoom(state, test) {
 }
 
 const MISSION_CHECKS = {
+  buy_car: (s) => s.garage.cars.length > 0,
+  drive_car: (s) => s.stats.driveDistance >= DRIVE_GOAL,
   first_job: (s) => s.stats.jobs >= 1,
   buy_plush: (s) => ['plush_bear', 'plush_bunny', 'plush_big'].some((id) => s.collection.furniture.includes(id)),
   place_3: (s) => (s.stats.placed || 0) >= 3,

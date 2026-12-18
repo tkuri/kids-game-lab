@@ -1,6 +1,6 @@
 // The secret base: walk around, play with furniture, redecorate, dig and build.
 import { FURNITURE, CONNECTORS, STAT_ICONS } from '../data/catalog.js';
-import { COLS, BLOCK_TILES, TILES, ENTRANCE_X, RESIDENTS } from '../data/world.js';
+import { BLOCK_TILES, ENTRANCE_X, RESIDENTS } from '../data/world.js';
 import {
   isOpen, blockOf, roomAtTile, segmentAt, findPath, canPlace, placeItem, moveItem, removeItem, itemAtPoint,
   canDig, wallState, placeConnector, canPlaceConnector, removeConnector, roomSpan, deepestFloor, splitRoom, mergeRooms,
@@ -11,7 +11,7 @@ import { buildRoom, visitorComment, addFriend, isNight } from '../sim/progress.j
 import { roomName } from '../sim/score.js';
 import { addToCollection, ownedCount } from '../sim/state.js';
 import {
-  drawBase, tileFromWorld, SURF, PITCH, WORLD_W, SKY_WORLD_H, groundOfSky, ROOM_H, roomTop, floorY, BLOCK_W,
+  drawBase, tileFromWorld, SURF, PITCH, worldWidth, SKY_WORLD_H, groundOfSky, ROOM_H, roomTop, floorY, BLOCK_W,
 } from '../render/base-view.js';
 import { TILE } from '../render/paint.js';
 import { sfx } from '../audio.js';
@@ -50,7 +50,7 @@ export function baseScene(app, place = 'base') {
   const S = () => app.state;
   const B = () => placeBase(S(), place);
   const entry = sky ? SKY_LADDERS[1] + 0.5 : ENTRANCE_X + 1.5;
-  const entryFloor = sky ? 1 : 0;
+  const entryFloor = sky ? 3 : 0;
   const inside = (f) => f >= 0 && f < B().grid.length;
   const actorY = (f) => f < 0 ? SURF - 30 : sky && f === exitFloor(B()) ? groundOfSky : floorY(f) - 2;
   const position = () => sky ? { f: S().sky.f, x: S().sky.playerX } : S().player;
@@ -60,15 +60,28 @@ export function baseScene(app, place = 'base') {
   const toScreen = (wx, wy) => ({ x: (wx - cam.x) * cam.z + app.w / 2, y: (wy - cam.y) * cam.z + app.h / 2 });
   const toWorld = (sx, sy) => ({ x: (sx - app.w / 2) / cam.z + cam.x, y: (sy - app.h / 2) / cam.z + cam.y });
   const overviewHeight = () => sky ? SKY_WORLD_H : SURF + (deepestFloor(B()) + 2) * PITCH;
-  const minZoom = () => Math.min(app.w / WORLD_W, (app.h - 120) / overviewHeight()) * 0.98;
+  const minZoom = () => Math.min(app.w / worldWidth(B()), (app.h - 120) / overviewHeight()) * 0.98;
   const walkZoom = () => Math.max(minZoom(), Math.min(1.6, (app.h - 150) / (PITCH * 1.35), app.w / (BLOCK_W * 3.2)));
+
+  let beforeBuild = null;
+  let buildY = null;
+
+  function fitSkyBuild() {
+    const top = $('#hud').getBoundingClientRect().bottom + 4;
+    const bottom = Math.min($('#tray').getBoundingClientRect().top, $('#bar').getBoundingClientRect().top) - 4;
+    // Leave several neighbouring blocks in view on narrow phones.
+    cam.z = Math.min(1, app.w / (5 * BLOCK_W), (bottom - top) / (floorY(3) - roomTop(0)));
+    cam.free = true;
+    buildY = (roomTop(0) + floorY(3)) / 2 + (app.h - top - bottom) / (2 * cam.z);
+    clampCam();
+  }
 
   function clampCam() {
     const halfW = app.w / 2 / cam.z;
     const halfH = app.h / 2 / cam.z;
     const maxY = sky ? SKY_WORLD_H : SURF + (Math.min(B().grid.length - 1, deepestFloor(B()) + 1) + 1) * PITCH + 40;
-    cam.x = WORLD_W < halfW * 2 ? WORLD_W / 2 : Math.max(halfW, Math.min(WORLD_W - halfW, cam.x));
-    cam.y = maxY < halfH * 2 ? maxY / 2 : Math.max(halfH - 60 / cam.z, Math.min(maxY - halfH + 80 / cam.z, cam.y));
+    cam.x = worldWidth(B()) < halfW * 2 ? worldWidth(B()) / 2 : Math.max(halfW, Math.min(worldWidth(B()) - halfW, cam.x));
+    cam.y = buildY ?? (maxY < halfH * 2 ? maxY / 2 : Math.max(halfH - 60 / cam.z, Math.min(maxY - halfH + 80 / cam.z, cam.y)));
   }
 
   function playerWorld() {
@@ -78,11 +91,12 @@ export function baseScene(app, place = 'base') {
   }
 
   function setOverview(on) {
+    buildY = null;
     overview = on;
     cam.free = false;
     if (on) {
       cam.z = minZoom();
-      cam.x = WORLD_W / 2;
+      cam.x = worldWidth(B()) / 2;
       cam.y = overviewHeight() / 2;
     } else cam.z = walkZoom();
     clampCam();
@@ -626,6 +640,16 @@ export function baseScene(app, place = 'base') {
 
   // ---------- modes and buttons ----------
   function setMode(m) {
+    if (sky && mode !== 'build' && m === 'build') {
+      beforeBuild = { cam: { ...cam }, overview };
+      overview = false;
+    } else if (beforeBuild && m !== 'build') {
+      buildY = null;
+      Object.assign(cam, beforeBuild.cam);
+      overview = beforeBuild.overview;
+      beforeBuild = null;
+      clampCam();
+    }
     mode = m;
     selected = null;
     selectedRoom = null;
@@ -635,6 +659,7 @@ export function baseScene(app, place = 'base') {
     hideFloat();
     refreshTray();
     buildBar();
+    if (sky && m === 'build') fitSkyBuild();
     if (m === 'edit') toast('したの かぐを ドラッグして おこう。おいた かぐは タップで いろ・むき・しまう！');
     if (m === 'build') toast(sky ? 'しろい わくの くもを ひろげよう！' : 'しろい わくを タップで ほる！ トンネルは へやに できるよ');
   }
@@ -728,7 +753,7 @@ export function baseScene(app, place = 'base') {
         return;
       }
     }
-    walkTo(f, Math.max(0.5, Math.min(TILES - 0.5, w.x / TILE)));
+    walkTo(f, Math.max(0.5, Math.min(worldWidth(B()) / TILE - 0.5, w.x / TILE)));
   }
 
   function petTap(a) {
@@ -835,7 +860,7 @@ export function baseScene(app, place = 'base') {
           return;
         }
         sfx('great');
-        toast(result.joined ? 'へやが ひろく なった！' : 'あたらしい へやが できた！', 'good');
+        toast(result.extended ? 'はしごが うえまで のびたよ！' : result.joined ? 'へやが ひろく なった！' : 'あたらしい へやが できた！', 'good');
         buildBar();
         app.after();
         return;
@@ -994,6 +1019,9 @@ export function baseScene(app, place = 'base') {
     enter(params = {}) {
       const s = S();
       s.player.where = place;
+      if (sky) s.garage.riding = false;
+      beforeBuild = null;
+      buildY = null;
       const saved = params.landing || position();
       Object.assign(player, segmentAt(B(), saved.f, saved.x) ? { f: saved.f, x: saved.x } : { f: entryFloor, x: entry });
       player.then = null;
@@ -1055,6 +1083,7 @@ export function baseScene(app, place = 'base') {
       app.save(true);
     },
     resize() {
+      if (beforeBuild) return fitSkyBuild();
       if (overview) cam.z = minZoom();
       else cam.z = Math.max(minZoom(), Math.min(2.4, cam.z));
       clampCam();
@@ -1172,6 +1201,7 @@ export function baseScene(app, place = 'base') {
       if (pinch && pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
+        buildY = null;
         cam.z = Math.max(minZoom(), Math.min(2.4, pinch.z * (d / pinch.d)));
         cam.free = true;
         overview = false;
@@ -1221,6 +1251,7 @@ export function baseScene(app, place = 'base') {
     },
     wheel(p, dy) {
       const before = toWorld(p.x, p.y);
+      buildY = null;
       cam.z = Math.max(minZoom(), Math.min(2.4, cam.z * (dy > 0 ? 0.9 : 1.1)));
       const after = toWorld(p.x, p.y);
       cam.x += before.x - after.x;

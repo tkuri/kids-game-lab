@@ -4,9 +4,28 @@ import { requestFor, shopOpen } from './progress.js';
 import { rngFor } from './rng.js';
 import { PLACES, TOWN_W, clampTownX, doorX, townPeople, townSparkles } from './town.js';
 
-export const FLIGHT_HEIGHT = 280;
+export const FLIGHT_HEIGHT = 1000;
 export const FLIGHT_SPEED = 460;
-const CLIMB_SPEED = 220;
+const CLIMB_SPEED = 265;
+
+export const ISLANDS = [
+  { id: 'rainbow', icon: '🌈', name: 'にじの しま', x: 1120, y: 235, coins: 150, puffs: 0 },
+  { id: 'whale', icon: '🐳', name: 'くもくじらの しま', x: 4250, y: 530, coins: 0, puffs: 2 },
+  { id: 'star', icon: '⭐', name: 'ほしの しま', x: 2680, y: 910, coins: 0, puffs: 3 },
+];
+
+export const layerName = (y) => y < 330 ? 'まちの そら' : y < 670 ? 'くもの うみ' : 'ほしの そら';
+
+export function visitIsland(state, x, y) {
+  const island = ISLANDS.find((i) => Math.hypot((i.x - x) / 120, (i.y - y) / 65) <= 1);
+  if (!island || state.daily.islands.includes(island.id)) return null;
+  const first = !state.sky.islands.includes(island.id);
+  if (first) state.sky.islands.push(island.id);
+  state.daily.islands.push(island.id);
+  state.sky.puffs += island.puffs;
+  state.money += island.coins;
+  return { island, first };
+}
 
 const heightInRange = (y) => Math.max(0, Math.min(FLIGHT_HEIGHT, y));
 const unit = (n) => Math.max(-1, Math.min(1, n));
@@ -20,13 +39,15 @@ export function skyPuffs(state) {
     { id: 'puff0', x: clampTownX(origin + dir * (295 + rng() * 30)), y: 12 + rng() * 8, amount: 3 },
     { id: 'puff1', x: clampTownX(origin + dir * (460 + rng() * 45)), y: 36 + rng() * 14, amount: 1 },
   ];
-  const span = (TOWN_W - 160) / 6;
-  for (let i = 0; i < 6; i++) {
+  const span = (TOWN_W - 160) / 14;
+  for (let i = 0; i < 14; i++) {
+    const layer = i % 3;
+    const bonus = i === 2 || i === 11;
     puffs.push({
       id: 'puff' + (i + 2),
       x: 80 + (i + 0.18 + rng() * 0.64) * span,
-      y: 74 + rng() * (FLIGHT_HEIGHT - 82),
-      amount: 1,
+      y: 110 + layer * 285 + rng() * 210,
+      amount: bonus ? 3 : Math.min(2, layer + 1),
     });
   }
   return puffs.filter((p) => !state.daily.puffs.includes(p.id));
@@ -90,9 +111,16 @@ export function townNews(state, people = townPeople(state), sparkles = townSpark
     news.push({ icon: sp.kind === 'map' ? '🗺' : '✨', text: label, x: sp.x, kind: sp.kind });
   }
   for (const p of PLACES) {
+    if (p.shop?.id === 'kuruma') {
+      news.push({ icon: p.shop.icon, text: 'くるまや：くるまを えらべるよ', x: doorX(p), kind: 'shop' });
+    }
     if (p.kind === 'shop' && JOBS[p.shop.id] && shopOpen(state, p.shop.id)) {
       news.push({ icon: p.shop.icon, text: p.shop.name + '：おしごと できるよ', x: doorX(p), kind: 'shop' });
     }
   }
-  return news.sort((a, b) => a.x - b.x);
+  const islands = ISLANDS.map(({ id, icon, name, x, y }) => ({
+    kind: 'island', x, y, icon: state.sky.islands.includes(id) ? icon : '☁',
+    text: (state.sky.islands.includes(id) ? name : '？？？の しま') + '（' + layerName(y) + '）',
+  }));
+  return islands.concat(news.sort((a, b) => a.x - b.x));
 }

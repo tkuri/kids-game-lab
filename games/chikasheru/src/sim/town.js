@@ -21,6 +21,37 @@ export const PLACES = (() => {
 })();
 export const TOWN_W = PLACES.at(-1).x + 200;
 export const clampTownX = (x) => Math.max(80, Math.min(TOWN_W - 80, x));
+// Solve the acceleration, cruise and braking phases in seconds, even across long frames.
+export function driveStep({ x, velocity, target }, direction, speed, dt) {
+  const a = speed / 0.25;
+  const brake = speed / 0.18;
+  if (!direction && target == null) {
+    const t = Math.min(dt, Math.abs(velocity) / brake);
+    const v = Math.sign(velocity) * Math.max(0, Math.abs(velocity) - brake * dt);
+    const next = x + (velocity + v) * t / 2;
+    return { x: clampTownX(next), velocity: next === clampTownX(next) ? v : 0 };
+  }
+  const goal = clampTownX(direction ? (direction > 0 ? TOWN_W : 0) : target);
+  const dir = Math.sign(goal - x);
+  const distance = Math.abs(goal - x);
+  if (!distance) return { x: goal, velocity: 0 };
+
+  // A new tap may be closer than the old stopping distance.
+  const v = Math.min(speed, velocity * dir, Math.sqrt(2 * brake * distance));
+  const peak = Math.min(speed, Math.sqrt((2 * a * distance + v * v) * brake / (a + brake)));
+  const ramp = (peak - v) / a;
+  const run = (peak + v) * ramp / 2;
+  const cruise = Math.max(0, (distance - run - peak * peak / (2 * brake)) / peak);
+  const remaining = ramp + cruise + peak / brake - dt;
+  if (remaining <= 1e-8) return { x: goal, velocity: 0 };
+  if (dt < ramp) {
+    const next = x + dir * (v + a * dt / 2) * dt;
+    return { x: clampTownX(next), velocity: next === clampTownX(next) ? dir * (v + a * dt) : 0 };
+  }
+  if (dt < ramp + cruise) return { x: x + dir * (run + peak * (dt - ramp)), velocity: dir * peak };
+  return { x: goal - dir * brake * remaining ** 2 / 2, velocity: dir * brake * remaining };
+}
+
 const park = PLACES.find((p) => p.kind === 'park');
 
 export const doorX = (p) => p.x + p.w / 2;

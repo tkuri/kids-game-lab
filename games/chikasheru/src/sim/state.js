@@ -42,6 +42,7 @@ export function createState(mode = 'normal', seed = 1) {
       map: null,
     },
     player: { look: defaultLook(), f: 0, x: 14.5, where: 'base', townX: 260 },
+    garage: { cars: [], current: null, riding: false },
     pets: [],
     people: {},
     jobs: {},
@@ -49,8 +50,8 @@ export function createState(mode = 'normal', seed = 1) {
     missions: { done: [] },
     collection: { furniture: [], treasures: [], dishes: [], flowers: [], pets: [], outfits: ['hoodie'] },
     achievements: [],
-    stats: { jobs: 0, played: 0, photos: 0, heists: 0, invites: 0, crafted: 0, gameBest: 0, danceBest: 0, sleeps: 0, skyVisits: 0, flights: 0, skyExpanded: 0 },
-    daily: { day: 1, park: [], puffs: [], puffOrigin: null, heist: false, radar: false, visitors: [], talked: [] },
+    stats: { driveDistance: 0, jobs: 0, played: 0, photos: 0, heists: 0, invites: 0, crafted: 0, gameBest: 0, danceBest: 0, sleeps: 0, skyVisits: 0, flights: 0, skyExpanded: 0 },
+    daily: { day: 1, park: [], islands: [], puffs: [], puffOrigin: null, heist: false, radar: false, visitors: [], talked: [] },
     garden: {},
   };
   if (creator) unlockEverything(state);

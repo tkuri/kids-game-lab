@@ -1,4 +1,7 @@
 // The town above: a sunny street of shops, a park, friends walking around, and the hatch home.
+import { carById, DRIVE_GOAL, WALK_SPEED } from '../data/cars.js';
+import { drawCar } from '../render/car.js';
+import { carList } from '../panels/cars.js';
 import { TREASURES, JOBS } from '../data/world.js';
 import { isNight, shopOpen, earn } from '../sim/progress.js';
 import { addToCollection } from '../sim/state.js';
@@ -8,7 +11,7 @@ import { drawSkyHouse, SKY_HOUSE_LADDERS } from '../render/sky-house.js';
 import { SKY_LADDERS } from '../sim/sky.js';
 import { noticeSky } from './activities.js';
 import { drawTownSky, drawTownFar, drawTownGround } from '../render/town-view.js';
-import { PLACES, TOWN_W, clampTownX, placeAt, doorX, townPeople, townSparkles, stepTownPeople } from '../sim/town.js';
+import { driveStep, PLACES, TOWN_W, clampTownX, placeAt, doorX, townPeople, townSparkles, stepTownPeople } from '../sim/town.js';
 import { sfx } from '../audio.js';
 import { $, el, toast, panelOpen, openPanel, closePanel, button } from '../ui.js';
 import { openShop, openTalk } from '../panels/shop.js';
@@ -16,7 +19,8 @@ import { openShop, openTalk } from '../panels/shop.js';
 export { PLACES, TOWN_W } from '../sim/town.js';
 
 export function townScene(app) {
-  const player = { x: 260, facing: 1, action: 'idle', phase: 0, target: null, then: null };
+  const player = { velocity: 0, x: 260, facing: 1, action: 'idle', phase: 0, target: null, then: null };
+  let carCount = 0;
   let camX = 0;
   let scale = 1;
   let groundY = 0;
@@ -41,7 +45,7 @@ export function townScene(app) {
   }
 
   function walkTo(x, then = null) {
-    player.target = Math.max(80, Math.min(TOWN_W - 80, x));
+    player.target = clampTownX(x);
     player.then = then;
   }
 
@@ -54,6 +58,7 @@ export function townScene(app) {
 
   function callSkyHouse() {
     const s = S();
+    player.velocity = 0;
     player.target = null;
     player.then = null;
     if (app.settings.reduced || Math.abs(s.sky.x - player.x) < 2 && !skyApproach) {
@@ -98,7 +103,7 @@ export function townScene(app) {
         return;
       }
       sfx('door');
-      openShop(app, p.shop);
+      openShop(app, p.shop, ride);
     }
   }
 
@@ -140,6 +145,10 @@ export function townScene(app) {
       walkTo(doorX(p), () => enterPlace(p));
       return;
     }
+    if (s.garage.riding && Math.abs(wx - player.x) < 70 && wy > -68 && wy < 25) {
+      horn();
+      return;
+    }
     walkTo(wx);
   }
 
@@ -175,6 +184,63 @@ export function townScene(app) {
     app.after();
   }
 
+  function horn() {
+    sfx('horn');
+    toast('プップー♪');
+    for (const n of people) {
+      if (Math.abs(n.x - player.x) < 320) n.cheer = 1.6;
+    }
+  }
+
+  function ride(id) {
+    const garage = S().garage;
+    garage.riding = Boolean(id);
+    if (id) garage.current = id;
+    player.velocity = 0;
+    player.target = null;
+    player.then = null;
+    buildBar();
+    app.after();
+    if (id) toast('くるまを タップか Hで プップー♪');
+  }
+
+  function buildBar() {
+    const s = S();
+    const { cars, current, riding } = s.garage;
+    carCount = cars.length;
+    const bar = $('#bar');
+    const b = (ico, label, fn, cls = '', action = label) => el('button', { type: 'button', class: cls, onclick: fn, 'data-action': action }, el('span', { class: 'ico' }, ico), label);
+    bar.replaceChildren(
+      b('🏠', 'きちへ', () => walkTo(doorX(PLACES[0]), () => enterPlace(PLACES[0])), 'main', 'home'),
+      ...(s.sky.arrived ? [b('☁', 'そらへ', callSkyHouse, '', 'sky')] : []),
+      carCount
+        ? b(riding ? '🚶' : '🚗', riding ? 'おりる' : 'くるまに のる', () => ride(riding ? null : current), '', 'car')
+        : b('🚗', 'くるまや', () => travel(PLACES.find((p) => p.shop?.id === 'kuruma')), '', 'car'),
+      ...(carCount > 1 ? [b('🔁', 'のりかえ', () => openPanel('のりかえ', (body) => {
+        body.append(carList(app, ride, true));
+      }), '', 'switch-car')] : []),
+      b('🗺', 'まちの ちず', () => openMap(), '', 'map'),
+      b('🎒', 'もちもの', () => import('../panels/menu.js').then((m) => m.openBag(app)), '', 'bag'),
+    );
+  }
+
+  function drive(s, dir, dt) {
+    const before = player.x;
+    const car = carById(s.garage.current);
+    Object.assign(player, driveStep(player, dir, car.speed, dt));
+    camX += player.x - before;
+    const distance = Math.abs(player.x - before);
+    if (distance) {
+      player.facing = Math.sign(player.x - before);
+      const previous = s.stats.driveDistance;
+      s.stats.driveDistance += distance;
+      if (previous < DRIVE_GOAL && s.stats.driveDistance >= DRIVE_GOAL) app.after();
+      for (const n of people) {
+        if (Math.abs(n.x - player.x) < 195) n.cheer = 0.9;
+      }
+    }
+  }
+
   return {
     enter(params = {}) {
       layout();
@@ -197,14 +263,8 @@ export function townScene(app) {
       }
       people = townPeople(s);
       makeSparkles();
-      const bar = $('#bar');
-      const b = (ico, label, fn, cls = '', action = label) => el('button', { type: 'button', class: cls, onclick: fn, 'data-action': action }, el('span', { class: 'ico' }, ico), label);
-      bar.replaceChildren(
-        b('🏠', 'きちへ', () => walkTo(doorX(PLACES[0]), () => enterPlace(PLACES[0])), 'main', 'home'),
-        ...(s.sky.arrived ? [b('☁', 'そらへ', callSkyHouse, '', 'sky')] : []),
-        b('🗺', 'まちの ちず', () => openMap(), '', 'map'),
-        b('🎒', 'もちもの', () => import('../panels/menu.js').then((m) => m.openBag(app)), '', 'bag'),
-      );
+      player.velocity = 0;
+      buildBar();
       $('#where').textContent = s.mode === 'creator' ? '🏙 まち（じゆうモード）' : '🏙 まち';
       app.after();
     },
@@ -217,37 +277,46 @@ export function townScene(app) {
       if (updateSkyHouse(dt)) return;
       const left = app.keys.has('arrowleft') || app.keys.has('a');
       const right = app.keys.has('arrowright') || app.keys.has('d');
-      if ((left || right) && !panelOpen()) {
+      if (carCount !== s.garage.cars.length) buildBar();
+      const dir = panelOpen() ? 0 : right ? 1 : left ? -1 : 0;
+      if (dir) {
         player.target = null;
         player.then = null;
-        const dir = right ? 1 : -1;
-        player.x = Math.max(80, Math.min(TOWN_W - 80, player.x + dir * dt * 320));
-        player.facing = dir;
-        player.action = 'walk';
-        player.phase += dt * 12;
-      } else if (player.target !== null) {
-        const d = player.target - player.x;
-        if (Math.abs(d) < 4) {
-          player.target = null;
-          player.action = 'idle';
-          const fn = player.then;
-          player.then = null;
-          fn?.();
-        } else {
-          player.facing = Math.sign(d);
-          player.x += Math.sign(d) * Math.min(Math.abs(d), dt * 300);
-          player.action = 'walk';
+      }
+      if (s.garage.riding) {
+        drive(s, dir, dt);
+      } else {
+        const delta = dir ? dir * dt * WALK_SPEED : (player.target ?? player.x) - player.x;
+        player.action = delta ? 'walk' : 'idle';
+        if (delta) {
+          player.facing = Math.sign(delta);
           player.phase += dt * 12;
+          player.x = !dir && Math.abs(delta) <= dt * WALK_SPEED
+            ? player.target : clampTownX(player.x + player.facing * dt * WALK_SPEED);
         }
-      } else player.action = 'idle';
+      }
+      if (player.target === player.x) {
+        const fn = player.then;
+        player.target = null;
+        player.then = null;
+        player.action = 'idle';
+        fn?.();
+      }
+      for (const n of people) n.cheer = Math.max(0, (n.cheer || 0) - dt);
       stepTownPeople(people, dt);
       const k = app.settings.reduced ? 1 : Math.min(1, dt * 4);
-      camX += (player.x - camX) * k;
+      if (s.garage.riding) {
+        const lead = Math.min(130, app.w / scale * 0.18);
+        const aim = player.x + lead * player.velocity / 1200;
+        camX += (aim - camX) * (app.settings.reduced ? 1 : 1 - Math.exp(-dt * 15));
+        camX = Math.max(player.x - lead, Math.min(player.x + lead, camX));
+      } else camX += (player.x - camX) * k;
       camX = Math.max(app.w / 2 / scale, Math.min(TOWN_W - app.w / 2 / scale, camX));
       const near = placeAt(player.x);
       if (near?.kind === 'shop') $('#where').textContent = `${near.shop.icon} ${near.shop.name}の まえ`;
       else if (near?.kind === 'park') $('#where').textContent = '🌳 こうえん';
       else if (near?.kind === 'hatch') $('#where').textContent = '🏠 ひみつきちの いりぐち';
+      else $('#where').textContent = '🏙 まち';
       s.player.townX = Math.round(player.x);
     },
     draw(ctx) {
@@ -264,9 +333,16 @@ export function townScene(app) {
           });
         },
         foreground: (ctx) => {
-          drawPerson(ctx, player.x, 0, 1.05, s.player.look, { t, facing: player.facing, action: player.action, phase: player.phase, blink: t % 3.1 < 0.12, reduced: app.settings.reduced });
-          // A following pet trots behind.
           const pet = s.pets.find((p) => p.follow && !p.egg);
+          if (s.garage.riding) {
+            const car = s.garage.cars.find((c) => c.id === s.garage.current);
+            drawCar(ctx, player.x, 22, car, {
+              t, facing: player.facing, angle: s.stats.driveDistance / 15, velocity: player.velocity,
+              look: s.player.look, pet: pet?.kind, reduced: app.settings.reduced, night: isNight(s),
+            });
+            return;
+          }
+          drawPerson(ctx, player.x, 0, 1.05, s.player.look, { t, facing: player.facing, action: player.action, phase: player.phase, blink: t % 3.1 < 0.12, reduced: app.settings.reduced });
           if (pet) drawPet(ctx, player.x - player.facing * 56, 0, 1.1, pet.kind, { t, facing: player.facing, action: player.action === 'walk' ? 'walk' : 'idle' });
         },
       });
@@ -292,6 +368,7 @@ export function townScene(app) {
     },
     key(e) {
       const k = e.key.toLowerCase();
+      if (k === 'h' && !e.repeat && S().garage.riding) horn();
       if (k === ' ' || k === 'enter' || k === 'arrowup' || k === 'w') {
         const p = placeAt(player.x);
         const n = people.find((o) => Math.abs(o.x - player.x) < 60);
@@ -305,6 +382,15 @@ export function townScene(app) {
   };
 
   // Quick travel: hop next to the chosen place, then walk the last few steps.
+  function travel(p) {
+    player.velocity = 0;
+    player.x = clampTownX(doorX(p) - 120);
+    camX = player.x;
+    walkTo(doorX(p), () => {
+      if (p.kind !== 'park') enterPlace(p);
+    });
+  }
+
   function openMap() {
     openPanel('まちの ちず', (body) => {
       body.append(el('p', {}, 'いきたい ところを えらぶと すぐ いけるよ。'));
@@ -321,9 +407,7 @@ export function townScene(app) {
         const job = p.kind === 'shop' && JOBS[p.shop.id] ? '（おしごと）' : '';
         grid.append(button(`${label}${job}`, () => {
           closePanel();
-          player.x = Math.max(80, doorX(p) - 120);
-          camX = player.x;
-          walkTo(doorX(p), () => (p.kind === 'park' ? null : enterPlace(p)));
+          travel(p);
         }, 'btn'));
       }
       body.append(grid);

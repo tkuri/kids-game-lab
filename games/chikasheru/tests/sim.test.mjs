@@ -245,3 +245,16 @@ test('セーブの しゅうふく: かさなった かぐは そうこへ、き
   assert.equal(fixed.inv.furniture.bed_small, 1);
   assert.ok(fixed.stats.jobs === 0, 'たりない フィールドを おぎなう');
 });
+
+test('地下と空の右端で分割・結合できる', () => {
+  const s = createState();
+  for (const [base, width, height] of [[s.base, 12, 8], [s.sky.base, 18, 4]]) {
+    assert.equal(base.grid.length, height);
+    assert.equal(base.grid[0].length, width);
+    const f = height - 1;
+    base.grid[f].fill(Object.keys(base.rooms).map(Number)[0], width - 2);
+    assert.ok(splitRoom(base, f, width - 1).ok);
+    assert.ok(mergeRooms(base, f, width - 1).ok);
+    assert.equal(segments(base, f).at(-1).x1, width * 3);
+  }
+});

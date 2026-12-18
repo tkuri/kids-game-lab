@@ -68,6 +68,10 @@ const SFX = {
   dig: () => tone(140 + Math.random() * 40, 0.1, 'sawtooth', 0.12),
   crit: () => { tone(220, 0.08, 'sawtooth', 0.14); tone(1200, 0.1, 'triangle', 0.15, 0.03); },
   find: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.2, 'sine', 0.22, i * 0.08)),
+  horn: () => {
+    tone(523, 0.11, 'triangle', 0.2);
+    tone(659, 0.24, 'triangle', 0.2, 0.15);
+  },
   door: () => { tone(330, 0.2, 'triangle', 0.15); tone(440, 0.2, 'triangle', 0.15, 0.12); },
   jump: () => tone(500 + Math.random() * 100, 0.1, 'sine', 0.18),
   splash: () => { for (let i = 0; i < 4; i++) tone(800 + Math.random() * 800, 0.05, 'sine', 0.06, i * 0.02); },

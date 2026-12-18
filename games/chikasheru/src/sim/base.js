@@ -2,7 +2,7 @@
 // Pure data in, data out. No DOM here.
 import { FURNITURE, CONNECTORS, TOOLS } from '../data/catalog.js';
 import {
-  BLOCK_TILES, COLS, FLOORS_DEEP, TILES, ROOM_TILES_H, START_BLOCKS, ENTRANCE_X,
+  BLOCK_TILES, COLS, FLOORS_DEEP, ROOM_TILES_H, START_BLOCKS, ENTRANCE_X,
   ROCKS, TREASURES, CAVES, BLUEPRINT_ORDER,
 } from '../data/world.js';
 import { rngFor, randInt } from './rng.js';
@@ -43,7 +43,8 @@ export function createBase() {
 
 export const exitFloor = (base) => base.kind === 'sky' ? base.grid.length : -1;
 export const blockOf = (x) => Math.floor(x / BLOCK_TILES);
-export const isOpen = (base, f, b) => Number.isInteger(f) && Number.isInteger(b) && f >= 0 && f < base.grid.length && b >= 0 && b < COLS && base.grid[f][b] !== SOLID;
+export const colsOf = (base) => base.grid[0].length;
+export const isOpen = (base, f, b) => Number.isInteger(f) && Number.isInteger(b) && f >= 0 && f < base.grid.length && b >= 0 && b < colsOf(base) && base.grid[f][b] !== SOLID;
 export const roomIdAt = (base, f, b) => (isOpen(base, f, b) && base.grid[f][b] > 0 ? base.grid[f][b] : null);
 export const roomAtTile = (base, f, x) => roomIdAt(base, f, blockOf(x));
 
@@ -141,7 +142,7 @@ export function hintAt(state, f, b) {
 
 export function canDig(state, f, b) {
   const base = state.base;
-  if (state.player?.where === 'sky' || base.kind === 'sky' || f < 0 || f >= base.grid.length || b < 0 || b >= COLS) return { ok: false, reason: 'ここは ほれないよ' };
+  if (state.player?.where === 'sky' || base.kind === 'sky' || f < 0 || f >= base.grid.length || b < 0 || b >= colsOf(base)) return { ok: false, reason: 'ここは ほれないよ' };
   if (isOpen(base, f, b)) return { ok: false, reason: 'もう ほってあるよ' };
   if (!adjacentOpen(base, f, b)) return { ok: false, reason: 'となりから ほってね' };
   const rock = rockAt(f);
@@ -245,7 +246,7 @@ export function splitRoom(base, f, b) {
   if (itemCrosses(base, f, b * BLOCK_TILES)) return { ok: false, reason: 'かぐが じゃまで かべを つくれないよ' };
   const newId = base.nextRoom++;
   base.rooms[newId] = { ...base.rooms[id], name: '', cave: undefined };
-  for (let x = b; x < COLS && base.grid[f][x] === id; x++) base.grid[f][x] = newId;
+  for (let x = b; x < colsOf(base) && base.grid[f][x] === id; x++) base.grid[f][x] = newId;
   return { ok: true, room: newId };
 }
 
@@ -253,7 +254,7 @@ export function mergeRooms(base, f, b) {
   const l = roomIdAt(base, f, b - 1);
   const r = roomIdAt(base, f, b);
   if (!l || !r || l === r) return { ok: false, reason: 'となりの へやと つなげられるよ' };
-  for (let x = b; x < COLS && base.grid[f][x] === r; x++) base.grid[f][x] = l;
+  for (let x = b; x < colsOf(base) && base.grid[f][x] === r; x++) base.grid[f][x] = l;
   if (!roomBlocks(base, r).length) delete base.rooms[r];
   const door = base.secretDoors.findIndex((d) => d.f === f && d.b === b);
   let refund = false;
@@ -299,7 +300,7 @@ export function itemsOnTop(base, it) {
 
 export function canPlace(base, def, f, x, y, ignore = []) {
   if (!def) return { ok: false, reason: '？' };
-  if (f < 0 || f >= base.grid.length || x < 0 || x + def.w > TILES || y < 0 || y + def.h > ROOM_TILES_H) return { ok: false, reason: 'はみだしちゃう' };
+  if (f < 0 || f >= base.grid.length || x < 0 || x + def.w > colsOf(base) * BLOCK_TILES || y < 0 || y + def.h > ROOM_TILES_H) return { ok: false, reason: 'はみだしちゃう' };
   const room = roomAtTile(base, f, x);
   if (!room) return { ok: false, reason: 'へやの なかに おいてね' };
   for (let tx = x; tx < x + def.w; tx++) {
@@ -389,7 +390,7 @@ export function itemAtPoint(base, f, tx, ty, layers = ['ceil', 'main', 'back', '
 export function canPlaceConnector(base, type, x, top, bottom, ignoreUid = null) {
   const def = CONNECTORS[type];
   if (!def) return { ok: false, reason: '？' };
-  if (top < 0 || bottom <= top || bottom >= base.grid.length || x < 0 || x >= TILES) return { ok: false, reason: '2つの かいを つないでね' };
+  if (top < 0 || bottom <= top || bottom >= base.grid.length || x < 0 || x >= colsOf(base) * BLOCK_TILES) return { ok: false, reason: '2つの かいを つないでね' };
   for (let f = top; f <= bottom; f++) {
     if (!isOpen(base, f, blockOf(x))) return { ok: false, reason: base.kind === 'sky' ? `${base.grid.length - f}かいの くもを ひろげてね` : `ちか${f + 1}かいを ほってね` };
     const blocked = base.items.some((it) => {
@@ -423,8 +424,8 @@ export function removeConnector(base, uid) {
 export function segments(base, f) {
   const out = [];
   let start = null;
-  for (let b = 0; b <= COLS; b++) {
-    const open = b < COLS && isOpen(base, f, b);
+  for (let b = 0; b <= colsOf(base); b++) {
+    const open = b < colsOf(base) && isOpen(base, f, b);
     if (open && start === null) start = b;
     if (!open && start !== null) {
       out.push({ f, x0: start * BLOCK_TILES, x1: b * BLOCK_TILES });

@@ -1,4 +1,5 @@
 // Shops and conversations: work, buy, talk, and the comedic "こっそり…" event.
+import { carList } from './cars.js';
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, SECRET_DOOR, TOOLS, STAT_KEYS, STAT_ICONS, shopItems } from '../data/catalog.js';
 import { JOBS, SHOPS, OUTFITS, ACCESSORIES, PETS, TREASURES } from '../data/world.js';
 import {
@@ -106,7 +107,7 @@ export function openJobs(app, back) {
   });
 }
 
-export function openShop(app, shop, startTab) {
+export function openShop(app, shop, ride) {
   const s = app.state;
   const tabs = [];
   if (shop.adventure) tabs.push(['adventure', 'たからを いただく！']);
@@ -114,7 +115,7 @@ export function openShop(app, shop, startTab) {
   if (!shop.adventure) tabs.push(['buy', 'かう']);
   tabs.push(['talk', 'はなす']);
   if (!shop.adventure) tabs.push(['sneak', 'こっそり…']);
-  let tab = startTab || tabs[0][0];
+  let tab = tabs[0][0];
   let talked = null;
 
   const render = (body) => {
@@ -133,7 +134,10 @@ export function openShop(app, shop, startTab) {
       }, label))),
     );
     if (tab === 'work') renderWork(body);
-    if (tab === 'buy') renderBuy(body);
+    if (tab === 'buy') {
+      if (shop.id === 'kuruma') body.append(carList(app, ride));
+      else renderBuy(body);
+    }
     if (tab === 'talk') renderTalk(body);
     if (tab === 'sneak') renderSneak(body);
     if (tab === 'adventure') renderAdventure(body);
@@ -239,7 +243,7 @@ export function openShop(app, shop, startTab) {
           app.after();
           closePanel();
         }, 'btn')),
-      el('p', { class: 'note' }, 'ほんとうに たからを いただきたいなら… まちの はしの 「おもちゃのやかた」へ！'),
+      el('p', { class: 'note' }, 'ほんとうに たからを いただきたいなら… 「おもちゃのやかた」へ！'),
     );
   }
 

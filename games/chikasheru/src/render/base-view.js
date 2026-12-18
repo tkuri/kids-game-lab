@@ -1,7 +1,7 @@
 // Draws the underground cross-section: earth, tunnels, rooms, connectors, furniture and people.
 import { FURNITURE, LIGHTS, CONNECTORS } from '../data/catalog.js';
 import { COLS, FLOORS_DEEP, BLOCK_TILES, TILES, TREASURES } from '../data/world.js';
-import { isOpen, roomIdAt, wallState, hintAt, rockAt, canDig } from '../sim/base.js';
+import { colsOf, isOpen, roomIdAt, wallState, hintAt, rockAt, canDig } from '../sim/base.js';
 import { skyExpandable, PUFF_COST } from '../sim/sky.js';
 import { roomName } from '../sim/score.js';
 import { drawItem } from './furniture.js';
@@ -14,13 +14,14 @@ export const SURF = 210;
 export const SLAB = 36;
 export const ROOM_H = TILE * 3;
 export const PITCH = ROOM_H + SLAB;
-export const WORLD_W = TILES * TILE;
+export const worldWidth = (base) => colsOf(base) * BLOCK_W;
+const WORLD_W = TILES * TILE;
 export const WORLD_H = SURF + FLOORS_DEEP * PITCH + 50;
 export const BLOCK_W = BLOCK_TILES * TILE;
 
 export const roomTop = (f) => SURF + f * PITCH + SLAB;
 export const floorY = (f) => roomTop(f) + ROOM_H;
-export const groundOfSky = floorY(1) + 245;
+export const groundOfSky = floorY(3) + 245;
 export const SKY_WORLD_H = groundOfSky + 45;
 
 // ---------- patterns ----------
@@ -153,7 +154,7 @@ function drawSurface(ctx, state, t, night) {
 function roomRuns(base, f) {
   const runs = [];
   let cur = null;
-  for (let b = 0; b < COLS; b++) {
+  for (let b = 0; b < colsOf(base); b++) {
     const v = base.grid[f][b];
     if (cur && v === cur.v && v !== 0) cur.b1 = b;
     else {
@@ -256,7 +257,7 @@ function drawRoomFront(ctx, state, base, run, f, t, opts) {
 function drawWallsAndDoors(ctx, base, f, opts) {
   const top = roomTop(f);
   const bottom = floorY(f);
-  for (let b = 0; b <= COLS; b++) {
+  for (let b = 0; b <= colsOf(base); b++) {
     const x = b * BLOCK_W;
     const lOpen = isOpen(base, f, b - 1);
     const rOpen = isOpen(base, f, b);
@@ -296,7 +297,7 @@ function drawWallsAndDoors(ctx, base, f, opts) {
 function drawSlabs(ctx, base) {
   // Floors between levels: thin edges under open spaces so rooms read like a dollhouse.
   for (let f = 0; f < base.grid.length; f++) {
-    for (let b = 0; b < COLS; b++) {
+    for (let b = 0; b < colsOf(base); b++) {
       if (!isOpen(base, f, b)) continue;
       const x = b * BLOCK_W;
       ctx.fillStyle = 'rgba(90,60,40,.35)';
@@ -364,19 +365,20 @@ function drawConnector(ctx, c, t, opts) {
 }
 
 function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
+  const width = worldWidth(base);
   const g = ctx.createLinearGradient(0, 0, 0, SKY_WORLD_H);
   g.addColorStop(0, night ? '#202e67' : '#68bdf3');
   g.addColorStop(1, night ? '#776da8' : '#eaf6ff');
   ctx.fillStyle = g;
   ctx.fillRect(view.x - 1, view.y - 1, view.w + 2, view.h + 2);
   if (night) {
-    circ(ctx, WORLD_W * 0.72, 101, 37, '#fff0b8', null);
-    circ(ctx, WORLD_W * 0.72 + 15, 89, 32, '#2b3a75', null);
-    for (let i = 0; i < 55; i++) sparkle(ctx, hash(1, i) % WORLD_W, 24 + hash(2, i) % (groundOfSky - 100), 2 + i % 4, '#fff1ca');
+    circ(ctx, width * 0.72, 101, 37, '#fff0b8', null);
+    circ(ctx, width * 0.72 + 15, 89, 32, '#2b3a75', null);
+    for (let i = 0; i < 55; i++) sparkle(ctx, hash(1, i) % width, 24 + hash(2, i) % (groundOfSky - 100), 2 + i % 4, '#fff1ca');
   }
 
   const scale = 0.34;
-  const camX = state.sky.x + (view.x + view.w / 2 - WORLD_W / 2) / scale;
+  const camX = state.sky.x + (view.x + view.w / 2 - width / 2) / scale;
   const town = { camX, scale, groundY: groundOfSky, width: view.w + 2, height: view.y + view.h + 2, grass: true };
   ctx.save();
   ctx.translate(view.x - 1, 0);
@@ -385,21 +387,21 @@ function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
   ctx.restore();
 
   const top = roomTop(0);
-  const bottom = floorY(1);
+  const bottom = floorY(3);
   const shadow = night ? '#9cadd8' : '#c3e9fa';
   const white = night ? '#d8e4ff' : '#f8fdff';
-  box(ctx, 16, top - 25, WORLD_W - 32, bottom - top + 54, 66, shadow, null);
-  box(ctx, 12, top - 27, WORLD_W - 24, bottom - top + 43, 62, white, null);
-  for (let x = 47, i = 0; x < WORLD_W; x += 66, i++) {
+  box(ctx, 16, top - 25, width - 32, bottom - top + 54, 66, shadow, null);
+  box(ctx, 12, top - 27, width - 24, bottom - top + 43, 62, night ? '#bdccef' : '#deefff', null);
+  for (let x = 47, i = 0; x < width; x += 66, i++) {
     const bob = reduced ? 0 : Math.sin(t * 0.8 + i * 0.8) * 4;
     const r = 37 + hash(i, 13) % 18;
     circ(ctx, x, top - 19 + bob, r, white, null);
   }
   // Paint each whole layer first so adjacent puffs cannot cover one another's shadow.
-  const count = Math.floor((WORLD_W - 88) / 63);
+  const count = Math.floor((width - 88) / 63);
   for (const color of [shadow, white]) {
     for (let i = 0; i <= count; i++) {
-      const x = 44 + i * (WORLD_W - 88) / count;
+      const x = 44 + i * (width - 88) / count;
       const distance = Math.min(i, count - i);
       const r = 36 + hash(distance, 37) % 9;
       const bob = reduced ? 0 : Math.sin(t * 0.8) * 2;
@@ -407,14 +409,14 @@ function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
     }
   }
   for (let y = top + 27; y < bottom; y += 58) {
-    for (const x of [35, WORLD_W - 35]) circ(ctx, x, y, 42, white, null);
+    for (const x of [35, width - 35]) circ(ctx, x, y, 42, white, null);
   }
   for (let f = 0; f < base.grid.length; f++) {
-    for (let b = 0; b < COLS; b++) {
+    for (let b = 0; b < colsOf(base); b++) {
       if (isOpen(base, f, b)) continue;
       const x = b * BLOCK_W + BLOCK_W / 2;
       const y = roomTop(f) + ROOM_H / 2;
-      const bob = reduced ? 0 : Math.sin(t + b) * 3;
+      const bob = reduced ? 0 : Math.sin(t + b + f) * 3;
       for (const color of [shadow, white]) {
         const lift = color === shadow ? 8 : 0;
         circ(ctx, x - 36, y + bob + lift + 4, 28, color, null);
@@ -476,7 +478,7 @@ export function drawBase(ctx, state, opts) {
 
 function drawHints(ctx, state, base, t, opts) {
   for (let f = 0; f < base.grid.length; f++) {
-    for (let b = 0; b < COLS; b++) {
+    for (let b = 0; b < colsOf(base); b++) {
       const h = hintAt(state, f, b);
       if (!h) continue;
       drawHintIcon(ctx, b * BLOCK_W + BLOCK_W / 2, roomTop(f) + ROOM_H / 2, h, t, opts.reduced, 0.75);
@@ -510,13 +512,18 @@ export function drawHintIcon(ctx, cx, cy, h, t, reduced, alpha = 1) {
 
 function drawBuildOverlay(ctx, state, base, opts, t) {
   for (let f = 0; f < base.grid.length; f++) {
-    for (let b = 0; b < COLS; b++) {
+    for (let b = 0; b < colsOf(base); b++) {
       const x = b * BLOCK_W;
       const y = roomTop(f);
       const open = isOpen(base, f, b);
       if (!open && base.kind === 'sky') {
         if (skyExpandable(base, f, b)) {
           box(ctx, x + 6, y + 6, BLOCK_W - 12, ROOM_H - 12, 16, 'rgba(82,151,208,.22)', '#fff', 4);
+          if (base.connectors.some((c) => c.fixed && c.top === f + 1 && Math.floor(c.x / BLOCK_TILES) === b)) {
+            const cx = x + BLOCK_W / 2;
+            for (const dx of [-9, 9]) line(ctx, cx + dx, y + 13, cx + dx, y + 43, '#945630', 4);
+            for (let dy = 18; dy <= 38; dy += 10) line(ctx, cx - 9, y + dy, cx + 9, y + dy, '#b67440', 3);
+          }
           text(ctx, '☁ ひろげる', x + BLOCK_W / 2, y + ROOM_H / 2 - 8, { size: 19, color: '#315e86' });
           text(ctx, `（かけら${PUFF_COST}）`, x + BLOCK_W / 2, y + ROOM_H / 2 + 16, { size: 15, color: '#315e86' });
         }

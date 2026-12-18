@@ -224,3 +224,38 @@ body.in-game #bar button .ico { font-size: 20px; }
 .result-stars .on { color: #ffc93c; text-shadow: 0 3px 0 #d4962a; }
 .swatch-big { display: block; width: 64px; height: 48px; border-radius: 12px; border: 3px solid #fff; box-shadow: 0 2px 0 rgba(91,64,51,.2); }
 .big-ico { font-size: 40px; line-height: 1.2; }
+
+body.in-sky:has(#bar [data-action="secret"]) #where { display: none; }
+@media (max-height: 480px) and (min-width: 720px) {
+  body.in-sky:has(#bar [data-action="secret"]) #tray { bottom: 0; right: 54%; }
+  body.in-sky:has(#bar [data-action="secret"]) #bar { left: 46%; gap: 4px; }
+  body.in-sky:has(#bar [data-action="secret"]) #bar button { min-width: 52px; padding: 4px; font-size: 12px; }
+}
+
+/* Car showroom and town controls */
+.cars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.cars .card {
+  align-content: start;
+  padding-bottom: 14px;
+  background: linear-gradient(#dcf6ff, #fff 105px);
+}
+.cars canvas { width: min(100%, 180px); height: auto; }
+.cars .btn { font-size: 14px; min-height: 44px; width: 100%; padding-inline: 4px; margin-top: 4px; }
+.cars .meter span { filter: grayscale(1); opacity: .25; }
+.cars .shortfall { color: #99455a; padding: 10px 0; }
+#panel-body:has(.cars) .keeper { grid-template-columns: 68px 1fr; }
+#panel-body:has(.cars) .keeper canvas { width: 68px; height: 68px; }
+.tabs-line button { min-height: 44px; }
+@media (max-width: 580px) {
+  .cars { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .cars .card { font-size: 12px; padding-inline: 3px; }
+  #bar:has([data-action="car"]) { gap: 3px; padding-inline: 5px; }
+  #bar:has([data-action="car"]) button {
+    flex: 1; min-width: 44px; padding-inline: 0; font-size: 11px; border-radius: 14px;
+  }
+}
