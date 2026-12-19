@@ -1,9 +1,9 @@
 // Shop jobs: bouquets, pet care, styling, furniture assembly, prize sorting.
 import { drawPerson, drawPet } from '../render/character.js';
-import { box, circ, ell, line, poly, text, heart, shade, OUT } from '../render/paint.js';
+import { gradient, box, circ, ell, line, poly, text, heart, shade, OUT } from '../render/paint.js';
 import { starsFromScore, bouquetOrder, bouquetDone, FLOWER_COLORS, outfitScore } from '../sim/minigames.js';
 import { pick, shuffle } from '../sim/rng.js';
-import { bg, hit, uiButton, bubble, emoji, randomLook, counter, unit } from './kit.js';
+import { shopWall, hit, uiButton, bubble, emoji, randomLook, counter, unit } from './kit.js';
 
 // ---------- おはなや ----------
 const FLOWER_HEX = { pink: '#ff9cc0', yellow: '#ffd84a', white: '#ffffff', blue: '#8cc8f2', red: '#ef4f64' };
@@ -70,8 +70,7 @@ export function hanaGame(g) {
     },
     draw(ctx) {
       const { u, counterY, buckets } = layout();
-      bg(ctx, g.w, g.h, '#fff0f5', '#fbe3ea');
-      for (let i = 0; i < 12; i++) drawFlower(ctx, (i * 131) % g.w, g.area.y + 30 + (i % 3) * 40, 0.8, FLOWER_COLORS[i % 5]);
+      shopWall(ctx, g, 'hana', '#fff0f5', '#fbe3ea');
       const cx = Math.max(70 * u, g.w * 0.15);
       drawPerson(ctx, cx, counterY + 34 * u, 2 * u, look, { t: g.t, action: wrap > 0 ? 'cheer' : 'idle', blink: g.t % 3 < 0.12, reduced: g.reduced });
       counter(ctx, g.w, counterY, '#9fd59a');
@@ -164,8 +163,8 @@ export function petGame(g) {
     },
     draw(ctx) {
       const { u, spots, tools } = layout();
-      bg(ctx, g.w, g.h, '#e8fbfa', '#fff3df');
-      ctx.fillStyle = '#ffe6c2';
+      shopWall(ctx, g, 'pet', '#e8fbfa', '#fff3df');
+      ctx.fillStyle = gradient(ctx, 0, spots[0].y - 10, 0, 100, '#d19b70', '#ffe6c2');
       ctx.fillRect(0, spots[0].y - 10, g.w, g.h);
       for (const s of spots) {
         ell(ctx, s.x, s.y + 6, 90 * u, 20 * u, '#f6cf9a', null);
@@ -288,7 +287,7 @@ export function fukuGame(g) {
     },
     draw(ctx) {
       const { u, px, py, gx, rowH, rows, done } = layout();
-      bg(ctx, g.w, g.h, '#f8f3ff', '#ebe3ff');
+      shopWall(ctx, g, 'fuku', '#f8f3ff', '#ebe3ff');
       ell(ctx, px, py + 6, 110 * u, 22 * u, '#d9ccf5', null);
       const shown = { ...look };
       chosen.forEach((c, r) => {
@@ -394,7 +393,7 @@ export function kaguGame(g) {
     },
     draw(ctx) {
       const { a, s, ox, oy, trayY } = layout();
-      bg(ctx, g.w, g.h, '#eef6ff', '#dce9f6');
+      shopWall(ctx, g, 'kagu', '#eef6ff', '#dce9f6');
       box(ctx, ox - 16, oy - 8, 232 * s, 216 * s, 14, '#ffffff', '#9cb8d8', 3);
       text(ctx, `${KAGU[idx % KAGU.length].name}の せっけいず`, ox + 100 * s, oy + 8, { size: 14, color: '#5b7fa8' });
       for (const sl of slots) {
@@ -404,7 +403,9 @@ export function kaguGame(g) {
         ctx.setLineDash([]);
       }
       for (const sl of slots) if (sl.filled) drawPart(ctx, sl, ox + sl.x * s, oy + sl.y * s, s);
-      box(ctx, 0, trayY, g.w, a.y + a.h - trayY, 0, 'rgba(201,141,88,.35)', null);
+      const bench = gradient(ctx, 0, trayY, 0, 105, '#bc8551', '#f7d6a9', '#ffe5c3');
+      box(ctx, 0, trayY, g.w, a.y + a.h - trayY, 0, bench, null);
+      line(ctx, 0, trayY, g.w, trayY, '#fff7da', 4);
       for (const p of parts) if (!p.placed && p !== held) drawPart(ctx, p, p.tx, p.ty, p.ts);
       if (held) drawPart(ctx, held, held.x - (held.w * s) / 2, held.y - (held.h * s) / 2, s);
       if (cheer > 0) text(ctx, 'かんせい！', g.w / 2, oy + 100 * s, { size: 40, color: '#ff5fa8', stroke: '#fff' });
@@ -542,10 +543,10 @@ export function gameCenterGame(g) {
     },
     draw(ctx) {
       const { u, machines } = layout();
-      bg(ctx, g.w, g.h, '#2e2a55', '#4b3b7c');
+      shopWall(ctx, g, 'game', '#2e2a55', '#4b3b7c');
       for (let i = 0; i < 30; i++) circ(ctx, (i * 97) % g.w, g.area.y + (i * 53) % (g.area.h * 0.6), 2, ['#ff7bd5', '#5ef0ff', '#ffe27a'][i % 3], null);
       for (const m of machines) {
-        const sx = shake[m.i] > 0 ? Math.sin(time * 60) * 5 : 0;
+        const sx = !g.reduced && shake[m.i] > 0 ? Math.sin(time * 60) * 5 : 0;
         const col = MACHINES[m.i][0];
         box(ctx, m.x + sx, m.y, m.w, m.h, 16, col);
         box(ctx, m.x + 10 + sx, m.y + 12, m.w - 20, m.h * 0.5, 10, 'rgba(255,255,255,.6)');

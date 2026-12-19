@@ -10,7 +10,7 @@ import { drawPerson, drawPet } from '../render/character.js';
 import { drawSkyHouse, SKY_HOUSE_LADDERS } from '../render/sky-house.js';
 import { SKY_LADDERS } from '../sim/sky.js';
 import { noticeSky } from './activities.js';
-import { drawTownSky, drawTownFar, drawTownGround } from '../render/town-view.js';
+import { drawTown } from '../render/town-view.js';
 import { driveStep, PLACES, TOWN_W, clampTownX, placeAt, doorX, townPeople, townSparkles, stepTownPeople } from '../sim/town.js';
 import { sfx } from '../audio.js';
 import { $, el, toast, panelOpen, openPanel, closePanel, button } from '../ui.js';
@@ -323,9 +323,7 @@ export function townScene(app) {
       const s = S();
       const t = app.t;
       const view = { camX, scale, groundY, width: app.w, height: app.h };
-      drawTownSky(ctx, s, view);
-      drawTownFar(ctx, s, view);
-      drawTownGround(ctx, s, view, {
+      drawTown(ctx, s, view, {
         t, reduced: app.settings.reduced, people, sparkles,
         behindPeople: (ctx) => {
           if (s.sky.arrived) drawSkyHouse(ctx, skyApproach?.x ?? s.sky.x, houseY(), houseScale, {
@@ -343,7 +341,7 @@ export function townScene(app) {
             return;
           }
           drawPerson(ctx, player.x, 0, 1.05, s.player.look, { t, facing: player.facing, action: player.action, phase: player.phase, blink: t % 3.1 < 0.12, reduced: app.settings.reduced });
-          if (pet) drawPet(ctx, player.x - player.facing * 56, 0, 1.1, pet.kind, { t, facing: player.facing, action: player.action === 'walk' ? 'walk' : 'idle' });
+          if (pet) drawPet(ctx, player.x - player.facing * 56, 0, 1.1, pet.kind, { t, reduced: app.settings.reduced, facing: player.facing, action: player.action === 'walk' ? 'walk' : 'idle' });
         },
       });
     },

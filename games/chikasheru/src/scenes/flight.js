@@ -1,3 +1,4 @@
+import { drawCloud } from '../render/scenery.js';
 
 import { FURNITURE } from '../data/catalog.js';
 import { ISLANDS, visitIsland, collectPuffs, FLIGHT_HEIGHT, FLIGHT_SPEED, skyPuffs, stepFlight, townNews } from '../sim/flight.js';
@@ -267,10 +268,12 @@ export function flightScene(app) {
         const cx = ((shift % span) + span) % span - 80;
         const cy = 45 + (i * 97) % Math.max(1, v.height - 120);
         const r = 13 + (i % 4) * 5;
-        const color = night ? 'rgba(189,196,255,.19)' : 'rgba(255,255,255,.54)';
-        ell(ctx, cx, cy + 7, r * 2.1, r * 0.56, color, null);
-        circ(ctx, cx - r * 0.8, cy, r * 0.65, color, null);
-        circ(ctx, cx + r * 0.38, cy - 4, r * 0.79, color, null);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(r / 25, r / 31);
+        ctx.globalAlpha = night ? 0.35 : 0.76;
+        drawCloud(ctx, 0, 0, night);
+        ctx.restore();
       }
       if (v.groundY < v.height + 400 * v.scale) {
         drawTownFar(ctx, s, v);

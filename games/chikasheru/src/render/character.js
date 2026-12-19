@@ -1,6 +1,6 @@
 // Characters: the heroine (ponytail + big smile from the child's drawing), shopkeepers with hats,
 // town friends and pets. Everything is drawn from shapes so outfits and colours can change.
-import { OUT, shade, circ, ell, box, line, poly, heart, star, sparkle, glow, paint, rr } from './paint.js';
+import { OUT, gradient, shade, circ, ell, box, line, poly, heart, star, sparkle, glow, paint } from './paint.js';
 
 const SKIN = '#ffe0c8';
 
@@ -10,45 +10,72 @@ function legs(ctx, pose, look) {
   const sock = look.outfit === 'swim' ? SKIN : '#fff8ee';
   for (const [dx, sw] of [[-7, swing], [7, -swing]]) {
     box(ctx, dx - 4 + sw * 0.4, -20, 8, 16, 3, sock);
-    box(ctx, dx - 6 + sw * 0.6, -7, 13, 8, 4, shoe);
+    const x = dx + sw * 0.6;
+    if (look.shoes === 'boots') box(ctx, x - 5, -12, 10, 10, 3, shoe);
+    box(ctx, x - 6, -7, 14, 8, 4, shoe);
+    line(ctx, x - 4, -1, x + 5, -1, '#fff5d9', 1.6);
+    line(ctx, x + 1, -5, x + 3, -5, '#ffffffbb', 1.5);
     if (look.shoes === 'ribbon') heart(ctx, dx + sw * 0.6, -5, 2.4, '#fff', null);
     if (look.shoes === 'rocket') glow(ctx, dx + sw * 0.6, 2, 8, '#8cf6ff', 0.6);
   }
 }
 
+// Only constant paths are cached. Pose and colour stay independent.
+const silhouettes = new Map();
+
+function shape(ctx, d, fill, stroke = OUT, width = 1.8) {
+  if (!silhouettes.has(d)) silhouettes.set(d, new Path2D(d));
+  const path = silhouettes.get(d);
+  ctx.fillStyle = fill;
+  ctx.fill(path);
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  }
+}
+
+// Keep the hue and deepen saturation in the shadow of pastel hair.
+function hairShadow(color) {
+  const rgb = color.slice(1).match(/../g).map(v => parseInt(v, 16));
+  const low = Math.min(...rgb);
+  const high = Math.max(...rgb);
+  const offset = Math.min(low * 0.38, (high - low) * 0.45);
+  return 'rgb(' + rgb.map(v => Math.round(v * 0.92 - offset)).join(',') + ')';
+}
+
+function hairPaint(ctx, c) {
+  return gradient(ctx, 0, -98, 0, 52, shade(c, 0.16), c, hairShadow(c));
+}
+
 function backHair(ctx, look, pose) {
   const c = look.hairColor;
-  const sway = Math.sin(pose.t * 3 + (pose.action === 'walk' ? pose.phase : 0)) * (pose.reduced ? 0 : 4);
-  ctx.save();
-  if (look.hair === 'pony' || look.hair === 'side') {
-    // The child's drawing: a big swishing ponytail.
-    const bx = look.hair === 'side' ? 20 : -16;
-    ctx.beginPath();
-    ctx.moveTo(bx + 4, -86);
-    ctx.bezierCurveTo(bx - 26, -80 + sway, bx - 30 + sway, -50, bx - 18 + sway * 1.5, -34);
-    ctx.bezierCurveTo(bx - 12 + sway, -44, bx - 10, -66, bx + 12, -74);
-    ctx.closePath();
-    paint(ctx, c);
-    line(ctx, bx - 6, -76, bx - 18 + sway, -46, shade(c, 0.25), 2);
-    circ(ctx, bx + 4, -82, 5, look.acc === 'ribbon' ? '#f26d9a' : '#ffd36b');
-  }
-  if (look.hair === 'twin') {
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(side * 22, -80);
-      ctx.bezierCurveTo(side * 40, -72 + sway * side, side * (38 + sway), -48, side * 28, -38);
-      ctx.bezierCurveTo(side * 26, -52, side * 24, -64, side * 18, -72);
-      ctx.closePath();
-      paint(ctx, c);
-      circ(ctx, side * 22, -80, 4, '#ffd36b');
+  const fill = hairPaint(ctx, c);
+  const twin = look.hair === 'twin';
+  if (twin || look.hair === 'pony' || look.hair === 'side') {
+    const sway = Math.sin(pose.t * 3 + (pose.action === 'walk' ? pose.phase : 0)) * 0.09;
+    for (const side of twin ? [-1, 1] : [look.hair === 'side' ? -1 : 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.translate(-16, twin ? -80 : -87);
+      ctx.rotate(sway * side);
+      if (twin) ctx.scale(0.79, 0.78);
+      shape(ctx, 'M5 4 C-4 -18 -32 -8 -29 19 C-27 31 -14 37 -25 48 Q-30 52 -34 47 Q-31 60 -18 53 Q-20 60 -28 61 C-9 68 -4 47 -10 32 Q-19 8 5 4Z',
+        gradient(ctx, -29, 2, 15, 44, shade(c, 0.18), c, hairShadow(c)));
+      shape(ctx, 'M-28 18 Q-30 -7 -10 -5 Q-22 -2 -24 15Z', '#ffcf9e88', null);
+      shape(ctx, 'M-22 23 Q-4 42 -20 51 Q-11 42 -22 23', '#ffffff40', null);
+      ell(ctx, -2, 0, 5, 7, look.acc === 'ribbon' ? '#f26d9a' : '#ffcd54');
+      ctx.restore();
     }
   }
   if (look.hair === 'long') {
-    rr(ctx, -27, -84, 54, 58, 18);
-    paint(ctx, c);
+    shape(ctx, 'M-27 -70 Q0 -112 27 -70 Q26 -40 34 -28 Q24 -20 19 -26 Q0 -17 -19 -26 Q-31 -21 -34 -30 Q-27 -36 -27 -70Z', fill);
   }
-  if (look.hair === 'bun') circ(ctx, 0, -96, 11, c);
-  ctx.restore();
+  if (look.hair === 'bun') {
+    ell(ctx, -5, -96, 14, 12, hairPaint(ctx, c));
+    shape(ctx, 'M-16 -98 Q-13 -108 -1 -106 Q-11 -102 -16 -98', '#ffdeb57a', null);
+  }
+  if (look.hair !== 'bald') ell(ctx, -1, -70, 28, 27, fill);
 }
 
 function outfitBody(ctx, look, pose) {
@@ -74,15 +101,16 @@ function outfitBody(ctx, look, pose) {
   }
   // Tops with pants or shorts.
   const pants = { overall: col, explorer: '#a0855b', future: '#2c3048', pajama: col, jacket: '#3c4a6b' }[o] || '#7d6aa8';
-  box(ctx, -13, -24, 26, 8, 3, pants);
+  for (const x of [-14, 0]) {
+    box(ctx, x, -25, 14, 12, 3, pants);
+    line(ctx, x + 2, -16, x + 12, -16, shade(pants, 0.3), 1.5);
+  }
   if (o === 'hoodie') {
     box(ctx, -15, -46, 30, 26, 9, col);
-    rr(ctx, -10, -50, 20, 9, 4);
-    paint(ctx, dark);
-    line(ctx, -3, -42, -4, -34, OUT, 1.4);
-    line(ctx, 3, -42, 4, -34, OUT, 1.4);
-    box(ctx, -8, -32, 16, 7, 3, dark, OUT, 1.2);
-    star(ctx, -8, -38, 3.5, '#ffd84a', OUT, 1);
+    box(ctx, -14, -24, 28, 5, 2, '#ffd164', OUT, 1.3);
+    shape(ctx, 'M-8 -31 H8 L11 -25 H-11Z', dark, OUT, 1);
+    star(ctx, -9, -34, 4.5, '#ffd84a', OUT, 1);
+    for (const x of [-3, 3]) line(ctx, x, -39, x + Math.sign(x), -31, OUT, 1.4);
   } else if (o === 'overall') {
     box(ctx, -14, -46, 28, 26, 8, '#fff8ee');
     box(ctx, -11, -38, 22, 18, 4, col);
@@ -129,6 +157,10 @@ function arms(ctx, look, pose) {
     left = 2.6 + Math.sin(pose.t * 10) * 0.2;
     right = -2.6 - Math.sin(pose.t * 10) * 0.2;
   }
+  if (pose.action === 'wave') {
+    left = 1.85;
+    right = -2.12;
+  }
   if (pose.action === 'dig') right = -1.2 - Math.abs(Math.sin(pose.t * 9)) * 1.2;
   if (pose.action === 'work' || pose.action === 'climb') {
     left = 2.1 + Math.sin(pose.t * 8) * 0.3;
@@ -142,8 +174,11 @@ function arms(ctx, look, pose) {
     ctx.save();
     ctx.translate(sx, -42);
     ctx.rotate(a);
-    box(ctx, -4.5, 0, 9, 18, 4.5, sleeve);
-    circ(ctx, 0, 19, 5, SKIN);
+    box(ctx, -4.5, 0, 9, 18, 4.5, sleeve === SKIN ? look.skin || SKIN : sleeve);
+    const skin = look.skin || SKIN;
+    circ(ctx, 0, 20, 5.4, skin, OUT, 1.6);
+    circ(ctx, sx < 0 ? 4 : -4, 19, 2.3, skin, null);
+    if (sleeve !== SKIN) box(ctx, -5.5, 12, 11, 5, 2, look.outfit === 'hoodie' ? '#ffcf62' : shade(sleeve, -0.09), OUT, 1.4);
     if (pose.action === 'dig' && sx > 0) {
       // A little shovel that swings with the arm.
       line(ctx, 0, 18, 0, 40, '#8a5a3c', 3);
@@ -154,77 +189,59 @@ function arms(ctx, look, pose) {
 }
 
 function face(ctx, look, pose) {
+  const skin = look.skin || SKIN;
   const fx = 4;
-  // Ears and head
-  circ(ctx, -25, -64, 6, look.skin || SKIN);
-  circ(ctx, 25, -64, 6, look.skin || SKIN);
-  circ(ctx, 0, -66, 27, look.skin || SKIN);
+  shape(ctx, 'M-25 -67 C-25 -103 26 -104 27 -68 C30 -48 16 -41 4 -41 C-13 -41 -26 -50 -25 -67Z',
+    gradient(ctx, 0, -80, 0, 40, shade(skin, -0.08), shade(skin, 0.21), skin));
+  // Open ear contour blends into the cheek.
+  shape(ctx, 'M-20 -63 C-31 -70 -35 -53 -20 -54', skin);
+  shape(ctx, 'M-27 -58 Q-27 -63 -22 -60 Q-25 -60 -27 -58', '#d78668', null);
   const sleeping = pose.action === 'sleep';
-  const blink = sleeping || pose.blink;
-  // Big oval eyes like the drawing, with shine.
-  for (const ex of [-10 + fx, 10 + fx]) {
-    if (blink) {
+  for (const side of [-1, 1]) {
+    const x = fx + side * 10;
+    if (sleeping || pose.blink) {
       ctx.beginPath();
-      ctx.arc(ex, -64, 5, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.strokeStyle = OUT;
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
+      ctx.moveTo(x - 3.5, -63);
+      ctx.quadraticCurveTo(x, -59, x + 3.5, -63);
+      paint(ctx, null, OUT, 2.2);
     } else {
-      ell(ctx, ex, -64, 5, 7.5, '#3a2a2e', null);
-      circ(ctx, ex + 1.6, -67, 2.2, '#fff', null);
-      circ(ctx, ex - 1.5, -61, 1, '#fff', null);
+      ell(ctx, x, -64, 3.55, 7.2, gradient(ctx, 0, -70, 0, 13, '#25171f', '#41232a', '#8b4932'), '#39202a', 1);
+      ell(ctx, x - 0.85, -67, 1.2, 1.8, '#fff', null);
+      circ(ctx, x + 1, -60.8, 0.75, '#ffdfa7', null);
     }
+    const cheek = fx + side * 15.5;
+    ell(ctx, cheek, -55.8, 5.4, 3.6, '#ff899b60', null);
+    for (const offset of [-2, 0, 2]) line(ctx, cheek + offset, -57, cheek + offset + 0.8, -54.6, '#ef8084', 0.8);
   }
-  ell(ctx, -17 + fx, -55, 5, 3, 'rgba(255,140,150,.45)', null);
-  ell(ctx, 17 + fx, -55, 5, 3, 'rgba(255,140,150,.45)', null);
-  // The big D-shaped smile from the child's drawing.
-  const mouth = sleeping ? 'sleep' : pose.mouth || 'smile';
-  if (mouth === 'sleep') {
-    line(ctx, -3 + fx, -52, 3 + fx, -52, OUT, 1.8);
-  } else if (mouth === 'o') {
+  if (sleeping || pose.mouth === 'sleep') {
+    line(ctx, 1, -51, 7, -51, OUT, 1.8);
+  } else if (pose.mouth === 'o') {
     ell(ctx, fx, -51, 3.5, 4, '#c8475c');
   } else {
-    ctx.beginPath();
-    ctx.moveTo(-8 + fx, -55);
-    ctx.quadraticCurveTo(fx, -54, 8 + fx, -55);
-    ctx.quadraticCurveTo(8 + fx, -44, fx, -44);
-    ctx.quadraticCurveTo(-8 + fx, -44, -8 + fx, -55);
-    ctx.closePath();
-    paint(ctx, '#c8475c', OUT, 1.6);
-    ell(ctx, fx, -47, 4, 2.4, '#f58ba0', null);
+    shape(ctx, 'M-5 -56 Q4 -58 13 -56 C12 -41 -3 -39 -5 -56Z', '#ad394e', OUT, 1.5);
+    shape(ctx, 'M-2.7 -51 Q4 -54 10.7 -51 C8 -44 1 -43 -2.7 -51', '#ff9296', null);
   }
 }
 
 function frontHair(ctx, look) {
   const c = look.hairColor;
   if (look.hair === 'bald') {
-    rr(ctx, -27, -74, 8, 12, 4);
-    paint(ctx, c);
-    rr(ctx, 19, -74, 8, 12, 4);
-    paint(ctx, c);
+    for (const x of [-25, 25]) ell(ctx, x, -70, 4, 7, c);
     return;
   }
-  // Cap of hair over the head, then straight bangs (the child drew vertical strokes).
-  ctx.beginPath();
-  ctx.arc(0, -68, 29, Math.PI * 1.02, Math.PI * 1.98);
-  ctx.lineTo(27, -62);
-  ctx.quadraticCurveTo(20, -74, 10, -76);
-  ctx.lineTo(-12, -76);
-  ctx.quadraticCurveTo(-22, -74, -28, -60);
-  ctx.closePath();
-  paint(ctx, c);
-  for (let i = -3; i <= 3; i++) line(ctx, i * 6 + 3, -92 + Math.abs(i), i * 6 + 3, -78, shade(c, 0.22), 1.6);
-  if (look.hair === 'short' || look.hair === 'bun') {
-    rr(ctx, -30, -76, 9, 20, 5);
-    paint(ctx, c);
-    rr(ctx, 21, -76, 9, 20, 5);
-    paint(ctx, c);
-  }
-  if (look.hair === 'long') {
-    rr(ctx, -31, -74, 9, 36, 5);
-    paint(ctx, c);
-    rr(ctx, 22, -74, 9, 36, 5);
-    paint(ctx, c);
+  const fill = hairPaint(ctx, c);
+  const fringe = 'M-27 -64 C-34 -106 28 -111 28 -67 Q24 -70 20 -80 L21 -74 Q16 -73 11 -74 L9 -83 L8 -74 Q2 -73 -4 -74 L-3 -82 L-7 -74 Q-11 -74 -15 -76 L-21 -62Z';
+  ctx.save();
+  ctx.translate(0, 2.3);
+  shape(ctx, fringe, '#bf593642', null);
+  ctx.restore();
+  shape(ctx, fringe, fill);
+  shape(ctx, 'M-23 -79 Q-13 -91 4 -90 L1 -86 L-9 -84 L-8 -87 L-13 -82Z M6 -90 L15 -87 L17 -84 L5 -86Z', '#ffcea65e', null);
+  shape(ctx, 'M-24 -80 Q-14 -97 4 -95 Q-14 -93 -24 -80', '#ffeacd96', null);
+  if (look.hair === 'short') {
+    shape(ctx, 'M-23 -79 Q-24 -69 -17 -60 Q-12 -69 -14 -82', fill, null);
+  } else {
+    shape(ctx, 'M-16 -81 C-14 -64 -26 -52 -14 -45 C-22 -56 -10 -63 -16 -81', fill, OUT, 1);
   }
 }
 
@@ -358,6 +375,7 @@ function keeperHat(ctx, hat, color) {
 
 function robotKeeper(ctx, pose) {
   const bob = Math.sin(pose.t * 4) * 2;
+  box(ctx, -8, -58 + bob, 16, 18, 3, '#7593bd');
   box(ctx, -18, -44 + bob, 36, 30, 8, '#cfd8e6');
   circ(ctx, 0, -30 + bob, 5, '#ff7b7b');
   box(ctx, -24, -92 + bob, 48, 40, 12, '#e8eef8');
@@ -379,6 +397,11 @@ export function drawPerson(ctx, x, y, s, look, pose = {}) {
   const p = { t: 0, facing: 1, action: 'idle', phase: 0, ...pose };
   ctx.save();
   ctx.translate(x, y);
+  if (p.reduced) {
+    p.phase = 0;
+    p.t = 0;
+    p.blink = false;
+  }
   const bounce = p.action === 'walk' ? -Math.abs(Math.sin(p.phase)) * 3 : p.action === 'cheer' || p.action === 'dance' ? -Math.abs(Math.sin(p.t * 8)) * 6 : 0;
   const k = s * 0.74;
   ctx.scale(p.facing < 0 ? -k : k, k);
@@ -404,6 +427,16 @@ export function drawPerson(ctx, x, y, s, look, pose = {}) {
   }
   outfitBody(ctx, look, p);
   arms(ctx, look, p);
+  box(ctx, -6, -48, 12, 10, 4, look.skin || SKIN, OUT, 1.5);
+  if (look.outfit === 'hoodie') {
+    const cloth = look.outfitColor || '#fff4e6';
+    shape(ctx, 'M0 -38 Q-17 -55 -20 -44 Q-20 -39 -1 -36 Q19 -39 19 -44 Q18 -54 0 -38Z', cloth);
+  } else if (look.outfit !== 'swim') {
+    for (const d of [-1, 1]) {
+      poly(ctx, [[0, -39], [d * 10, -45], [d * 6, -36]], '#fff8ee', OUT, 1.1);
+    }
+  }
+  ell(ctx, 1, -42, 14, 4, '#92362738', null);
   face(ctx, look, p);
   frontHair(ctx, look);
   if (look.hat) keeperHat(ctx, look.hat, look.hatColor || '#fff');
@@ -420,6 +453,7 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
   const k = s * 0.62;
   ctx.scale(p.facing < 0 ? -k : k, k);
   ctx.lineJoin = 'round';
+  if (p.reduced) p.t = 0;
   const hop = p.action === 'walk' ? -Math.abs(Math.sin(p.t * 10)) * 5 : p.action === 'happy' ? -Math.abs(Math.sin(p.t * 12)) * 9 : 0;
   ell(ctx, 0, 0, 18, 4, 'rgba(60,40,30,.18)', null);
   ctx.translate(0, hop);
@@ -427,22 +461,31 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
   const eye = (ex, ey) => {
     if (sleep) line(ctx, ex - 3, ey, ex + 3, ey, OUT, 2);
     else {
-      circ(ctx, ex, ey, 3.2, '#2d2226', null);
+      ell(ctx, ex, ey, 3.2, 3.9, '#342028', null);
+      circ(ctx, ex - 1, ey + 1.7, 0.85, '#e19363', null);
       circ(ctx, ex + 1, ey - 1.2, 1.1, '#fff', null);
     }
   };
+  function fur(color) {
+    shape(ctx, 'M-19 -19 Q-16 -30 -5 -26 Q5 -30 13 -21 Q21 -20 17 -14 Q22 -9 15 -7 Q14 -2 6 -4 Q-3 1 -10 -4 Q-19 -2 -18 -9 Q-24 -12 -19 -19Z',
+      gradient(ctx, 0, -27, 0, 25, shade(color, 0.32), color, shade(color, -0.17)));
+    ell(ctx, 1, -10, 12, 6, '#fff6dc', null);
+    for (const x of [-10, 10]) ell(ctx, x, -4, 5, 3.6, '#fff6dc', OUT, 1.4);
+  }
   switch (kind) {
     case 'dog': {
-      ell(ctx, -2, -16, 20, 13, '#e0b07a');
+      fur('#e0b07a');
       line(ctx, -20, -20, -28, -30 + Math.sin(p.t * 14) * 4, '#e0b07a', 5);
       circ(ctx, 14, -30, 14, '#f0c693');
       ell(ctx, 4, -34, 6, 11, '#9a6a3c');
+      ell(ctx, 21, -25, 8, 5, '#fff6dc', null);
+      ell(ctx, 13, -26, 3.4, 2, '#ff9999', null);
       eye(18, -32);
       circ(ctx, 27, -27, 3, '#3a2a2e', null);
       break;
     }
     case 'cat': {
-      ell(ctx, -2, -15, 19, 12, '#f3a65a');
+      fur('#f3a65a');
       ctx.beginPath();
       ctx.moveTo(-18, -16);
       ctx.quadraticCurveTo(-34, -30, -26, -44 + Math.sin(p.t * 5) * 3);
@@ -452,25 +495,28 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
       circ(ctx, 14, -28, 13, '#f7b874');
       poly(ctx, [[4, -38], [6, -50], [13, -40]], '#f7b874');
       poly(ctx, [[18, -40], [24, -50], [25, -36]], '#f7b874');
+      ell(ctx, 16, -22, 8, 5, '#fff6dc', null);
+      for (const x of [11, 16, 21]) line(ctx, x, -38, x, -35, '#c5783e', 2);
       eye(12, -28);
       eye(21, -28);
       line(ctx, 16, -22, 20, -22, OUT, 1.5);
       break;
     }
     case 'rabbit': {
-      ell(ctx, 0, -14, 17, 13, '#f6f0ea');
+      fur('#f6f0ea');
       circ(ctx, -16, -14, 6, '#fff');
       circ(ctx, 12, -28, 13, '#fbf7f2');
       ell(ctx, 6, -50, 5, 14, '#fbf7f2');
       ell(ctx, 16, -50, 5, 14, '#fbf7f2');
       ell(ctx, 6, -50, 2, 9, '#f6a5c0', null);
       ell(ctx, 16, -50, 2, 9, '#f6a5c0', null);
+      ell(ctx, 10, -23, 4, 2.5, '#ffbbc7', null);
       eye(16, -28);
       circ(ctx, 23, -24, 2, '#f58ba0', null);
       break;
     }
     case 'hamster': {
-      ell(ctx, 0, -12, 17, 13, '#f0c48c');
+      fur('#f0c48c');
       ell(ctx, 2, -9, 11, 8, '#fff6e6', null);
       circ(ctx, -9, -24, 5, '#f0c48c');
       circ(ctx, 9, -24, 5, '#f0c48c');
@@ -484,11 +530,14 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
       ell(ctx, 0, -18, 14, 13, '#8fd3f0');
       poly(ctx, [[-4, -20], [-16, -28 - flap], [-14, -12]], '#6bbbe0');
       poly(ctx, [[12, -20], [20, -18], [12, -15]], '#ffb347');
+      ell(ctx, 4, -12, 8, 6, '#fff6dc', null);
       eye(6, -22);
       break;
     }
     case 'robot': {
       box(ctx, -14, -26, 28, 22, 7, '#e8eef8');
+      box(ctx, -10, -22, 20, 13, 6, '#fffdfa', '#a1b4df');
+      heart(ctx, 0, -16, 4, '#ff7891', null);
       box(ctx, -16, -48, 32, 22, 9, '#cfd8e6');
       box(ctx, -11, -43, 22, 12, 5, '#3c3f58');
       circ(ctx, -5, -37, 2.5, '#5ef0ff', null);
@@ -499,7 +548,7 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
       break;
     }
     case 'mole': {
-      ell(ctx, 0, -14, 19, 14, '#9a7458');
+      fur('#9a7458');
       ell(ctx, 10, -12, 10, 8, '#e8c3a5');
       circ(ctx, 19, -14, 3.5, '#f58ba0');
       eye(6, -20);
@@ -513,12 +562,18 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
       break;
     }
     case 'fuwamoko': {
-      for (let i = 0; i < 8; i++) circ(ctx, Math.cos(i * 0.8) * 13, -18 + Math.sin(i * 0.8) * 11, 9, '#e9d8ff', null);
+      for (const outline of [true, false]) {
+        for (let i = 0; i < 8; i++) {
+          const y = -18 + Math.sin(i * 0.8) * 11;
+          circ(ctx, Math.cos(i * 0.8) * 13, y, 9, y < -15 ? '#f7eaff' : '#cfb6fb', outline ? OUT : null);
+        }
+      }
       circ(ctx, 0, -18, 14, '#f3eaff', null);
+      ell(ctx, 0, -10, 10, 6, '#fffaf7', null);
       eye(-5, -19);
       eye(6, -19);
       heart(ctx, 0, -12, 2.5, '#f6a5c0', null);
-      glow(ctx, 0, -18, 30, '#e3d0ff', 0.4);
+      glow(ctx, 0, -18, 30, '#e3d0ff', 0.13);
       break;
     }
     case 'dragon': {
@@ -527,7 +582,7 @@ export function drawPet(ctx, x, y, s, kind, pose = {}) {
         for (let i = -1; i <= 1; i++) circ(ctx, i * 6, -20 + Math.abs(i) * 6, 3, '#8edb8a', null);
         break;
       }
-      ell(ctx, -2, -15, 17, 12, '#8edb8a');
+      fur('#8edb8a');
       poly(ctx, [[-16, -14], [-30, -20], [-18, -6]], '#8edb8a');
       poly(ctx, [[-6, -24], [-16, -40 + Math.sin(p.t * 10) * 4], [2, -28]], '#c6f2b0');
       circ(ctx, 12, -28, 12, '#a3e69a');

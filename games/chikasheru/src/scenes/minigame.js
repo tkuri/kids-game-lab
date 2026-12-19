@@ -2,7 +2,7 @@
 import { JOBS } from '../data/world.js';
 import { finishJob } from '../sim/progress.js';
 import { rngFor } from '../sim/rng.js';
-import { box, text, star, circ, glow, sparkle } from '../render/paint.js';
+import { gradient, box, text, star, circ, glow, sparkle } from '../render/paint.js';
 import { sfx } from '../audio.js';
 import { $, el, button, openPanel, closePanel } from '../ui.js';
 import { JOB_GAMES } from '../games/jobs.js';
@@ -133,9 +133,9 @@ export function gameScene(app) {
   function drawTop(ctx) {
     const TOP = topH(app.w);
     const narrow = app.w < 640;
-    ctx.fillStyle = 'rgba(255,248,236,.94)';
+    ctx.fillStyle = gradient(ctx, 0, 0, 0, TOP, '#fffef5', '#fff3d3', '#ffdfa4');
     ctx.fillRect(0, 0, app.w, TOP);
-    ctx.fillStyle = 'rgba(91,64,51,.15)';
+    ctx.fillStyle = '#80472f';
     ctx.fillRect(0, TOP - 3, app.w, 3);
     text(ctx, game.title, 14, 32, { size: narrow ? 17 : 22, align: 'left' });
     const rowY = narrow ? 76 : 32;

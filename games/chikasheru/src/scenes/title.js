@@ -3,31 +3,196 @@ import { FURNITURE } from '../data/catalog.js';
 import { hasSlot } from '../sim/save.js';
 import { drawItem } from '../render/furniture.js';
 import { drawPerson, drawPet } from '../render/character.js';
-import { drawSkyHouse } from '../render/sky-house.js';
-import { box, circ, line, text, glow, sparkle, heart, star, shade } from '../render/paint.js';
+import { drawLandscape, drawVine, drawRock, drawCrystalCluster, drawLantern, drawBush } from '../render/scenery.js';
+import { gradient, rr, ell, poly, box, circ, line, text, glow, sparkle, heart, star, shade } from '../render/paint.js';
 import { $, el, openPanel, button } from '../ui.js';
 import { openSettings, openAlbum, openCollection } from '../panels/menu.js';
 import { defaultLook } from '../sim/state.js';
 
-const ROOMS = [
-  { wall: '#ffd9e6', items: [['bed_small', 0, 0, 'pink'], ['plush_bear', 1, 1, 'pink'], ['curtain', 0, 1, 'pink'], ['star_lamp', 2, 0, 'yellow']] },
-  { wall: '#2a2552', items: [['pc_desk', 0, 0, 'black'], ['pc', 0, 1, 'neon'], ['gaming_chair', 2, 0, 'lavender'], ['neon', 1, 2, 'neon']] },
-  { wall: '#5b4a96', items: [['crystal_big', 0, 0, 'lavender'], ['glow_mush', 2, 0, 'neon']] },
+// Rounded centre lines let the outline follow each bend of the lettering.
+const LETTERS = [
+  [-174, 1, '#ff6297', 'M-31 -15 Q0 -12 30 -21 M-6 -36 L-19 12 C12 -9 36 4 27 22 Q20 38 -12 34'],
+  [-82, 2, '#ffbf24', 'M-35 -9 C13 -23 14 -9 5 23 Q2 37 -13 29 M-9 -34 Q-14 3 -33 28 M20 -24 Q33 -10 36 4'],
+  [0, -5, '#ff8d34', 'M-22 -32 C-22 0 -38 61 27 17'],
+  [73, 9, '#ffad41', 'M-10 -26 L8 -22 M-23 -4 L17 -9 L-23 26 Q-4 5 3 17 Q6 30 26 24'],
+  [156, 1, '#ff7baa', 'M-22 -28 L18 -32 L-28 10 C21 -16 42 10 22 28 C5 43 -25 33 -13 21 Q-2 13 10 32'],
 ];
+
+function logo(c, x, y, scale) {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  box(c, -232, -60, 460, 134, 61, gradient(c, 0, -58, 0, 128, '#ba7340', '#6f3926', '#482236'), '#50281f', 6);
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16;
+    drawRock(c, 224 * Math.cos(a), 63 * Math.sin(a), 18 + i % 4, 14, i % 2 ? '#9d5936' : '#c27d46', i);
+  }
+  drawCrystalCluster(c, 129, -47, 46, '#95daff');
+  drawCrystalCluster(c, -218, 24, 32, '#69eada');
+  line(c, -113, -46, -113, -68, '#526726', 6);
+  for (const d of [-1, 1]) {
+    c.save();
+    c.translate(-113, -65);
+    c.rotate(d * 0.6);
+    ell(c, d * 16, 0, 19, 10, '#9fe449', '#493024', 3);
+    line(c, d * 5, 0, d * 22, 0, '#e1fa76', 2);
+    c.restore();
+  }
+  c.save();
+  c.translate(218, 18);
+  c.rotate(0.55);
+  box(c, -11, -64, 22, 22, 6, '#ed8935', '#482532', 4);
+  box(c, -6, -59, 12, 10, 3, '#ffebb6', null);
+  box(c, -5, -42, 10, 58, 3, '#ffcc79', '#4b2420', 4);
+  poly(c, [[-18, 8], [18, 8], [14, 35], [0, 47], [-14, 35]], '#b1c4e1', '#482632', 4);
+  line(c, -9, 15, -6, 30, '#fff', 4);
+  c.restore();
+  c.save();
+  c.translate(0, -53);
+  c.rotate(0.12);
+  ell(c, 0, 0, 37, 33, '#ffbb22', '#542819', 4);
+  box(c, -43, -6, 86, 12, 6, '#ffdf45', '#542819', 4);
+  circ(c, 0, -12, 14, '#92d9fc', '#563331', 5);
+  circ(c, -4, -16, 5, '#fff', null);
+  c.restore();
+  for (const [width, ink, dy] of [[40, '#47221c', 4], [33, '#fffbed', 0], [26, '#602916', 0], [17, null, 0], [3, '#ffffff50', -4]]) {
+    for (const [cx, cy, color, path] of LETTERS) {
+      c.save();
+      c.translate(cx, cy + dy);
+      c.rotate(cx * 0.00056);
+      c.strokeStyle = ink || gradient(c, 0, -40, 0, 80, '#fff197', color, shade(color, -0.12));
+      c.lineWidth = width;
+      c.stroke(new Path2D(path));
+      c.restore();
+    }
+  }
+  for (const side of [-1, 1]) {
+    poly(c, [[side * 147, 62], [side * 206, 66], [side * 195, 83], [side * 204, 101], [side * 148, 95]], '#d8873d', '#592e25', 4);
+  }
+  box(c, -175, 54, 350, 43, 13, gradient(c, 0, 54, 0, 43, '#fffbde', '#ffdb8e', '#eba452'), '#5e2c21', 4);
+  line(c, -162, 59, 162, 59, '#fffde5', 3);
+  for (const d of [-1, 1]) star(c, d * 153, 76, 13, '#fff044', '#964317', 2);
+  text(c, 'わたしだけの ひみつきち', 0, 76, { size: 22, weight: 900, color: '#58241b' });
+  c.restore();
+}
+
+function room(c, index, x, y, scale) {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  const [top, bottom, light] = [
+    ['#c35174', '#ffe2bf', '#ffdf8e'],
+    ['#181239', '#584194', '#46faff'],
+    ['#241345', '#7451ba', '#fcabff'],
+  ][index];
+  box(c, -7, -7, 220, 158, 40, '#61332d', '#3c1d29', 4);
+  box(c, -3, -3, 212, 150, 36, gradient(c, 0, 0, 0, 145, '#894328', '#ffc580', '#84401f'), null);
+  rr(c, 0, 0, 206, 144, 32);
+  c.clip();
+  c.fillStyle = gradient(c, 0, 0, 0, 144, top, bottom);
+  c.fillRect(0, 0, 206, 144);
+  for (let i = 0; i < 13; i++) {
+    const u = 8 + i * 16;
+    if (!index) line(c, u, 0, u, 134, '#fff6eb25', 7);
+    else sparkle(c, u, 8 + i * 47 % 103, 1 + i % 3, light);
+    if (index === 2) drawRock(c, u, 2, 14, 8 + i * 13 % 19, '#48336d', i);
+  }
+  box(c, 0, 123, 206, 21, 0, gradient(c, 0, 123, 0, 21, bottom, top), null);
+  for (let u = 0; u < 216; u += 18) line(c, u, 123, u * 1.2 - 20, 146, '#37193966', 1);
+  glow(c, 102, 110, 108, light, 0.46, 'screen');
+  function item(id, color, center, foot, size = 1) {
+    const def = FURNITURE[id];
+    c.save();
+    c.translate(center, foot);
+    c.scale(size, size);
+    drawItem(c, def, color, -24 * def.w, -48 * def.h, 48 * def.w, 48 * def.h, { reduced: true });
+    c.restore();
+  }
+  if (index === 0) {
+    item('window', 'sky', 99, 84, 1.45);
+    item('curtain', 'pink', 99, 109, 1.14);
+    item('fairy_lights', 'yellow', 103, 49);
+    item('bed_small', 'pink', 98, 132, 1.25);
+    item('plush_bunny', 'white', 69, 92, 0.84);
+    item('star_lamp', 'yellow', 170, 128);
+    item('plant', 'mint', 26, 130);
+    heart(c, 98, 51, 10, '#ff85a6', '#fff6e6', 2);
+    drawVine(c, 27, 1, 9);
+  } else if (index === 1) {
+    item('neon', 'neon', 106, 49);
+    item('pc_desk', 'black', 104, 131);
+    item('monitor_wall', 'neon', 105, 87);
+    item('gaming_chair', 'lavender', 140, 136);
+    item('arcade', 'lavender', 30, 130);
+    item('speaker', 'black', 176, 130);
+    for (const d of [-1, 1]) line(c, 103 + 90 * d, 27, 103 + 41 * d, 27, '#ff8bff', 3);
+  } else {
+    for (const d of [-1, 1]) {
+      drawCrystalCluster(c, 103 + d * 69, 119, 53, d > 0 ? '#ff95dc' : '#6edffd');
+      item('glow_mush', 'mint', 103 + d * 73, 133, 0.8);
+    }
+    item('crystal_big', 'lavender', 103, 132, 1.24);
+  }
+  for (const u of [28, 178]) {
+    if (!index) drawLantern(c, u, 42);
+    glow(c, u, 42, 49, light, 0.48, 'screen');
+  }
+  c.restore();
+}
+
+function illustration(c, w, h) {
+  const tall = w < h * 0.86;
+  const floor = h - (h < 480 ? 78 : 92);
+  const surface = floor * (tall ? 0.36 : 0.42);
+  const townScale = surface / 210;
+  c.save();
+  c.scale(townScale, townScale);
+  drawLandscape(c, { x: 0, y: 0, w: w / townScale, h: h / townScale }, 210, false, -500);
+  c.restore();
+  const space = floor - surface;
+  const size = tall ? Math.min(w / 457, space / 405) : Math.min(w / 870, space / 174);
+  const start = tall ? surface + (space - 310 * size) * 0.32 : surface + (space - 144 * size) / 2;
+  if (tall) {
+    for (const d of [-1, 1]) {
+      const u = w / 2 + d * w * 0.38;
+      drawVine(c, u, surface, 7);
+      drawVine(c, u + 12 * d, surface, 5);
+      drawLantern(c, u - d * 29, surface + 23);
+    }
+  }
+  const left = tall ? w / 2 - 216 * size : w * 0.6 - 330 * size;
+  for (let i = 0; i < 3; i++) {
+    const second = tall && i === 2;
+    const x = left + (second ? 219 : i * 227) * size;
+    const y = second ? floor - 204 * size : start;
+    room(c, i, x, y, size);
+  }
+  for (let i = 0; i < 17; i++) {
+    const x = i * w / 16;
+    drawRock(c, x, floor + h * 0.09, w / 21, h * 0.075, i % 2 ? '#8c5143' : '#a66241', i);
+    if (i % 4 === 0) drawBush(c, x, floor + 26, 30);
+  }
+  const hero = tall ? Math.min(w / 155, space / 180) : Math.min(w / 321, space / 93);
+  const hx = tall ? w * 0.25 : w * 0.115;
+  const feet = floor - 11;
+  drawCrystalCluster(c, w - hero * 11, floor + 8, hero * 18, '#96eeff');
+  drawPerson(c, hx, feet, hero, defaultLook(), { reduced: true, action: 'wave' });
+  for (const i of [0, 1, 2]) {
+    const u = hx + hero * (24 + i * 5);
+    const v = feet - hero * (56 - i * 5);
+    line(c, u, v, u + hero * (3 + i), v - hero * (5 - i), '#ffe362', hero * 1.8);
+  }
+  drawPet(c, tall ? w * 0.54 : w * 0.219, feet, hero * 0.54, 'mole', { reduced: true, facing: -1 });
+  const logoScale = Math.min(w / 535, surface / 211);
+  logo(c, w / 2, surface * 0.51, logoScale);
+}
 
 export function titleScene(app) {
   let t = 0;
-  const look = defaultLook();
-
-  function letter(ctx, ch, x, y, size, color, i) {
-    const bob = app.settings.reduced ? 0 : Math.sin(t * 2.4 + i * 0.7) * 4;
-    ctx.save();
-    ctx.translate(x, y + bob);
-    ctx.rotate((i % 2 ? 1 : -1) * 0.05);
-    text(ctx, ch, 0, 0, { size, color: '#fff', stroke: '#6b3f2a', weight: 900 });
-    text(ctx, ch, 0, -2, { size, color, weight: 900 });
-    ctx.restore();
-  }
+  let layer;
+  let lastSize;
 
   return {
     enter() {
@@ -54,70 +219,26 @@ export function titleScene(app) {
       bar.replaceChildren(...items.map(([ico, label, cls, fn]) => el('button', { class: cls, type: 'button', onclick: fn, 'data-action': label }, el('span', { class: 'ico' }, ico), label)));
     },
     update(dt) {
-      t += dt;
+      if (!app.settings.reduced) t += dt;
     },
     draw(ctx) {
       const { w, h } = app;
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#9fdcff');
-      g.addColorStop(0.36, '#dff4ff');
-      g.addColorStop(0.37, '#8fd47a');
-      g.addColorStop(0.4, '#c99a6b');
-      g.addColorStop(1, '#8a6f9a');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 4; i++) {
-        const cx = ((i * 260 + t * 12) % (w + 200)) - 100;
-        for (const [dx, r] of [[0, 22], [26, 30], [56, 20]]) circ(ctx, cx + dx, 60 + (i % 2) * 40, r, 'rgba(255,255,255,.9)', null);
+      const ratio = ctx.getTransform().a;
+      const key = [w, h, ratio].join('/');
+      if (lastSize !== key) {
+        layer = document.createElement('canvas');
+        layer.width = Math.ceil(w * ratio);
+        layer.height = Math.ceil(h * ratio);
+        const c = layer.getContext('2d');
+        c.scale(ratio, ratio);
+        illustration(c, w, h);
+        lastSize = key;
       }
-      // A peek into three rooms: cute, cool and a crystal cave.
-      const scale = Math.min(1.1, (w - 40) / (3 * 150 + 40), (h * 0.36) / 150);
-      const roomW = 150 * scale;
-      const total = roomW * 3 + 16 * scale * 2;
-      const x0 = w / 2 - total / 2;
-      const top = h * 0.44;
-      ROOMS.forEach((room, i) => {
-        const rx = x0 + i * (roomW + 16 * scale);
-        ctx.save();
-        ctx.translate(rx, top);
-        ctx.scale(scale, scale);
-        box(ctx, -6, -6, 162, 162, 26, shade('#c99a6b', -0.2), null);
-        box(ctx, 0, 0, 150, 150, 22, room.wall, '#6b4a35', 3);
-        if (i === 2) for (let k = 0; k < 5; k++) sparkle(ctx, 20 + k * 28, 30 + (k % 2) * 30, 4 + Math.sin(t * 3 + k) * 2, '#e3d0ff');
-        box(ctx, 0, 138, 150, 12, 0, i === 1 ? '#3c3f58' : '#c98d58', null);
-        for (const [id, x, y, color] of room.items) {
-          const def = FURNITURE[id];
-          drawItem(ctx, def, color, 3 + x * 48, 138 - (y + def.h) * 48, def.w * 48, def.h * 48, { t, reduced: app.settings.reduced });
-        }
-        ctx.restore();
-      });
-      glow(ctx, w / 2, top + roomW * 0.5, roomW * 1.6, '#fff3c4', 0.25);
-      // Logo
-      const size = Math.min(84, w / 7.2);
-      const chars = ['ち', 'か', 'し', 'ぇ', 'る'];
-      const colors = ['#ff7fae', '#ffb24d', '#ff7fae', '#7cc4f2', '#b48cff'];
-      const lx = w / 2 - (chars.length - 1) * size * 0.45;
-      const ly = Math.max(70, h * 0.15);
-      const side = w / 2 - size * 2.9;
-      const space = h * 0.37 - (ly + size * 0.75 + 32);
-      if (side >= 100 || space < 34) {
-        drawSkyHouse(ctx, side / 2, Math.min(ly + 16, h * 0.35), Math.min(0.68, (side - 20) / 200), { t, reduced: app.settings.reduced });
-      } else {
-        drawSkyHouse(ctx, w * 0.77, h * 0.34, Math.max(0.18, Math.min(0.53, (space - 26) / 100)), { t, reduced: app.settings.reduced });
+      ctx.drawImage(layer, 0, 0, w, h);
+      for (const [i, x, y] of [[0, 0.2, 0.2], [1, 0.83, 0.16], [2, 0.85, 0.54]]) {
+        const radius = app.settings.reduced ? 6 : 6 + Math.sin(t * 3 + i) * 3;
+        sparkle(ctx, w * x, h * y, radius, '#fffbd0');
       }
-      box(ctx, w / 2 - size * 2.9, ly - size * 0.75, size * 5.8, size * 1.5, size * 0.6, 'rgba(255,248,236,.9)', '#fff', 5);
-      chars.forEach((c, i) => letter(ctx, c, lx + i * size * 0.9, ly, size, colors[i], i));
-      star(ctx, w / 2 + size * 2.8, ly - size * 0.6, size * 0.22, '#ffe27a', '#6b3f2a', 2);
-      heart(ctx, w / 2 - size * 2.8, ly - size * 0.5, size * 0.16, '#ff8fb7', '#6b3f2a', 2);
-      const sub = 'わたしだけの ひみつきち';
-      box(ctx, w / 2 - sub.length * 9.5 - 16, ly + size * 0.75, sub.length * 19 + 32, 32, 16, '#8a5a3c', '#fff', 3);
-      text(ctx, sub, w / 2, ly + size * 0.75 + 16, { size: 17, color: '#fff' });
-      // Heroine with a map, and the little mole friend.
-      const kidX = w / 2 - total / 2 - 10;
-      const kidS = Math.max(0.9, Math.min(1.6, h / 420));
-      drawPerson(ctx, Math.max(60, kidX), top + roomW + 12, kidS, look, { t, action: 'cheer', facing: 1, reduced: app.settings.reduced, blink: (t % 4) < 0.12 });
-      drawPet(ctx, Math.min(w - 50, w / 2 + total / 2 + 30), top + roomW + 8, 1.2, 'mole', { t, action: 'happy', facing: -1, reduced: app.settings.reduced });
-      line(ctx, 0, h, w, h);
     },
   };
 }

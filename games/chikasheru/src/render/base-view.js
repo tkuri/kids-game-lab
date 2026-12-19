@@ -1,12 +1,32 @@
 // Draws the underground cross-section: earth, tunnels, rooms, connectors, furniture and people.
-import { FURNITURE, LIGHTS, CONNECTORS } from '../data/catalog.js';
-import { COLS, FLOORS_DEEP, BLOCK_TILES, TILES, TREASURES } from '../data/world.js';
+import { FURNITURE, LIGHTS } from '../data/catalog.js';
+import { FLOORS_DEEP, BLOCK_TILES, TREASURES } from '../data/world.js';
 import { colsOf, isOpen, roomIdAt, wallState, hintAt, rockAt, canDig } from '../sim/base.js';
 import { skyExpandable, PUFF_COST } from '../sim/sky.js';
 import { roomName } from '../sim/score.js';
+import { shopOpen } from '../sim/progress.js';
 import { drawItem } from './furniture.js';
 import { drawPerson, drawPet } from './character.js';
-import { OUT, TILE, shade, box, circ, ell, line, poly, rr, paint, star, sparkle, glow, heart, text, hueColor, gemIcon } from './paint.js';
+import {
+  OUT,
+  TILE,
+  shade,
+  box,
+  circ,
+  ell,
+  line,
+  poly,
+  paint,
+  star,
+  sparkle,
+  glow,
+  heart,
+  text,
+  hueColor,
+  gemIcon,
+} from './paint.js';
+import { gradient } from './paint.js';
+import { drawLandscape, drawVine, drawLantern, drawRock, drawCrystalCluster, drawCloud, puff } from './scenery.js';
 import { hash } from '../sim/rng.js';
 import { drawTownFar, drawTownGround } from './town-view.js';
 
@@ -15,7 +35,6 @@ export const SLAB = 36;
 export const ROOM_H = TILE * 3;
 export const PITCH = ROOM_H + SLAB;
 export const worldWidth = (base) => colsOf(base) * BLOCK_W;
-const WORLD_W = TILES * TILE;
 export const WORLD_H = SURF + FLOORS_DEEP * PITCH + 50;
 export const BLOCK_W = BLOCK_TILES * TILE;
 
@@ -31,122 +50,214 @@ const patternCache = new Map();
 function makePattern(ctx, key, size, draw) {
   if (patternCache.has(key)) return patternCache.get(key);
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = size * 2;
+  c.height = size * 2;
   const g = c.getContext('2d');
+  g.scale(2, 2);
   draw(g, size);
   const pat = ctx.createPattern(c, 'repeat');
+  pat.setTransform(new DOMMatrix().scale(0.5));
   patternCache.set(key, pat);
   return pat;
 }
 
 const WALL_DRAW = {
-  cream: (g, s) => { g.fillStyle = '#fff3df'; g.fillRect(0, 0, s, s); g.fillStyle = '#f8e7cc'; g.fillRect(0, s - 6, s, 6); },
-  pink_heart: (g, s) => { g.fillStyle = '#ffd9e6'; g.fillRect(0, 0, s, s); heart(g, s / 4, s / 4, 4, '#ffb8d0', null); heart(g, (s * 3) / 4, (s * 3) / 4, 4, '#ffffff', null); },
-  stripe_mint: (g, s) => { g.fillStyle = '#dff7ee'; g.fillRect(0, 0, s, s); g.fillStyle = '#b8ecd9'; g.fillRect(0, 0, s / 4, s); g.fillRect(s / 2, 0, s / 4, s); },
-  dot_lavender: (g, s) => { g.fillStyle = '#ebe3ff'; g.fillRect(0, 0, s, s); circ(g, s / 4, s / 4, 3, '#cdbcff', null); circ(g, (s * 3) / 4, (s * 3) / 4, 3, '#ffffff', null); },
-  wood_panel: (g, s) => { g.fillStyle = '#e7c49a'; g.fillRect(0, 0, s, s); g.strokeStyle = '#d0a676'; g.lineWidth = 2; for (let x = 0; x < s; x += s / 3) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, s); g.stroke(); } },
-  brick: (g, s) => { g.fillStyle = '#e8a183'; g.fillRect(0, 0, s, s); g.strokeStyle = '#f6d0bd'; g.lineWidth = 2; for (let y = 0; y < s; y += s / 4) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); const off = (y / (s / 4)) % 2 ? s / 4 : 0; for (let x = off; x < s; x += s / 2) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + s / 4); g.stroke(); } } },
-  cyber: (g, s) => { g.fillStyle = '#251f4d'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(94,240,255,.45)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, s - 1, s - 1); g.fillStyle = 'rgba(255,95,168,.6)'; g.fillRect(s / 2 - 1, s / 2 - 1, 3, 3); },
-  metal: (g, s) => { const gr = g.createLinearGradient(0, 0, s, s); gr.addColorStop(0, '#d7dee9'); gr.addColorStop(1, '#b9c4d4'); g.fillStyle = gr; g.fillRect(0, 0, s, s); g.strokeStyle = '#9aa7ba'; g.strokeRect(1, 1, s - 2, s - 2); for (const [x, y] of [[5, 5], [s - 5, 5], [5, s - 5], [s - 5, s - 5]]) circ(g, x, y, 1.5, '#8792a6', null); },
-  starry: (g, s) => { g.fillStyle = '#2b2d6b'; g.fillRect(0, 0, s, s); star(g, s * 0.3, s * 0.3, 3, '#fff6b0', null); circ(g, s * 0.75, s * 0.6, 1.5, '#ffffff', null); circ(g, s * 0.2, s * 0.8, 1, '#ffffff', null); },
-  ocean: (g, s) => { g.fillStyle = '#9fdcf3'; g.fillRect(0, 0, s, s); g.strokeStyle = '#c8efff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, s / 2); g.quadraticCurveTo(s / 4, s / 2 - 6, s / 2, s / 2); g.quadraticCurveTo((s * 3) / 4, s / 2 + 6, s, s / 2); g.stroke(); circ(g, s * 0.8, s * 0.2, 2.5, 'rgba(255,255,255,.7)', null); },
-  forest: (g, s) => { g.fillStyle = '#d6f0c8'; g.fillRect(0, 0, s, s); for (const [x, y, a] of [[s * 0.25, s * 0.3, 0.6], [s * 0.7, s * 0.7, -0.5]]) { g.save(); g.translate(x, y); g.rotate(a); ell(g, 0, 0, 4, 8, '#a8db92', null); g.restore(); } },
-  candy: (g, s) => { g.fillStyle = '#fff0f6'; g.fillRect(0, 0, s, s); g.strokeStyle = '#ffc2da'; g.lineWidth = 6; g.beginPath(); g.moveTo(-s, s); g.lineTo(s, -s); g.moveTo(0, s * 2); g.lineTo(s * 2, 0); g.moveTo(-s / 2, s * 1.5); g.lineTo(s * 1.5, -s / 2); g.stroke(); },
-  castle: (g, s) => { g.fillStyle = '#f3e6ff'; g.fillRect(0, 0, s, s); g.strokeStyle = '#e2cdfa'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(s / 2, 4); g.quadraticCurveTo(s - 6, s / 2, s / 2, s - 4); g.quadraticCurveTo(6, s / 2, s / 2, 4); g.stroke(); circ(g, s / 2, s / 2, 2, '#e6c160', null); },
-  cloud: (g, s) => { g.fillStyle = '#cfe9ff'; g.fillRect(0, 0, s, s); for (const [x, y] of [[s * 0.3, s * 0.35], [s * 0.42, s * 0.3], [s * 0.54, s * 0.36]]) circ(g, x, y, 6, '#ffffff', null); },
-  cave: (g, s) => { g.fillStyle = '#c99d74'; g.fillRect(0, 0, s, s); circ(g, s * 0.3, s * 0.4, 5, '#b88a62', null); circ(g, s * 0.75, s * 0.75, 3, '#d6ad85', null); circ(g, s * 0.8, s * 0.2, 2, '#b88a62', null); },
-  crystal: (g, s) => { g.fillStyle = '#5b4a96'; g.fillRect(0, 0, s, s); poly(g, [[s * 0.2, s * 0.9], [s * 0.3, s * 0.5], [s * 0.4, s * 0.9]], '#9b85e8', null); poly(g, [[s * 0.6, s * 0.4], [s * 0.7, s * 0.1], [s * 0.8, s * 0.4]], '#c8b6ff', null); circ(g, s * 0.5, s * 0.6, 1.5, '#fff', null); },
+  cream: (g, s) => {
+    g.fillStyle = gradient(g, 0, 0, 0, s, '#ffe4c2', '#fff4de');
+    g.fillRect(0, 0, s, s);
+    line(g, 0, s - 1, s, s - 1, '#fff9eb', 2);
+    for (const x of [8, 24]) sparkle(g, x, x, 3, '#f4c894');
+  },
+  pink_heart: (g, s) => {
+    g.fillStyle = '#ffd9e6';
+    g.fillRect(0, 0, s, s);
+    heart(g, s / 4, s / 4, 4, '#ff9ebc', '#ffedf4', 0.8);
+    sparkle(g, 23, 7, 2, '#fff');
+    heart(g, (s * 3) / 4, (s * 3) / 4, 4, '#ffffff', null);
+  },
+  stripe_mint: (g, s) => {
+    g.fillStyle = '#dff7ee';
+    g.fillRect(0, 0, s, s);
+    g.fillStyle = '#b8ecd9';
+    g.fillRect(0, 0, s / 4, s);
+    g.fillRect(s / 2, 0, s / 4, s);
+    for (const x of [2, 18]) line(g, x, 0, x, s, '#ffffff99', 1.5);
+  },
+  dot_lavender: (g, s) => {
+    g.fillStyle = '#ebe3ff';
+    g.fillRect(0, 0, s, s);
+    circ(g, s / 4, s / 4, 3, '#cdbcff', '#fff', 1);
+    sparkle(g, 24, 8, 2, '#cba6ed');
+    circ(g, (s * 3) / 4, (s * 3) / 4, 3, '#ffffff', null);
+  },
+  wood_panel(g, s) {
+    for (let x = 0; x < s; x += 16) {
+      g.fillStyle = gradient(g, x, 0, 16, 0, '#ae693e', '#ffd399', '#dda168');
+      g.fillRect(x, 0, 16, s);
+      for (let i = 0; i < 4; i++) {
+        const y = hash(x, i) % 46;
+        ell(g, x + 4 + i * 2.6, y, 1, 9, '#a25f382c', null);
+      }
+      ell(g, x + 8, 12 + x * 0.75, 2, 4, '#bc7544', '#ffdcaa', 0.8);
+    }
+  },
+  brick(g, s) {
+    g.fillStyle = '#fcd3af';
+    g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 16) {
+      for (let x = -(y % 32); x < s; x += 32) {
+        const col = shade('#e68c69', ((hash((x + s) % s, y) % 7) - 3) * 0.04);
+        box(g, x + 1, y + 1, 30, 14, 2, col, '#c9755b', 0.7);
+        line(g, x + 3, y + 2, x + 28, y + 2, '#ffe2af99', 1);
+      }
+    }
+  },
+  cyber(g, s) {
+    g.fillStyle = '#211847';
+    g.fillRect(0, 0, s, s);
+    box(g, 1, 1, 62, 62, 5, '#302563', '#63518b', 1);
+    for (const d of [0, 32]) {
+      const col = d ? '#ed66ff' : '#42deff';
+      line(g, d, 0, d, 64, '#5379b2', 1);
+      line(g, d, 40, d + 14, 26, col, 1);
+      glow(g, d + 14, 26, 10, col, 0.55);
+      circ(g, d + 14, 26, 2, col, null);
+    }
+  },
+  metal: (g, s) => {
+    const gr = g.createLinearGradient(0, 0, s, s);
+    gr.addColorStop(0, '#d7dee9');
+    gr.addColorStop(1, '#b9c4d4');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#9aa7ba';
+    g.strokeRect(1, 1, s - 2, s - 2);
+    for (const [x, y] of [
+      [5, 5],
+      [s - 5, 5],
+      [5, s - 5],
+      [s - 5, s - 5],
+    ])
+      circ(g, x, y, 1.5, '#8792a6', '#fff', 0.6);
+  },
+  starry: (g, s) => {
+    g.fillStyle = '#2b2d6b';
+    g.fillRect(0, 0, s, s);
+    glow(g, 10, 10, 9, '#b899ff', 0.54);
+    star(g, s * 0.3, s * 0.3, 3, '#fff6b0', null);
+    circ(g, s * 0.75, s * 0.6, 1.5, '#ffffff', null);
+    circ(g, s * 0.2, s * 0.8, 1, '#ffffff', null);
+  },
+  ocean: (g, s) => {
+    g.fillStyle = '#9fdcf3';
+    g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#c8efff';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, s / 2);
+    g.quadraticCurveTo(s / 4, s / 2 - 6, s / 2, s / 2);
+    g.quadraticCurveTo((s * 3) / 4, s / 2 + 6, s, s / 2);
+    g.stroke();
+    circ(g, s * 0.8, s * 0.2, 2.5, '#d3faff88', '#fff', 0.8);
+    sparkle(g, 6, 24, 3);
+  },
+  forest: (g, s) => {
+    g.fillStyle = '#d6f0c8';
+    g.fillRect(0, 0, s, s);
+    for (const [x, y, a] of [
+      [s * 0.25, s * 0.3, 0.6],
+      [s * 0.7, s * 0.7, -0.5],
+    ]) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(a);
+      ell(g, 0, 0, 4, 8, '#a8db92', '#82bf67', 0.7);
+      line(g, 0, -5, 0, 7, '#f0f9c6', 1);
+      g.restore();
+    }
+  },
+  candy: (g, s) => {
+    g.fillStyle = '#fff0f6';
+    g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#ffc2da';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(-s, s);
+    g.lineTo(s, -s);
+    g.moveTo(0, s * 2);
+    g.lineTo(s * 2, 0);
+    g.moveTo(-s / 2, s * 1.5);
+    g.lineTo(s * 1.5, -s / 2);
+    g.stroke();
+    g.strokeStyle = '#fff9f9';
+    g.lineWidth = 1;
+    g.stroke();
+  },
+  castle(g, s) {
+    g.fillStyle = '#f3e6ff';
+    g.fillRect(0, 0, s, s);
+    poly(
+      g,
+      [
+        [32, 0],
+        [64, 32],
+        [32, 64],
+        [0, 32],
+      ],
+      '#f4eaff',
+      '#d4b4e9',
+      1,
+    );
+    for (let i = 0; i < 4; i++) {
+      g.translate(32, 32);
+      g.rotate(Math.PI / 2);
+      g.translate(-32, -32);
+      heart(g, 32, 19, 7, '#d2a9eb', null);
+      ell(g, 24, 24, 2, 5, '#debff4', null);
+    }
+    sparkle(g, 32, 32, 7, '#dea345');
+  },
+  cloud(g, s) {
+    g.fillStyle = '#cfe9ff';
+    g.fillRect(0, 0, s, s);
+    g.scale(0.27, 0.27);
+    drawCloud(g, 58, 52, false);
+    sparkle(g, 90, 93, 10);
+  },
+  cave(g, s) {
+    g.fillStyle = '#996140';
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 5; i++) drawRock(g, 14 + (i % 3) * 18, 12 + i * 10, 13, 8, '#bf895e', i);
+  },
+  crystal(g, s) {
+    g.fillStyle = '#43317c';
+    g.fillRect(0, 0, s, s);
+    drawCrystalCluster(g, 17, 55, 23, '#c68bff');
+    drawCrystalCluster(g, 48, 28, 16, '#68d8ff');
+    sparkle(g, 49, 46, 3);
+  },
 };
 
 const FLOOR_COLORS = {
-  wood: ['#c98d58', '#b47a47'], pink_tile: ['#ffc0d6', '#ffe0ec'], checker: ['#3c3f58', '#f4efe8'], carpet: ['#7fa0d8', '#6d8cc4'],
-  metal: ['#aab6c8', '#8d99ad'], stone: ['#b9b0a2', '#a39a8b'], grass: ['#8fd47a', '#7bc266'], marble: ['#f2eee8', '#ddd6cc'],
-  glow: ['#2b2950', '#3d3a6e'], cave: ['#a77f5b', '#94704f'],
+  wood: ['#c98d58', '#b47a47'],
+  pink_tile: ['#ffc0d6', '#ffe0ec'],
+  checker: ['#3c3f58', '#f4efe8'],
+  carpet: ['#7fa0d8', '#6d8cc4'],
+  metal: ['#aab6c8', '#8d99ad'],
+  stone: ['#b9b0a2', '#a39a8b'],
+  grass: ['#8fd47a', '#7bc266'],
+  marble: ['#f2eee8', '#ddd6cc'],
+  glow: ['#2b2950', '#3d3a6e'],
+  cave: ['#a77f5b', '#94704f'],
 };
 
 function wallPattern(ctx, id) {
-  return makePattern(ctx, `w:${id}`, 32, WALL_DRAW[id] || WALL_DRAW.cream);
-}
-
-// ---------- earth ----------
-
-const EARTH = ['#c99a6b', '#c08f60', '#a8988a', '#9a8a7d', '#8a7d8f', '#7d7088', '#8b78a8', '#7c6aa0'];
-
-function drawEarth(ctx, base) {
-  for (let f = 0; f < base.grid.length; f++) {
-    const y0 = SURF + f * PITCH;
-    ctx.fillStyle = EARTH[f];
-    ctx.fillRect(0, y0, WORLD_W, PITCH);
-    // pebbles and roots, stable per block
-    for (let b = 0; b < COLS; b++) {
-      const h = hash(f, b, 3);
-      for (let i = 0; i < 4; i++) {
-        const px = b * BLOCK_W + ((h >> (i * 5)) % BLOCK_W);
-        const py = y0 + 10 + ((h >> (i * 3 + 2)) % (PITCH - 20));
-        ell(ctx, px, py, 5 + (i % 3) * 2, 3 + (i % 2) * 2, shade(EARTH[f], i % 2 ? -0.08 : 0.08), null);
-      }
-      if (f >= 6 && (h % 3 === 0)) sparkle(ctx, b * BLOCK_W + (h % 120) + 10, y0 + 40 + (h % 80), 3, hueColor(h % 360, 80, 80));
-    }
-  }
-  // Layer labels on the left
-  for (let f = 0; f < base.grid.length; f++) {
-    text(ctx, `B${f + 1}`, 14, roomTop(f) + 14, { size: 14, color: 'rgba(255,255,255,.85)', align: 'left', stroke: 'rgba(80,50,30,.5)' });
-  }
-}
-
-function drawSurface(ctx, state, t, night) {
-  const g = ctx.createLinearGradient(0, 0, 0, SURF);
-  g.addColorStop(0, night ? '#2c3570' : '#8fd2ff');
-  g.addColorStop(1, night ? '#6a5aa8' : '#d9f1ff');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, WORLD_W, SURF);
-  if (night) for (let i = 0; i < 30; i++) sparkle(ctx, (hash(i, 1) % WORLD_W), (hash(i, 2) % 120) + 10, 2.5);
-  else for (let i = 0; i < 5; i++) {
-    const cx = ((hash(i, 5) % WORLD_W) + t * 6 * (i % 2 ? 1 : 0.6)) % (WORLD_W + 200) - 100;
-    const cy = 40 + (hash(i, 6) % 60);
-    for (const [dx, r] of [[0, 18], [20, 24], [44, 16]]) circ(ctx, cx + dx, cy, r, 'rgba(255,255,255,.9)', null);
-  }
-  // Town silhouette far away
-  for (let i = 0; i < 16; i++) {
-    const w = 70 + (hash(i, 9) % 60);
-    const h = 50 + (hash(i, 10) % 70);
-    const x = i * 115 - 20;
-    box(ctx, x, SURF - 40 - h, w, h + 10, 6, night ? '#4b4785' : ['#f6c7d6', '#c9e1f7', '#fbe2b0', '#d6c9f5'][i % 4], null);
-    for (let wy = SURF - 30 - h; wy < SURF - 50; wy += 18) box(ctx, x + 12, wy, 10, 10, 2, night ? '#ffe38a' : '#ffffff', null);
-  }
-  // Grass and ground
-  ctx.fillStyle = '#86cf6a';
-  ctx.fillRect(0, SURF - 34, WORLD_W, 34);
-  ctx.fillStyle = '#9edc7f';
-  for (let x = 0; x < WORLD_W; x += 22) {
-    ctx.beginPath();
-    ctx.arc(x, SURF - 34, 13, Math.PI, 0);
-    ctx.fill();
-  }
-  // Trees and flowers
-  for (const tx of [120, 700, 1180, 1560]) {
-    box(ctx, tx - 6, SURF - 84, 12, 54, 4, '#a0703f');
-    circ(ctx, tx, SURF - 96, 30, '#79c96a');
-    circ(ctx, tx - 22, SURF - 80, 20, '#8fd47a');
-    circ(ctx, tx + 22, SURF - 82, 20, '#6fbf5e');
-  }
-  for (let i = 0; i < 28; i++) {
-    const fx = (hash(i, 21) % WORLD_W);
-    circ(ctx, fx, SURF - 26, 4, ['#ff9cc0', '#ffe27a', '#ffffff', '#b9a3ef'][i % 4], OUT, 1);
-  }
-  // The hatch entrance above the first ladder.
-  const hx = 13 * TILE + TILE / 2;
-  box(ctx, hx - 44, SURF - 58, 88, 30, 12, '#b98a5a');
-  ctx.beginPath();
-  ctx.arc(hx, SURF - 30, 40, Math.PI, 0);
-  ctx.closePath();
-  paint(ctx, '#d7a56e');
-  box(ctx, hx - 26, SURF - 62, 52, 34, 14, '#5a3a24');
-  glow(ctx, hx, SURF - 40, 40, '#fff1b0', 0.5);
-  box(ctx, hx + 50, SURF - 92, 80, 34, 8, '#fff7e6');
-  text(ctx, 'ひみつきち', hx + 90, SURF - 75, { size: 15, color: '#8a5a3c' });
-  line(ctx, hx + 90, SURF - 58, hx + 90, SURF - 30, '#8a5a3c', 4);
+  return makePattern(
+    ctx,
+    `w:${id}`,
+    ['wood_panel', 'brick', 'cyber', 'castle', 'crystal', 'cave'].includes(id) ? 64 : 32,
+    WALL_DRAW[id] || WALL_DRAW.cream,
+  );
 }
 
 // ---------- rooms and tunnels ----------
@@ -173,45 +284,162 @@ function lightColor(light, t) {
 }
 
 function drawRoomBack(ctx, base, run, f, t, opts) {
-  const x0 = run.b0 * BLOCK_W;
-  const x1 = (run.b1 + 1) * BLOCK_W;
-  const top = roomTop(f);
-  const bottom = floorY(f);
-  if (run.v === -1) {
-    // Tunnel: earthy walls with beams and a lantern.
-    box(ctx, x0, top, x1 - x0, ROOM_H, 0, '#e0b98f', null);
-    ctx.fillStyle = '#d2a87c';
-    for (let x = x0 + 10; x < x1; x += 40) ctx.fillRect(x, top + 20, 18, 8);
-    for (let b = run.b0; b <= run.b1; b++) {
-      const bx = b * BLOCK_W;
-      line(ctx, bx + 10, top, bx + 10, bottom, '#9a6a3c', 7);
-      line(ctx, bx + 6, top + 6, bx + BLOCK_W - 6, top + 6, '#9a6a3c', 7);
-      glow(ctx, bx + BLOCK_W / 2, top + 34, 40, '#ffd27a', 0.5);
-      line(ctx, bx + BLOCK_W / 2, top + 6, bx + BLOCK_W / 2, top + 22, OUT, 1.5);
-      box(ctx, bx + BLOCK_W / 2 - 7, top + 22, 14, 16, 4, '#ffd27a');
+  const x = run.b0 * BLOCK_W;
+  const end = (run.b1 + 1) * BLOCK_W;
+  const w = end - x;
+  const y = roomTop(f);
+  const foot = floorY(f);
+  const left = !isOpen(base, f, run.b0 - 1);
+  const right = !isOpen(base, f, run.b1 + 1);
+  const underground = base.kind !== 'sky';
+  const tunnel = run.v === -1;
+  const room = tunnel ? { wall: 'cave', floor: 'cave', light: 'warm' } : base.rooms[run.v];
+  const cool = ['blue', 'neon', 'stars'].includes(room.light);
+  const color = lightColor(room.light, t);
+  const trim = cool ? '#9386c8' : '#e89f61';
+  function opening(d) {
+    const l = left ? 27 + d : 0;
+    const r = right ? 27 + d : 0;
+    ctx.beginPath();
+    ctx.roundRect(x - (left ? d : 0), y - d, w + (left ? d : 0) + (right ? d : 0), ROOM_H + 2 * d, [
+      l,
+      r,
+      r * 0.54,
+      l * 0.54,
+    ]);
+  }
+  ctx.save();
+  if (underground) {
+    opening(12);
+    paint(ctx, gradient(ctx, 0, y - 12, 0, ROOM_H + 24, '#402031', '#9c5940', '#47243a'), '#381d29', 2);
+    opening(7);
+    paint(ctx, gradient(ctx, 0, y, 0, ROOM_H, trim, '#985139', '#ffcb86'), null);
+  } else {
+    opening(7);
+    paint(ctx, opts.night ? '#cedbff' : '#fffefa', '#99c6ef', 2);
+    for (const edge of [left && x, right && end]) {
+      if (edge === false) continue;
+      for (let dy = 14; dy < ROOM_H; dy += 28) puff(ctx, edge, y + dy, 19, opts.night);
     }
-    ctx.fillStyle = '#b98a5f';
-    ctx.fillRect(x0, bottom - 10, x1 - x0, 10);
+  }
+  opening(0);
+  ctx.clip();
+  ctx.fillStyle = wallPattern(ctx, room.wall);
+  ctx.fillRect(x, y, w, ROOM_H);
+  const tint = {
+    ocean: '#448bd5',
+    pink_heart: '#ea6598',
+    stripe_mint: '#4fbaa8',
+    dot_lavender: '#935cc7',
+  }[room.wall] || (cool ? '#7562c8' : '#ce6a36');
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  const clear = tint + '00';
+  ctx.fillStyle = gradient(ctx, 0, y, 0, ROOM_H, tint + '88', clear, clear, clear, tint + '70');
+  ctx.fillRect(x, y, w, ROOM_H);
+  for (const d of [-1, 1]) {
+    if (d === -1 ? !left : !right) continue;
+    const edge = d === -1 ? x : end;
+    ctx.fillStyle = gradient(ctx, edge, 0, -d * 42, 0, tint + '70', clear);
+    ctx.fillRect(edge, y, -d * 42, ROOM_H);
+  }
+  ctx.restore();
+  for (const ty of [y + 6, foot - 36, foot - 19]) {
+    ctx.fillStyle = gradient(ctx, 0, ty, 0, 6, '#fff5ca99', '#49193466', '#42132d00');
+    ctx.fillRect(x, ty, w, 6);
+  }
+  if (room.light === 'stars') {
+    for (let i = 0; i < w / 18; i++) {
+      const h = hash(run.v, i);
+      ctx.globalAlpha = opts.reduced ? 1 : 0.6 + 0.4 * Math.sin(t * 2 + i);
+      sparkle(ctx, x + (h % w), y + 8 + ((h >>> 8) % (ROOM_H - 50)), 2 + (h % 3));
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (tunnel) {
+    ctx.fillStyle = '#33132677';
+    ctx.fillRect(x, y, w, ROOM_H);
+    for (let bx = x; bx < end; bx += BLOCK_W) {
+      box(ctx, bx + 8, y, 11, ROOM_H, 3, '#ac6331');
+      line(ctx, bx + 10, y, bx + 10, foot, '#ffc878', 2);
+      line(ctx, bx + 14, y + 40, bx + 48, y + 6, '#733923', 12);
+      box(ctx, bx, y, BLOCK_W, 13, 3, '#b57240');
+      drawLantern(ctx, bx + BLOCK_W / 2, y + 32);
+    }
+  }
+  const [a, b] = FLOOR_COLORS[room.floor] || FLOOR_COLORS.wood;
+  ctx.fillStyle = gradient(ctx, 0, foot - 15, 0, 15, shade(a, -0.42), a, shade(a, 0.41));
+  ctx.fillRect(x, foot - 15, w, 15);
+  for (let u = x; u < end; u += 36) {
+    const dx = (u - x - w / 2) * 0.055;
+    poly(
+      ctx,
+      [
+        [u - dx, foot - 14],
+        [u + 34 - dx, foot - 14],
+        [u + 35, foot],
+        [u, foot],
+      ],
+      b + '99',
+      '#3c183552',
+      0.8,
+    );
+  }
+  line(ctx, x, foot - 5, end, foot - 5, '#fff9d97a', 1);
+  const count = Math.ceil(w / 186);
+  for (let i = 0; i < count; i++) {
+    const cx = x + (w * (i + 0.5)) / count;
+    const tint = room.light === 'warm' ? '#ffb522' : color;
+    glow(ctx, cx, y + 14, 108, tint, 0.6, 'screen');
+    ctx.fillStyle = gradient(ctx, 0, y, 0, ROOM_H, tint, '#fff6d500');
+    ctx.globalAlpha = 0.09;
+    poly(
+      ctx,
+      [
+        [cx - 10, y],
+        [cx + 10, y],
+        [cx + 93, foot],
+        [cx - 93, foot],
+      ],
+      ctx.fillStyle,
+      null,
+    );
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.translate(cx, foot - 6);
+    ctx.scale(1, 0.26);
+    glow(ctx, 0, 0, 84, tint, 0.98, 'screen');
+    ctx.restore();
+    if (underground && !tunnel) {
+      box(ctx, cx - 17, y - 4, 34, 10, 4, '#564351');
+      ell(ctx, cx, y + 6, 13, 3, color, null);
+      glow(ctx, cx, y + 7, 34, tint, 0.72, 'screen');
+    }
+  }
+  ctx.restore();
+  ctx.fillStyle = gradient(ctx, 0, foot, 0, 12, shade(a, 0.54), b, shade(b, -0.51));
+  ctx.fillRect(x, foot - 1, w, 12);
+  for (let u = x + 35; u < end; u += 36) line(ctx, u, foot + 2, u - 2, foot + 10, '#36172f66', 1.4);
+  if (!underground) {
+    const inset = 15;
+    for (let u = x + inset; u < end; u += 30) {
+      const r = 15 + hash(f, u) % 5;
+      puff(ctx, u, foot + 14, r, opts.night);
+      ell(ctx, u - 2, foot + 10, r * 0.65, 4, '#ffffff85', null);
+    }
     return;
   }
-  const room = base.rooms[run.v];
-  ctx.fillStyle = wallPattern(ctx, room.wall);
-  ctx.fillRect(x0, top, x1 - x0, ROOM_H);
-  // Wainscot and ceiling trim give a dollhouse feel.
-  ctx.fillStyle = 'rgba(255,255,255,.25)';
-  ctx.fillRect(x0, top, x1 - x0, 10);
-  ctx.fillStyle = 'rgba(90,60,40,.12)';
-  ctx.fillRect(x0, bottom - 30, x1 - x0, 4);
-  if (room.light === 'stars') {
-    ctx.fillStyle = 'rgba(30,30,90,.55)';
-    ctx.fillRect(x0, top, x1 - x0, ROOM_H);
-    for (let i = 0; i < (x1 - x0) / 18; i++) {
-      const h = hash(run.v, i);
-      const tw = opts.reduced ? 1 : 0.6 + 0.4 * Math.sin(t * 2 + i);
-      ctx.globalAlpha = tw;
-      sparkle(ctx, x0 + (h % (x1 - x0)), top + 8 + ((h >> 8) % (ROOM_H - 50)), 2 + (h % 3));
-      ctx.globalAlpha = 1;
-    }
+  const seed = hash(f, run.b0);
+  if (left || right) {
+    const vx = left ? x + 19 : end - 19;
+    drawVine(ctx, vx, y + 1, 5 + (seed % 4));
+    drawVine(ctx, vx + (left ? 11 : -11), y - 3, 4);
+  }
+  if (w >= 240) {
+    const px = x + 45 + (seed % 40);
+    box(ctx, px, y - 16, w - 120, 8, 4, '#695466', '#342335', 2);
+    line(ctx, px + 3, y - 14, px + w - 125, y - 14, '#ffc996', 1.4);
+    for (const u of [px + 9, px + w - 138]) box(ctx, u, y - 18, 8, 12, 2, '#9d7681', '#392339', 1);
   }
 }
 
@@ -222,13 +450,7 @@ function drawRoomFront(ctx, state, base, run, f, t, opts) {
   const bottom = floorY(f);
   if (run.v === -1) return;
   const room = base.rooms[run.v];
-  // Floor strip
-  const [c1, c2] = FLOOR_COLORS[room.floor] || FLOOR_COLORS.wood;
-  ctx.fillStyle = c1;
-  ctx.fillRect(x0, bottom - 8, x1 - x0, 12);
-  ctx.fillStyle = c2;
-  for (let x = x0; x < x1; x += 24) ctx.fillRect(x, bottom - 8, 12, 4);
-  if (room.floor === 'glow') {
+  if (room.floor === 'glow' && !opts.reduced) {
     for (const step of opts.trail || []) {
       if (step.f !== f || step.x < x0 || step.x > x1) continue;
       const a = Math.max(0, 1 - (t - step.t) / 3);
@@ -238,96 +460,89 @@ function drawRoomFront(ctx, state, base, run, f, t, opts) {
       ctx.globalAlpha = 1;
     }
   }
-  // Light tint
-  const lc = lightColor(room.light, t);
-  ctx.save();
-  ctx.globalAlpha = room.light === 'warm' ? 0.08 : 0.14;
-  ctx.fillStyle = lc;
-  ctx.fillRect(x0, top, x1 - x0, ROOM_H);
-  ctx.restore();
   // Room label
   if (opts.labels) {
     const name = roomName(state, run.v);
     const w = Math.min(x1 - x0 - 12, name.length * 15 + 26);
-    box(ctx, x0 + (x1 - x0) / 2 - w / 2, top - 30, w, 24, 12, 'rgba(255,250,240,.95)', OUT, 1.5);
-    text(ctx, name, x0 + (x1 - x0) / 2, top - 18, { size: 13, color: '#6b4a35' });
+    const center = (x0 + x1) / 2;
+    const edge = { neon: '#9044ee', blue: '#2777d8', pink: '#ee508d', stars: '#7053ca' }[room.light] || '#b7662a';
+    box(ctx, center - w / 2 - 2, top - 29, w + 4, 27, 14, '#fff5df', '#572b39', 2);
+    box(ctx, center - w / 2, top - 27, w, 23, 12, '#fff9eb', edge, 3);
+    text(ctx, name, center, top - 15, { size: Math.min(15, (w - 10) / name.length), color: '#452235', weight: 900 });
   }
 }
 
 function drawWallsAndDoors(ctx, base, f, opts) {
   const top = roomTop(f);
   const bottom = floorY(f);
+  if (!visible(opts.view, 0, top - 5, worldWidth(base), ROOM_H + 10)) return;
   for (let b = 0; b <= colsOf(base); b++) {
     const x = b * BLOCK_W;
     const lOpen = isOpen(base, f, b - 1);
     const rOpen = isOpen(base, f, b);
-    if (lOpen !== rOpen) {
-      // Outer earth edge of a room or tunnel.
-      ctx.fillStyle = 'rgba(80,50,30,.35)';
-      ctx.fillRect(lOpen ? x - 6 : x, top, 6, ROOM_H);
-      continue;
-    }
-    if (!lOpen) continue;
+    if (!lOpen || !rOpen || x < opts.view.x - 16 || x > opts.view.x + opts.view.w + 16) continue;
     const ws = wallState(base, f, b);
     const lv = base.grid[f][b - 1];
     const rv = base.grid[f][b];
     if (ws === 'none' || (lv === -1 && rv === -1)) continue;
     if (ws === 'secret') {
       // A bookshelf door. It slides when someone walks through.
-      const open = opts.doorAnim?.[`${f},${b}`] || 0;
+      const progress = opts.doorAnim?.[`${f},${b}`] || 0;
+      const open = opts.reduced ? Math.round(progress) : progress;
       box(ctx, x - 14, top + 4, 28, ROOM_H - 4, 3, '#8f6440');
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(x - 15, top, 30, ROOM_H);
+      ctx.clip();
       ctx.translate(0, -open * (ROOM_H - 20));
       box(ctx, x - 12, top + 6, 24, ROOM_H - 10, 3, '#b07a4c');
       for (let i = 0; i < 4; i++) {
-        line(ctx, x - 10, top + 30 + i * 28, x + 10, top + 30 + i * 28, '#7a5232', 2);
-        for (let k = 0; k < 3; k++) box(ctx, x - 9 + k * 6, top + 16 + i * 28, 5, 13, 1, ['#ec6f6f', '#5b7fe0', '#f7d56b'][(i + k) % 3], null);
+        const sy = top + 30 + i * 28;
+        box(ctx, x - 11, sy - 18, 22, 19, 2, '#592e30', null);
+        for (let k = 0; k < 3; k++) {
+          const u = x - 9 + k * 6;
+          box(ctx, u, sy - 14 - k, 5, 14 + k, 1, ['#ee6267', '#5385d0', '#ffc83d'][(i + k) % 3], '#472031', 0.6);
+          line(ctx, u + 1, sy - 4, u + 4, sy - 4, '#ffe89a', 1);
+        }
+        box(ctx, x - 12, sy, 24, 4, 1, '#e9a95e', OUT, 1);
       }
+      circ(ctx, x + 9, top + 75, 3, '#ffdc4e');
       ctx.restore();
       continue;
     }
-    // A wall with a doorway between two different spaces.
-    ctx.fillStyle = '#e9d6bd';
-    ctx.fillRect(x - 6, top, 12, ROOM_H - 70);
-    box(ctx, x - 7, top, 14, ROOM_H - 70, 2, '#f2e2c9', 'rgba(91,64,51,.6)', 1.5);
-    box(ctx, x - 12, top + ROOM_H - 72, 24, 6, 2, '#c08a5a', null);
+    box(ctx, x - 7, top - 4, 14, ROOM_H - 66, 3, '#ae7041');
+    line(ctx, x - 4, top, x - 4, bottom - 73, '#ffcf83', 2);
+    for (const y of [top, bottom - 76]) box(ctx, x - 11, y, 22, 7, 2, '#e5af70');
   }
 }
-
-function drawSlabs(ctx, base) {
-  // Floors between levels: thin edges under open spaces so rooms read like a dollhouse.
-  for (let f = 0; f < base.grid.length; f++) {
-    for (let b = 0; b < colsOf(base); b++) {
-      if (!isOpen(base, f, b)) continue;
-      const x = b * BLOCK_W;
-      ctx.fillStyle = 'rgba(90,60,40,.35)';
-      ctx.fillRect(x, floorY(f) + 4, BLOCK_W, 5);
-      ctx.fillStyle = 'rgba(90,60,40,.25)';
-      ctx.fillRect(x, roomTop(f) - 5, BLOCK_W, 5);
-    }
-  }
-}
-
-// ---------- connectors ----------
 
 function drawConnector(ctx, c, t, opts) {
   const x = c.x * TILE + TILE / 2;
   const top = c.top < 0 ? SURF - 40 : roomTop(c.top) + 4;
   const bottom = opts.base?.kind === 'sky' && c.fixed ? groundOfSky : floorY(c.bottom);
+  if (!visible(opts.view, x - 26, top, 52, bottom - top)) return;
   switch (c.type) {
     case 'ladder':
-      line(ctx, x - 10, top, x - 10, bottom, '#a8743f', 4);
-      line(ctx, x + 10, top, x + 10, bottom, '#a8743f', 4);
-      for (let y = top + 10; y < bottom; y += 16) line(ctx, x - 10, y, x + 10, y, '#c98d58', 3);
+      for (const u of [x - 11, x + 11]) {
+        line(ctx, u, top, u, bottom, '#492137', 9);
+        line(ctx, u, top, u, bottom, '#c47332', 6);
+        line(ctx, u - 1.5, top, u - 1.5, bottom, '#ffcb69', 2);
+      }
+      for (let y = top + 10; y < bottom; y += 16) {
+        line(ctx, x - 10, y, x + 10, y, '#6b321c', 6);
+        line(ctx, x - 10, y - 1, x + 10, y - 1, '#f4a348', 3.6);
+        line(ctx, x - 9, y - 2, x + 9, y - 2, '#fff0a4', 1.2);
+      }
       break;
     case 'pole':
+      line(ctx, x, top, x, bottom, '#8e4b30', 10);
       line(ctx, x, top, x, bottom, '#ffd84a', 6);
       line(ctx, x - 2, top, x - 2, bottom, '#fff4b8', 1.5);
       break;
     case 'slide': {
       ctx.save();
-      ctx.lineWidth = 12;
-      ctx.strokeStyle = '#ff9cc0';
+      ctx.lineWidth = 16;
+      ctx.strokeStyle = '#82345a';
       ctx.lineCap = 'round';
       ctx.beginPath();
       const turns = (bottom - top) / 60;
@@ -339,6 +554,9 @@ function drawConnector(ctx, c, t, opts) {
         else ctx.moveTo(xx, yy);
       }
       ctx.stroke();
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = '#ff76a3';
+      ctx.stroke();
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#ffd6e6';
       ctx.stroke();
@@ -348,14 +566,49 @@ function drawConnector(ctx, c, t, opts) {
     case 'elevator':
     case 'magic_elevator': {
       const magic = c.type === 'magic_elevator';
-      box(ctx, x - 22, top, 44, bottom - top, 6, magic ? 'rgba(200,170,255,.35)' : 'rgba(80,90,120,.35)', magic ? '#b79cff' : '#6c7894', 3);
-      line(ctx, x, top, x, bottom, magic ? '#e3d0ff' : '#9aa7ba', 2);
+      box(
+        ctx,
+        x - 22,
+        top,
+        44,
+        bottom - top,
+        6,
+        magic ? 'rgba(200,170,255,.35)' : 'rgba(80,90,120,.35)',
+        magic ? '#b79cff' : '#6c7894',
+        3,
+      );
+      ctx.fillStyle = gradient(ctx, x - 22, 0, 44, 0, '#28203fa8', '#e0ffff99', '#43406ca8', '#30214baa', '#fffacd66');
+      ctx.fillRect(x - 22, top, 44, bottom - top);
+      for (const d of [-1, 1]) {
+        const u = x + 21 * d;
+        line(ctx, u, top, u, bottom, '#3f3653', 6);
+        line(ctx, u - 1, top, u - 1, bottom, '#ffeac5', 2);
+        const y = d < 0 ? top + 22 : bottom - 22;
+        glow(ctx, x, y, 23, '#ffae33', 1, 'screen');
+        poly(
+          ctx,
+          [
+            [x - 10, y],
+            [x, y + 11 * d],
+            [x + 10, y],
+            [x + 4, y],
+            [x + 4, y - 8 * d],
+            [x - 4, y - 8 * d],
+            [x - 4, y],
+          ],
+          '#ffda33',
+          '#fff6c6',
+          1,
+        );
+      }
       // The cabin moves up and down on its own; riders use the real ride position.
       const span = bottom - top - 66;
       const pos = opts.ride?.uid === c.uid ? opts.ride.y - top - 66 : span * (0.5 + 0.5 * Math.sin(t * 0.6 + c.x));
       const cy = top + Math.max(0, Math.min(span, pos));
       box(ctx, x - 19, cy, 38, 64, 10, magic ? '#f3eaff' : '#fff5dd', OUT, 2);
       box(ctx, x - 13, cy + 8, 26, 30, 6, magic ? 'rgba(180,150,255,.5)' : 'rgba(255,215,140,.6)', OUT, 1.2);
+      for (const y of [cy + 3, cy + 55]) box(ctx, x - 20, y, 40, 8, 3, '#837e9d');
+      line(ctx, x - 9, cy + 13, x - 9, cy + 32, '#fff', 2);
       if (magic) for (let i = 0; i < 3; i++) sparkle(ctx, x - 18 + i * 18, cy - 6 - ((t * 20 + i * 8) % 20), 3, '#e3d0ff');
       break;
     }
@@ -364,7 +617,7 @@ function drawConnector(ctx, c, t, opts) {
   }
 }
 
-function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
+function drawSkySection(ctx, state, base, { night, view }) {
   const width = worldWidth(base);
   const g = ctx.createLinearGradient(0, 0, 0, SKY_WORLD_H);
   g.addColorStop(0, night ? '#202e67' : '#68bdf3');
@@ -374,16 +627,17 @@ function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
   if (night) {
     circ(ctx, width * 0.72, 101, 37, '#fff0b8', null);
     circ(ctx, width * 0.72 + 15, 89, 32, '#2b3a75', null);
-    for (let i = 0; i < 55; i++) sparkle(ctx, hash(1, i) % width, 24 + hash(2, i) % (groundOfSky - 100), 2 + i % 4, '#fff1ca');
+    for (let i = 0; i < 55; i++)
+      sparkle(ctx, hash(1, i) % width, 24 + (hash(2, i) % (groundOfSky - 100)), 2 + (i % 4), '#fff1ca');
   }
 
-  const scale = 0.34;
+  const scale = 0.46;
   const camX = state.sky.x + (view.x + view.w / 2 - width / 2) / scale;
   const town = { camX, scale, groundY: groundOfSky, width: view.w + 2, height: view.y + view.h + 2, grass: true };
   ctx.save();
   ctx.translate(view.x - 1, 0);
   drawTownFar(ctx, state, { ...town, camX: state.sky.x + view.x / (scale * 0.3) });
-  drawTownGround(ctx, state, town, { t, reduced });
+  drawTownGround(ctx, state, town, { reduced: true });
   ctx.restore();
 
   const top = roomTop(0);
@@ -393,36 +647,41 @@ function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
   box(ctx, 16, top - 25, width - 32, bottom - top + 54, 66, shadow, null);
   box(ctx, 12, top - 27, width - 24, bottom - top + 43, 62, night ? '#bdccef' : '#deefff', null);
   for (let x = 47, i = 0; x < width; x += 66, i++) {
-    const bob = reduced ? 0 : Math.sin(t * 0.8 + i * 0.8) * 4;
-    const r = 37 + hash(i, 13) % 18;
-    circ(ctx, x, top - 19 + bob, r, white, null);
+    const r = 37 + (hash(i, 13) % 18);
+    puff(ctx, x, top - 19, r, night);
+  }
+  for (let f = 0; f < base.grid.length - 1; f++) {
+    const y = floorY(f);
+    const gap = roomTop(f + 1) - y;
+    box(ctx, 18, y - 8, width - 36, gap + 16, 18,
+      gradient(ctx, 0, y, 0, gap, white, shadow, night ? '#8195ca' : '#9ecafa'), null);
+    for (let x = 25; x < width; x += 36) {
+      const r = 21 + hash(f, x) % 8;
+      puff(ctx, x, y + gap * 0.32, r, night);
+    }
   }
   // Paint each whole layer first so adjacent puffs cannot cover one another's shadow.
   const count = Math.floor((width - 88) / 63);
   for (const color of [shadow, white]) {
     for (let i = 0; i <= count; i++) {
-      const x = 44 + i * (width - 88) / count;
+      const x = 44 + (i * (width - 88)) / count;
       const distance = Math.min(i, count - i);
-      const r = 36 + hash(distance, 37) % 9;
-      const bob = reduced ? 0 : Math.sin(t * 0.8) * 2;
-      circ(ctx, x, bottom + bob + (color === shadow ? 11 : 3), r, color, null);
+      const r = 36 + (hash(distance, 37) % 9);
+      if (color === shadow) circ(ctx, x, bottom + 9, r, shadow, null);
+      else puff(ctx, x, bottom + 3, r, night);
     }
   }
   for (let y = top + 27; y < bottom; y += 58) {
-    for (const x of [35, width - 35]) circ(ctx, x, y, 42, white, null);
+    for (const x of [35, width - 35]) puff(ctx, x, y, 42, night);
   }
   for (let f = 0; f < base.grid.length; f++) {
     for (let b = 0; b < colsOf(base); b++) {
       if (isOpen(base, f, b)) continue;
       const x = b * BLOCK_W + BLOCK_W / 2;
       const y = roomTop(f) + ROOM_H / 2;
-      const bob = reduced ? 0 : Math.sin(t + b + f) * 3;
-      for (const color of [shadow, white]) {
-        const lift = color === shadow ? 8 : 0;
-        circ(ctx, x - 36, y + bob + lift + 4, 28, color, null);
-        circ(ctx, x + 36, y + bob + lift + 4, 28, color, null);
-        circ(ctx, x, y + bob + lift - 6, 40, color, null);
-      }
+      puff(ctx, x - 36, y + 4, 28, night);
+      puff(ctx, x + 36, y + 4, 28, night);
+      puff(ctx, x, y - 6, 40, night);
     }
     text(ctx, `${base.grid.length - f}かい`, 30, roomTop(f) + 21, { size: 18, color: '#375986', align: 'left' });
   }
@@ -434,23 +693,160 @@ function drawSkySection(ctx, state, base, t, { night, reduced, view }) {
  * opts: t, night, reduced, labels, mode ('play'|'edit'|'build'), selected (uid), ghost {def,f,x,y,ok,color},
  * actors [{kind:'person'|'pet', ...}], trail, ride, digTarget, hoverBlock
  */
-export function drawBase(ctx, state, opts) {
-  const t = opts.t || 0;
-  const base = opts.base || state.base;
-  if (base.kind === 'sky') {
-    drawSkySection(ctx, state, base, t, opts);
-  } else {
-    drawSurface(ctx, state, t, opts.night);
-    drawEarth(ctx, base);
+function visible(view, x, y, w, h) {
+  return x + w >= view.x && y + h >= view.y && x <= view.x + view.w && y <= view.y + view.h;
+}
+
+// The scenery behind the furniture is painted once, with a small margin for walking.
+// While the camera zooms, the last picture is stretched; it is repainted sharply once the zoom rests.
+const BACKDROP_MARGIN = 96;
+const BACKDROP_PIXELS = 7200000;
+const ZOOM_REST = 160;
+const ZOOM_SPARE = 1.6;
+let backdrop;
+let lastScale = 0;
+let zoomedAt = -Infinity;
+
+function backdropKey(state, base, { night, reduced }) {
+  const key = [base.kind, night, reduced, ...base.grid.map((row) => row.join(','))];
+  for (const room of Object.values(base.rooms)) {
+    if (room) key.push(room.wall, room.light, room.floor);
   }
-  for (let f = 0; f < base.grid.length; f++) for (const run of roomRuns(base, f)) drawRoomBack(ctx, base, run, f, t, opts);
-  drawSlabs(ctx, base);
+  // The town below the sky base changes with the time of day and the house's position.
+  if (base.kind === 'sky') key.push(state.hour, state.sky.x, shopOpen(state, 'himitsu'));
+  return key.join('|');
+}
+
+function drawBackdrop(ctx, state, base, t, opts) {
+  const { view, night, reduced } = opts;
+  const sky = base.kind === 'sky';
+  const scale = Math.abs(ctx.getTransform().a);
+  const now = performance.now();
+  if (scale !== lastScale) zoomedAt = now;
+  lastScale = scale;
+  const zooming = now - zoomedAt < ZOOM_REST;
+  const signature = backdropKey(state, base, opts);
+  const screen = `${Math.round(view.w * scale)}x${Math.round(view.h * scale)}`;
+  const dynamic = (run) => !reduced && ['stars', 'rainbow'].includes(base.rooms[run.v]?.light);
+
+  const usable = backdrop
+    && backdrop.signature === signature
+    && backdrop.screen === screen
+    && view.x >= backdrop.x
+    && view.y >= backdrop.y
+    && view.x + view.w <= backdrop.x + backdrop.w
+    && view.y + view.h <= backdrop.y + backdrop.h;
+  if (!usable || (backdrop.scale !== scale && !zooming)) {
+    const sameScene = backdrop?.signature === signature && backdrop.screen === screen;
+    const spare = zooming && sameScene ? ZOOM_SPARE : 1;
+    const fullWidth = Math.ceil(view.w * scale) + BACKDROP_MARGIN * 2;
+    const fullHeight = Math.ceil(view.h * scale) + BACKDROP_MARGIN * 2;
+    const shrink = Math.min(1, Math.sqrt(BACKDROP_PIXELS / (fullWidth * fullHeight)));
+    const width = Math.floor(fullWidth * shrink);
+    const height = Math.floor(fullHeight * shrink);
+    const canvas = backdrop?.canvas || document.createElement('canvas');
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const w = (fullWidth / scale) * spare;
+    const h = (fullHeight / scale) * spare;
+    const x = view.x + view.w / 2 - w / 2;
+    const y = view.y + view.h / 2 - h / 2;
+    const area = { x, y, w, h };
+    const rooms = [];
+    const target = canvas.getContext('2d', { alpha: false });
+    const pixels = width / w;
+    target.setTransform(pixels, 0, 0, pixels, -x * pixels, -y * pixels);
+    if (sky) drawSkySection(target, state, base, { night, view: area });
+    else drawLandscape(target, area, SURF, night, 13.5 * TILE);
+    for (let f = 0; f < base.grid.length; f++) {
+      if (!visible(area, 0, roomTop(f) - SLAB, worldWidth(base), PITCH + 14)) continue;
+      if (!sky) text(target, 'B' + (f + 1), 14, roomTop(f) + 14, { size: 14, color: '#fff', align: 'left', stroke: OUT });
+      for (const run of roomRuns(base, f)) {
+        const left = run.b0 * BLOCK_W - 14;
+        if (!visible(area, left, roomTop(f) - SLAB, (run.b1 - run.b0 + 1) * BLOCK_W + 28, PITCH + 14)) continue;
+        rooms.push({ run, f });
+        if (!dynamic(run)) drawRoomBack(target, base, run, f, t, opts);
+      }
+    }
+    // A spare-sized picture never counts as sharp, so it is replaced when the zoom rests.
+    backdrop = { canvas, signature, screen, scale: spare === 1 ? scale : 0, x, y, w, h, rooms };
+  }
+  ctx.drawImage(backdrop.canvas, backdrop.x, backdrop.y, backdrop.w, backdrop.h);
+  for (const { run, f } of backdrop.rooms) {
+    if (dynamic(run)) drawRoomBack(ctx, base, run, f, t, opts);
+  }
+  return backdrop.rooms;
+}
+
+// Cache only opaque, static designs. Lights need the actual wall for screen blending.
+const staticDesigns = new Set([
+  'curtain', 'bookshelf', 'shelf', 'bed', 'bed_bunk', 'bed_princess',
+  'sofa', 'chair', 'plant', 'plant_big', 'hanging_plant', 'plush_bear',
+  'plush_bunny', 'plush_big', 'kitchen', 'cafe_counter', 'fridge',
+]);
+const sprites = new Map();
+
+function drawStaticItem(ctx, def, color, x, y, flip) {
+  const scale = Math.min(3, Math.ceil(Math.abs(ctx.getTransform().a) * 2) / 2);
+  const key = [def.id, color, scale, flip].join('/');
+  const w = def.w * TILE;
+  const h = def.h * TILE;
+  const pad = 8;
+  let canvas = sprites.get(key);
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = (w + 2 * pad) * scale;
+    canvas.height = (h + 2 * pad) * scale;
+    const c = canvas.getContext('2d');
+    c.scale(scale, scale);
+    drawItem(c, def, color, pad, pad, w, h, { flip, reduced: true });
+    if (sprites.size >= 48) sprites.delete(sprites.keys().next().value);
+    sprites.set(key, canvas);
+  }
+  ctx.drawImage(canvas, x - pad, y - pad, w + 2 * pad, h + 2 * pad);
+}
+
+// A mattress is drawn lower than one tile, so cushions and toys sink to meet it.
+const MATTRESS_DROP = 13;
+
+function dropOf(base, it) {
+  if (it.y === 0 || FURNITURE[it.id].layer !== 'main') return 0;
+  const onBed = base.items.some((o) => {
+    const def = FURNITURE[o.id];
+    return def.surface && def.tags.includes('bed') && o.f === it.f && o.y + def.h === it.y
+      && it.x >= o.x && it.x < o.x + def.w;
+  });
+  return onBed ? MATTRESS_DROP : 0;
+}
+
+export function drawBase(ctx, state, opts) {
+  const t = opts.reduced ? 0 : opts.t || 0;
+  const base = opts.base || state.base;
+  const view = opts.view || { x: 0, y: 0, w: worldWidth(base), h: WORLD_H };
+  opts = { ...opts, view, base };
+  const rooms = drawBackdrop(ctx, state, base, t, opts);
   const byLayer = (layer) => base.items.filter((it) => FURNITURE[it.id].layer === layer);
   const drawIt = (it) => {
     const def = FURNITURE[it.id];
     const px = it.x * TILE;
-    const py = floorY(it.f) - (it.y + def.h) * TILE;
-    drawItem(ctx, def, it.color, px, py, def.w * TILE, def.h * TILE, { t, on: it.on, flip: it.flip, reduced: opts.reduced, garden: state.garden[it.uid] });
+    const py = floorY(it.f) - (it.y + def.h) * TILE + dropOf(base, it);
+    if (!visible(view, px - 32, py - 32, def.w * TILE + 64, def.h * TILE + 64)) return;
+    if (def.layer === 'main' && it.y === 0) {
+      const mid = px + (def.w * TILE) / 2;
+      ell(ctx, mid, floorY(it.f) - 1, def.w * TILE * 0.52, 4, '#40133144', null);
+      ell(ctx, mid, floorY(it.f) - 2, def.w * TILE * 0.43, 2, '#3c122b44', null);
+    }
+    if (staticDesigns.has(def.draw || def.id)) {
+      drawStaticItem(ctx, def, it.color, px, py, it.flip);
+    } else {
+      drawItem(ctx, def, it.color, px, py, def.w * TILE, def.h * TILE, {
+        t,
+        on: it.on,
+        flip: it.flip,
+        reduced: opts.reduced,
+        garden: state.garden[it.uid],
+      });
+    }
     if (opts.selected === it.uid) {
       ctx.save();
       ctx.setLineDash([6, 4]);
@@ -462,9 +858,11 @@ export function drawBase(ctx, state, opts) {
   for (let f = 0; f < base.grid.length; f++) drawWallsAndDoors(ctx, base, f, opts);
   byLayer('rug').forEach(drawIt);
   for (const c of base.connectors) drawConnector(ctx, c, t, opts);
-  byLayer('main').sort((a, b) => a.y - b.y).forEach(drawIt);
+  byLayer('main')
+    .sort((a, b) => a.y - b.y)
+    .forEach(drawIt);
   byLayer('ceil').forEach(drawIt);
-  for (let f = 0; f < base.grid.length; f++) for (const run of roomRuns(base, f)) drawRoomFront(ctx, state, base, run, f, t, opts);
+  for (const { run, f } of rooms) drawRoomFront(ctx, state, base, run, f, t, opts);
   // Actors: pets first so the heroine stays in front.
   for (const a of (opts.actors || []).filter((a) => a.kind === 'pet')) drawPet(ctx, a.px, a.py, 1, a.pet, a.pose);
   for (const a of (opts.actors || []).filter((a) => a.kind === 'person')) {
@@ -479,16 +877,20 @@ export function drawBase(ctx, state, opts) {
 function drawHints(ctx, state, base, t, opts) {
   for (let f = 0; f < base.grid.length; f++) {
     for (let b = 0; b < colsOf(base); b++) {
+      if (!visible(opts.view, b * BLOCK_W, roomTop(f), BLOCK_W, ROOM_H)) continue;
       const h = hintAt(state, f, b);
       if (!h) continue;
-      drawHintIcon(ctx, b * BLOCK_W + BLOCK_W / 2, roomTop(f) + ROOM_H / 2, h, t, opts.reduced, 0.75);
+      const cx = (b + 0.5) * BLOCK_W;
+      const cy = roomTop(f) + ROOM_H / 2;
+      glow(ctx, cx, cy, 25, '#ffca68', 0.42, 'screen');
+      drawHintIcon(ctx, cx, cy, h, t, opts.reduced, 1);
     }
   }
 }
 
 export function drawHintIcon(ctx, cx, cy, h, t, reduced, alpha = 1) {
   ctx.save();
-  ctx.globalAlpha = alpha * (reduced ? 0.9 : 0.6 + 0.3 * Math.sin(t * 3 + cx));
+  ctx.globalAlpha = alpha * (reduced ? 0.9 : 0.85 + 0.14 * Math.sin(t * 3 + cx));
   if (['gem', 'material'].includes(h.kind)) gemIcon(ctx, cx, cy, 10, h.color, t);
   else if (h.kind === 'fossil') {
     line(ctx, cx - 10, cy + 6, cx + 10, cy - 6, '#f4ecd8', 6);
@@ -515,6 +917,7 @@ function drawBuildOverlay(ctx, state, base, opts, t) {
     for (let b = 0; b < colsOf(base); b++) {
       const x = b * BLOCK_W;
       const y = roomTop(f);
+      if (!visible(opts.view, x - 20, y - 20, BLOCK_W + 40, ROOM_H + 40)) continue;
       const open = isOpen(base, f, b);
       if (!open && base.kind === 'sky') {
         if (skyExpandable(base, f, b)) {
@@ -536,7 +939,11 @@ function drawBuildOverlay(ctx, state, base, opts, t) {
           ctx.restore();
           const h = hintAt(state, f, b);
           if (h) drawHintIcon(ctx, x + BLOCK_W / 2, y + ROOM_H / 2 - 16, h, t, opts.reduced);
-          text(ctx, '⛏ ほる', x + BLOCK_W / 2, y + ROOM_H / 2 + 18, { size: 15, color: '#fff', stroke: 'rgba(80,50,30,.7)' });
+          text(ctx, '⛏ ほる', x + BLOCK_W / 2, y + ROOM_H / 2 + 18, {
+            size: 15,
+            color: '#fff',
+            stroke: 'rgba(80,50,30,.7)',
+          });
         } else if (check.needTool && hintAt(state, f, b) !== undefined) {
           const near = isOpen(base, f - 1, b) || isOpen(base, f, b - 1) || isOpen(base, f, b + 1);
           if (near) text(ctx, '🔒', x + BLOCK_W / 2, y + ROOM_H / 2, { size: 22 });
@@ -565,7 +972,17 @@ function drawGhost(ctx, g, t) {
   ctx.globalAlpha = 0.75;
   drawItem(ctx, g.def, g.color, px, py, g.def.w * TILE, g.def.h * TILE, { t, flip: g.flip });
   ctx.restore();
-  box(ctx, px - 2, py - 2, g.def.w * TILE + 4, g.def.h * TILE + 4, 8, g.ok ? 'rgba(120,230,140,.18)' : 'rgba(255,110,110,.25)', g.ok ? '#3cc26b' : '#ff5f5f', 3);
+  box(
+    ctx,
+    px - 2,
+    py - 2,
+    g.def.w * TILE + 4,
+    g.def.h * TILE + 4,
+    8,
+    g.ok ? 'rgba(120,230,140,.18)' : 'rgba(255,110,110,.25)',
+    g.ok ? '#3cc26b' : '#ff5f5f',
+    3,
+  );
   if (!g.ok && g.reason) {
     const w = g.reason.length * 13 + 24;
     box(ctx, px + (g.def.w * TILE) / 2 - w / 2, py - 34, w, 26, 13, '#fff', '#ff5f5f', 2);
@@ -576,7 +993,16 @@ function drawGhost(ctx, g, t) {
 export function drawBubble(ctx, x, y, str) {
   const w = Math.max(60, Math.min(280, str.length * 14 + 28));
   box(ctx, x - w / 2, y - 30, w, 32, 14, '#fffdf7', OUT, 2);
-  poly(ctx, [[x - 6, y + 1], [x + 6, y + 1], [x, y + 9]], '#fffdf7', null);
+  poly(
+    ctx,
+    [
+      [x - 6, y + 1],
+      [x + 6, y + 1],
+      [x, y + 9],
+    ],
+    '#fffdf7',
+    null,
+  );
   text(ctx, str, x, y - 14, { size: 13, color: '#5b4033' });
 }
 

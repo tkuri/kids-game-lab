@@ -6,7 +6,7 @@ import { starsFromScore, judge, danceChart, heistCreate, heistStep } from '../si
 import { earn } from '../sim/progress.js';
 import { addToCollection } from '../sim/state.js';
 import { pick } from '../sim/rng.js';
-import { bg, hit, uiButton, emoji, unit } from './kit.js';
+import { bg, shopWall, hit, uiButton, unit } from './kit.js';
 
 // ---------- ゲームき: crystal catch ----------
 function arcadeGame(g) {
@@ -63,7 +63,7 @@ function arcadeGame(g) {
       for (let i = 0; i < 40; i++) sparkle(ctx, (i * 113) % g.w, a.y + (i * 71) % a.h, 2 + (i % 3), 'rgba(255,255,255,.6)');
       for (const d of drops) {
         if (d.kind === 'rock') ell(ctx, d.x, d.y, 18 * u, 15 * u, '#8a7f99');
-        else gemIcon(ctx, d.x, d.y, (d.kind === 'rainbow' ? 22 : 16) * u, d.kind === 'rainbow' ? 'rainbow' : d.color, g.t);
+        else gemIcon(ctx, d.x, d.y, (d.kind === 'rainbow' ? 22 : 16) * u, d.kind === 'rainbow' ? 'rainbow' : d.color, g.reduced ? 0 : g.t);
       }
       box(ctx, x - bw / 2, y - 14 * u, bw, 40 * u, 12, '#ffb347');
       for (let i = 1; i < 5; i++) line(ctx, x - bw / 2 + (bw / 5) * i, y - 12 * u, x - bw / 2 + (bw / 5) * i, y + 24 * u, '#d9862a', 2);
@@ -187,7 +187,7 @@ function movieGame(g) {
     circ(ctx, rx + 10, ry, 10, '#8cc8f2');
     poly(ctx, [[rx - 40, ry - 8], [rx - 60 - Math.sin(time * 30) * 8, ry], [rx - 40, ry + 8]], '#ffb347', null);
     if (time > 11) {
-      drawPerson(ctx, w * 0.78, h * 0.36, 0.7, g.state.player.look, { t: g.t, action: 'cheer' });
+      drawPerson(ctx, w * 0.78, h * 0.36, 0.7, g.state.player.look, { t: g.t, action: 'cheer', reduced: g.reduced });
       text(ctx, 'おしまい', w / 2, h * 0.2, { size: 28, color: '#fff' });
     }
     ctx.restore();
@@ -332,12 +332,7 @@ function heistGame(g) {
     },
     draw(ctx) {
       const { a, u, floor, x0, x1 } = layout();
-      bg(ctx, g.w, g.h, '#fff4e0', '#ffe2b8');
-      // Toy shelves in the back
-      for (let i = 0; i < g.w; i += 160 * u) {
-        box(ctx, i + 10, a.y + 20, 140 * u, 12, 4, '#d9a35f', null);
-        emoji(ctx, ['🧸', '🚂', '🪀', '🎲', '🪁'][Math.floor(i / (160 * u)) % 5], i + 70 * u, a.y + 4, 30 * u);
-      }
+      shopWall(ctx, g, 'toys', '#fff4e0', '#ffe2b8');
       ctx.fillStyle = '#e8c49a';
       ctx.fillRect(0, floor, g.w, g.h - floor);
       for (let i = 0; i < g.w; i += 60) box(ctx, i, floor, 58, 10, 2, '#d9b088', null);

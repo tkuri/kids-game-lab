@@ -3,7 +3,7 @@ import { drawPerson } from '../render/character.js';
 import { box, circ, ell, line, poly, text, glow, heart, shade, OUT } from '../render/paint.js';
 import { starsFromScore, judge, stackLands, breadOrder, BREADS } from '../sim/minigames.js';
 import { pick } from '../sim/rng.js';
-import { bg, hit, uiButton, bubble, emoji, randomLook, counter, unit } from './kit.js';
+import { shopWall, hit, uiButton, bubble, emoji, randomLook, counter, unit } from './kit.js';
 
 // ---------- bread pictures ----------
 export function drawBread(ctx, kind, x, y, s) {
@@ -107,9 +107,7 @@ export function panGame(g) {
     },
     draw(ctx) {
       const { a, u, counterY, shelf } = layout();
-      bg(ctx, g.w, g.h, '#fff1d6', '#f9dcb4');
-      // Back wall with bread racks
-      for (let i = 0; i < 4; i++) box(ctx, 20 + i * (g.w / 4), a.y + 20, g.w / 4 - 40, 8, 4, '#c98d58', null);
+      shopWall(ctx, g, 'pan', '#fff1d6', '#f9dcb4');
       const cx = Math.max(70 * u, g.w * 0.16);
       customer(ctx, g, look, cx, counterY + 34 * u, 2 * u, happy > 0);
       counter(ctx, g.w, counterY, '#e7b77d');
@@ -245,8 +243,7 @@ export function cafeGame(g) {
     },
     draw(ctx) {
       const { u, counterY, cup, pour, tops } = layout();
-      bg(ctx, g.w, g.h, '#f6e3d3', '#e9c9ae');
-      for (let i = 0; i < g.w; i += 60) box(ctx, i + 10, g.area.y + 20, 40, 30, 8, i % 120 ? '#d99b84' : '#f0c0a8', null);
+      shopWall(ctx, g, 'cafe', '#f6e3d3', '#e9c9ae');
       const cx = Math.max(70 * u, g.w * 0.14);
       customer(ctx, g, look, cx, counterY + 34 * u, 2 * u, step === 'serve');
       counter(ctx, g.w, counterY, '#a8705a');
@@ -257,14 +254,14 @@ export function cafeGame(g) {
       drawTopping(ctx, order.topping, cx + 158 * u, oy + 40 * u, 1.2 * u);
       text(ctx, order.drink.name, cx + 135 * u, oy + 72 * u, { size: 13 * u });
       // Glass with level and target line
-      box(ctx, cup.x, cup.y, cup.w, cup.h, 14, 'rgba(255,255,255,.55)');
+      box(ctx, cup.x, cup.y, cup.w, cup.h, 14, 'rgba(255,255,255,.82)');
       const fillH = Math.min(1.08, level) * (cup.h - 8);
       if (fillH > 0) box(ctx, cup.x + 4, cup.y + cup.h - 4 - fillH, cup.w - 8, fillH, 10, order.drink.color, null);
       const ty = cup.y + cup.h - 4 - order.target * (cup.h - 8);
       ctx.setLineDash([8, 6]);
       line(ctx, cup.x - 16, ty, cup.x + cup.w + 16, ty, '#ff5fa8', 3);
       ctx.setLineDash([]);
-      text(ctx, 'ここまで', cup.x + cup.w + 50, ty, { size: 14, color: '#ff5fa8' });
+      text(ctx, 'ここまで', cup.x + cup.w + 50, ty, { size: 14, color: '#b42b60', stroke: '#fff8ef' });
       if (step !== 'pour') drawTopping(ctx, step === 'serve' ? order.topping : 'none', cup.x + cup.w / 2, cup.y - 4, 1.3 * u);
       if (pouring && !g.reduced) line(ctx, cup.x + cup.w / 2, cup.y - 60, cup.x + cup.w / 2, cup.y + cup.h - fillH, order.drink.color, 8);
       box(ctx, cup.x + cup.w / 2 - 22, cup.y - 76, 44, 18, 6, '#6b4a35');
@@ -363,8 +360,7 @@ export function konbiniGame(g) {
     },
     draw(ctx) {
       const { a, u, beltY, cx, zone } = layout();
-      bg(ctx, g.w, g.h, '#e9fff5', '#cdeee0');
-      for (let i = 0; i < g.w; i += 140) box(ctx, i + 20, a.y + 16, 100, a.h * 0.25, 10, '#fff', '#a8d8c4', 3);
+      shopWall(ctx, g, 'konbini', '#e9fff5', '#cdeee0');
       // Belt
       box(ctx, -10, beltY - 6, g.w + 20, 50 * u, 10, '#5b6c88');
       ctx.fillStyle = '#7d8ca6';
@@ -485,7 +481,7 @@ export function iceGame(g) {
     },
     draw(ctx) {
       const { a, u, r, cx, coneY, swingY } = layout();
-      bg(ctx, g.w, g.h, '#e3f4ff', '#fde4ef');
+      shopWall(ctx, g, 'ice', '#e3f4ff', '#fde4ef');
       for (let i = 0; i < 8; i++) circ(ctx, (i * 173) % g.w, a.y + 40 + (i * 61) % (a.h * 0.5), 18 + (i % 3) * 8, 'rgba(255,255,255,.7)', null);
       drawPerson(ctx, Math.max(60 * u, g.w * 0.12), a.y + a.h * 0.95, 1.2 * u, look, { t: g.t, action: celebrate > 0 ? 'cheer' : 'idle', blink: g.t % 3 < 0.12, reduced: g.reduced });
       bubble(ctx, Math.max(60 * u, g.w * 0.12) + 20 * u, a.y + a.h * 0.95 - 230 * u, 120 * u, 56 * u);

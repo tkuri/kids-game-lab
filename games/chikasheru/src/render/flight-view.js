@@ -1,3 +1,4 @@
+import { puff, drawCloud, drawBush } from './scenery.js';
 import { FLIGHT_HEIGHT, layerName } from '../sim/flight.js';
 import { box, circ, ell, line, sparkle, star, text } from './paint.js';
 
@@ -21,8 +22,7 @@ export function drawUpperSky(ctx, v, altitude, night) {
     for (let i = -1; i < v.width / 82 + 2; i++) {
       const x = i * 82 - (v.camX * (row ? 0.12 : 0.08)) % 82;
       const y = v.low - (510 - row * 94) * v.vertical + Math.cos(i * 4) * 16;
-      ell(ctx, x, y, 84, 32, '#eefbff', null);
-      circ(ctx, x - 8, y - 20, 35, '#eefbff', null);
+      if (y > -60 && y < v.height + 60) drawCloud(ctx, x, y, night);
     }
   }
   ctx.restore();
@@ -39,10 +39,13 @@ export function drawIslands(ctx, islands, craft, v, screenX, screenY) {
     ctx.translate(x, y + offset);
     ctx.scale(size, size);
     for (const dx of [-55, -28, 0, 28, 55]) {
-      circ(ctx, dx, 7, 34 - Math.abs(dx) / 4, '#9c9edc', null);
-      circ(ctx, dx, 0, 34 - Math.abs(dx) / 4, '#fff8fc', null);
+      puff(ctx, dx, 5, 34 - Math.abs(dx) / 4, false);
     }
     ell(ctx, 0, -10, 72, 15, '#a6efd9', '#5488a3');
+    for (const d of [-1, 1]) {
+      drawBush(ctx, d * 56, -16, 11);
+      for (const x of [49, 57, 63]) circ(ctx, x * d, -23 + x % 5, 3, x === 57 ? '#ff89a9' : '#ffeb62', null);
+    }
     if (island.id === 'rainbow') {
       for (const [i, color] of ['#ff89a9', '#ffe276', '#82e7bd', '#86bafa'].entries()) {
         ctx.beginPath();

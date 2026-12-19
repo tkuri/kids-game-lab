@@ -16,7 +16,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { -webkit-user-select: none; user-select: none; touch-action: none; }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button { min-width: 44px; min-height: 44px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:focus-visible, a:focus-visible, canvas:focus-visible, input:focus-visible { outline: 4px solid #ffb84d; outline-offset: 2px; }
 [hidden] { display: none !important; }
 
@@ -93,7 +93,7 @@ body.in-flight #where { font-variant-numeric: tabular-nums; }
 #tray .tabs::-webkit-scrollbar, #tray .items::-webkit-scrollbar { display: none; }
 #tray .tabs button {
   flex: none; padding: 6px 14px; border-radius: 999px; border: 3px solid #fff; background: rgba(255,248,236,.95);
-  font-weight: 900; font-size: 14px; box-shadow: var(--shadow); min-height: 40px;
+  font-weight: 900; font-size: 14px; box-shadow: var(--shadow); min-height: 44px;
 }
 #tray .tabs button.on { background: var(--pink); color: #fff; }
 .thing {
@@ -149,7 +149,7 @@ body.in-flight #where { font-variant-numeric: tabular-nums; }
 .btn.main { background: linear-gradient(180deg, #ffd25e, #f6b23c); }
 .btn.pink { background: linear-gradient(180deg, #ffb3cf, #ff8fb7); color: #fff; }
 .btn.mint { background: linear-gradient(180deg, #a4ecd2, #6fd3b0); }
-.btn.small { min-height: 40px; font-size: 14px; padding: 4px 12px; }
+.btn.small { min-height: 44px; font-size: 14px; padding: 4px 12px; }
 .btn:disabled { opacity: .45; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .tabs-line { display: flex; gap: 6px; overflow-x: auto; margin: 4px 0 10px; padding-bottom: 4px; }
@@ -257,5 +257,85 @@ body.in-sky:has(#bar [data-action="secret"]) #where { display: none; }
   #bar:has([data-action="car"]) { gap: 3px; padding-inline: 5px; }
   #bar:has([data-action="car"]) button {
     flex: 1; min-width: 44px; padding-inline: 0; font-size: 11px; border-radius: 14px;
+  }
+}
+
+/* Rounded enamel buttons and the darker edge underneath. */
+.chip,
+#where,
+#bar button,
+.btn,
+.round,
+#tray .tabs button,
+.tabs-line button,
+#float-tools button,
+.toast,
+#panel .sheet {
+  border-color: #72422c;
+  box-shadow:
+    inset 0 3px 0 #ffffffcc,
+    inset 0 -3px 0 #b55d2229,
+    0 3px 0 #703823,
+    0 5px 5px #36192542;
+}
+
+#bar button:not(.main, .pink, .on),
+.btn:not(.main, .pink, .mint),
+.round,
+.tabs-line button:not(.on),
+#tray .tabs button:not(.on),
+.toast:not(.pink, .good) {
+  background: linear-gradient(#fffef4, #fff4d7 60%, #ffdfa5);
+}
+
+.chip:not(.level) {
+  background: linear-gradient(#fffef4, #fff4d7 60%, #ffe9bf);
+}
+
+#where {
+  border: 3px solid #72422c;
+}
+
+#bar button.pink,
+#bar button.on,
+.btn.pink,
+.tabs-line button.on,
+#tray .tabs button.on {
+  color: #552933;
+  text-shadow: 0 1px #ffffff77;
+}
+
+#bar button:active,
+.btn:active,
+.round:active {
+  box-shadow: inset 0 3px 4px #77361d40;
+}
+
+#panel .sheet > header {
+  background: linear-gradient(#fff1b9, #ffd58d);
+  box-shadow: inset 0 4px #fff7d4, inset 0 -3px #c28652;
+  color: #602f24;
+  text-shadow: 0 2px #fff5c9;
+}
+
+.card,
+.thing {
+  background: linear-gradient(#fffefa, #fff2d8);
+  border-color: #bb8151;
+  box-shadow: inset 0 3px #fff, inset 0 -3px #f4d3a0;
+}
+
+.card .price {
+  color: #895015;
+}
+
+@media (max-width: 420px) {
+  #bar:has([data-action="はじめから"]) {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  #bar:has([data-action="はじめから"]) button {
+    min-width: 44px;
+    padding-inline: 4px;
   }
 }
