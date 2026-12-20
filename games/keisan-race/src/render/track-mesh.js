@@ -1,7 +1,8 @@
+import { painted } from "./decor-batch.js";
 import * as THREE from "three";
 import { drivingBounds, edgeAt, lanesAt, roadAt, sampleTrack, toWorld } from "../sim/track.js";
-import { roadTexture, labelTexture } from "./textures.js";
-import { box, instances, material, mesh } from "./primitives.js";
+import { roadTexture, labelTexture, boostTexture, fieldTexture } from "./textures.js";
+import { box, instances, mesh, starGeometry } from "./primitives.js";
 
 function ribbonGeometry(rows) {
   const vertices = [];
@@ -10,7 +11,7 @@ function ribbonGeometry(rows) {
   rows.forEach((row, i) => {
     for (const side of [-1, 1]) {
       vertices.push(row.x + row.nx * row.width / 2 * side, row.y, row.z + row.nz * row.width / 2 * side);
-      uvs.push((side + 1) / 2, row.s / 16);
+      uvs.push(side < 0 ? row.u0 ?? 0 : row.u1 ?? 1, row.s / 16);
     }
     if (i > 0 && !row.gap && !rows[i - 1].gap) {
       const a = (i - 1) * 2;
@@ -25,70 +26,108 @@ function ribbonGeometry(rows) {
   return geometry;
 }
 
-// Curb and fence colours per road theme.
-const TRIM = {
-  asphalt: { curb: ["#f36c67", "#fff5df"], fence: "#f7e5c5", post: "#ecf4de" },
-  choco: { curb: ["#ff7fbf", "#fff3fa"], fence: "#ffd1e8", post: "#ff9ccd" },
-  snow: { curb: ["#e8404f", "#ffffff"], fence: "#d7ecff", post: "#a7c8ef" },
-  cloud: { curb: ["#ffd84f", "#ffffff"], fence: "#fff4c2", post: "#ffd1f0" },
-};
+// Profiles are measured outwards from the road. Both ends of each strip
+// use the same samples, including the exact closing sample of the lap.
+const curb = [[-0.03, -0.04], [0.08, 0.1], [0.58, 0.2], [0.71, 0.19], [0.8, 0.13], [0.84, -0.1]];
+const rail = [[-0.14, 0.48], [-0.2, 1.02], [-0.11, 1.13], [0.15, 1.13], [0.2, 0.48]];
+const verge = [[0.8, -0.03], [1.35, -0.07], [14.6, -0.16], [17, -1.3], [17, -4]];
+
+function edging(scene, map = null) {
+  const vertices = [];
+  const colors = [];
+  const indices = [];
+  const last = new Map();
+  const color = new THREE.Color();
+  function join(key, row, side, d, profile, paint, scale = 1) {
+    const prev = last.get(key);
+    last.set(key, { row, d, scale });
+    if (!prev || prev.row.s + 2.001 < row.s) return;
+    const start = vertices.length / 3;
+    color.set(paint);
+    for (const end of [prev, { row, d, scale }]) {
+      const p = end.row;
+      for (const [offset, height] of profile) {
+        const x = end.d + side * offset * end.scale;
+        vertices.push(p.x + x * p.nx, p.y + height, p.z + x * p.nz);
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+    for (let j = 1; j < profile.length; j++) {
+      const a = start + j - 1;
+      const b = a + profile.length;
+      if (side > 0) indices.push(a, b, a + 1, a + 1, b, b + 1);
+      else indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  function finish() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    if (map) {
+      const uv = [];
+      for (let i = 0; i < vertices.length; i += 3) {
+        uv.push((vertices[i] - 100) / 2400, -vertices[i + 2] / 2400);
+      }
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    }
+    mesh(scene, geometry, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide }));
+  }
+  return { join, finish };
+}
 
 export function createTrackMesh(scene, track) {
   const style = track.theme?.road || "asphalt";
-  const trim = TRIM[style] || TRIM.asphalt;
+  const trim = edging(scene);
+  const pattern = style === "asphalt" || style === "choco";
+  const grass = pattern ? edging(scene, fieldTexture(track.theme.ground, style === "choco")) : trim;
+  const shoulder = pattern ? "#ffffff" : style === "snow" ? "#eefaff" : "#86db8a";
   const asphalt = new THREE.MeshStandardMaterial({ map: roadTexture(style), roughness: 0.97, side: THREE.DoubleSide });
   const ice = new THREE.MeshStandardMaterial({ color: "#bfeaff", roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.75 });
   const chocoPuddle = new THREE.MeshStandardMaterial({ color: "#5a2d16", roughness: 0.35 });
-  const main = [];
-  const left = [];
-  const right = [];
-  const curbRed = [];
-  const curbWhite = [];
-  const fences = [];
+  const halves = [[], []];
   const fencePosts = [];
-  for (let s = 0; s <= track.length + 2; s += 2) {
+  for (let s = 0; s < track.length + 2; s += 2) {
     const distance = Math.min(s, track.length);
     const p = sampleTrack(track, distance);
     const lanes = lanesAt(track, p.s);
     const road = roadAt(track, p.s, 0);
-    const row = { x: p.x, y: road.height + 0.035, z: p.z, nx: p.tz, nz: -p.tx, s, width: lanes[0].width, gap: road.gap };
-    main.push({ ...row, gap: row.gap || lanes.length > 1 });
-    for (const [index, target] of [[0, left], [1, right]]) {
-      const lane = lanes[index] || lanes[0];
-      const nearFork = track.forks.some((fork) => p.s >= fork.from - 3 && p.s <= fork.to + 3);
-      target.push({
-        ...row, x: row.x + p.tz * lane.d, z: row.z - p.tx * lane.d,
-        width: lane.width, gap: row.gap || !nearFork,
-      });
-    }
-    if (road.gap) continue;
+    const row = { x: p.x, y: road.height + 0.035, z: p.z, nx: p.tz, nz: -p.tx, s: distance, gap: road.gap };
     const bounds = drivingBounds(track, p.s);
-    for (const [sign, d] of [[-1, bounds.fenceMin], [1, bounds.fenceMax]]) {
-      // Open sky has no outer fence: flying across it is a shortcut.
-      if (edgeAt(track, p.s, sign) === "void") continue;
-      const position = toWorld(track, distance, d);
-      fences.push({ ...position, y: row.y + 0.82, ry: p.yaw, sz: 2.1 });
-      if (Math.floor(s) % 6 === 0) fencePosts.push({ ...position, y: row.y + 0.55 });
-    }
-    for (const lane of lanes) {
-      for (const side of [-1, 1]) {
-        const d = lane.d + side * (lane.width / 2 + 0.4);
-        const position = toWorld(track, distance, d);
-        const curb = { ...position, y: row.y + 0.06, ry: p.yaw, sz: 2.08 };
-        (Math.floor(s / 4) % 2 ? curbRed : curbWhite).push(curb);
-        const laneEdge = edgeAt(track, p.s, d - lane.d);
-        if (lanes.length === 1 && laneEdge === "wall") {
-          fences.push({ ...position, y: row.y + 0.82, ry: p.yaw, sz: 2.1 });
-          if (Math.floor(s) % 6 === 0) fencePosts.push({ ...position, y: row.y + 0.55 });
-        }
+    const stripe = Math.floor(s / 4) % 2 ? "#ed3148" : "#fff8ee";
+    for (const side of [-1, 1]) {
+      const index = side < 0 ? 0 : 1;
+      const lane = lanes[index] || lanes[0];
+      const outer = lane.d + side * lane.width / 2;
+      // Clip overlapping lanes at the centre instead of drawing coplanar roads.
+      const gap = Math.max(0, Math.abs(lane.d) - lane.width / 2);
+      const inner = side * gap;
+      const d = (inner + outer) / 2;
+      const width = Math.abs(outer - inner);
+      halves[index].push({
+        ...row, x: row.x + p.tz * d, z: row.z - p.tx * d, width,
+        u0: index ? 1 - width / lane.width : 0, u1: index ? 1 : width / lane.width,
+      });
+      if (road.gap) continue;
+      trim.join("edge" + side, row, side, outer, curb, stripe);
+      if (gap > 0) trim.join("inner" + side, row, -side, inner, curb, stripe, Math.min(1, gap / 0.86));
+      const edge = edgeAt(track, p.s, side);
+      if (edge === "void") continue;
+      grass.join("grass" + side, { ...row, y: p.y }, side, outer, verge, shoulder);
+      const fence = side < 0 ? bounds.fenceMin : bounds.fenceMax;
+      const wall = lanes.length === 1 && edge === "wall";
+      for (const atWall of wall ? [false, true] : [false]) {
+        const offset = atWall ? outer + side * 0.46 : fence;
+        trim.join((atWall ? "wall" : "rail") + side, row, side, offset, rail, stripe);
+        if (s % 6 === 0) fencePosts.push({ ...toWorld(track, distance, offset), y: row.y + 0.37 });
       }
     }
   }
-  for (const rows of [main, left, right]) mesh(scene, ribbonGeometry(rows), asphalt);
-  instances(scene, new THREE.BoxGeometry(0.8, 0.17, 1), trim.curb[0], curbRed);
-  instances(scene, new THREE.BoxGeometry(0.8, 0.17, 1), trim.curb[1], curbWhite);
-  instances(scene, new THREE.BoxGeometry(0.25, 0.15, 1), trim.fence, fences);
-  instances(scene, new THREE.BoxGeometry(0.32, 1.2, 0.32), trim.post, fencePosts);
+  for (const rows of halves) mesh(scene, ribbonGeometry(rows), asphalt);
+  trim.finish();
+  if (pattern) grass.finish();
+  instances(scene, new THREE.BoxGeometry(0.32, 1.44, 0.32), "#fff3da", fencePosts);
   createSurfacePatches(scene, track, ice, chocoPuddle);
 
   for (const extra of track.extras) {
@@ -100,33 +139,30 @@ export function createTrackMesh(scene, track) {
     });
     mesh(scene, ribbonGeometry(rows), extra.surface === "ice" ? ice : asphalt);
   }
-  const panels = [];
+  const panels = new THREE.MeshBasicMaterial({ map: boostTexture(), toneMapped: false });
   for (const panel of track.panels) {
-    const group = new THREE.Group();
-    const p = toWorld(track, panel.s, panel.d);
-    group.position.set(p.x, p.y + 0.08, p.z);
-    group.rotation.y = p.yaw;
-    scene.add(group);
-    box(group, panel.width, 0.09, panel.length, "#27d6eb");
-    for (let i = -1; i <= 1; i++) {
-      for (const side of [-1, 1]) {
-        const arrow = box(group, panel.width * 0.25, 0.025, 0.3, "#e6ffff", side * panel.width * 0.1, 0.07, i * 1.3);
-        arrow.rotation.y = side * -0.55;
-      }
+    const rows = [];
+    for (let i = 0; i <= 8; i++) {
+      const s = panel.s + panel.length * (i / 8 - 0.5);
+      const p = toWorld(track, s, panel.d);
+      rows.push({
+        ...p, y: roadAt(track, s, panel.d).height + 0.13, width: panel.width,
+        nx: Math.cos(p.yaw), nz: -Math.sin(p.yaw), s: i * 2,
+      });
     }
-    panels.push(group);
+    mesh(scene, ribbonGeometry(rows), panels).castShadow = false;
   }
-  const coins = track.coins.map((coin) => {
+  const medal = new THREE.Group();
+  mesh(medal, new THREE.CylinderGeometry(0.54, 0.54, 0.16, 20), "#ffa30d").rotation.x = Math.PI / 2;
+  for (const side of [-1, 1]) {
+    mesh(medal, new THREE.TorusGeometry(0.48, 0.067, 5, 18), "#ffe265", 0, 0, side * 0.076);
+    mesh(medal, starGeometry(0.36), "#fff287", 0, 0, side * 0.09).rotation.y = side < 0 ? Math.PI : 0;
+  }
+  const coins = painted(scene, medal, track.coins.map(coin => {
     const p = toWorld(track, coin.s, coin.d);
-    const group = new THREE.Group();
-    group.position.set(p.x, p.y + 1.1, p.z);
-    const disc = mesh(group, new THREE.CylinderGeometry(0.48, 0.48, 0.13, 16), "#ffce42");
-    disc.rotation.x = Math.PI / 2;
-    const inset = mesh(group, new THREE.TorusGeometry(0.34, 0.045, 4, 16), "#fff0a5", 0, 0, 0.09);
-    inset.rotation.z = 0.1;
-    scene.add(group);
-    return { group, coin };
-  });
+    return { ...p, y: p.y + 1.1 };
+  }), { roughness: 0.24, metalness: 0.36, emissive: "#a65100" });
+  coins.computeBoundingSphere();
   const rings = track.rings.map((ring) => {
     const p = toWorld(track, ring.s, ring.d);
     const group = new THREE.Group();
@@ -144,24 +180,46 @@ export function createTrackMesh(scene, track) {
 function createStartGate(scene, track) {
   const p = toWorld(track, 3);
   const group = new THREE.Group();
-  group.position.set(p.x, p.y, p.z);
-  group.rotation.y = p.yaw;
-  scene.add(group);
   for (const side of [-1, 1]) {
-    box(group, 0.8, 8.5, 0.8, "#f8e6bb", side * 11, 4.25);
-    box(group, 1.3, 0.5, 1.3, "#e85b65", side * 11, 7.7);
+    box(group, 1.72, 5.32, 0.94, "#fff3e8", side * 11, 2.66);
+    box(group, 1.88, 1.2, 1.4, "#e12643", side * 11, 0.6);
+    box(group, 0.13, 4.5, 0.13, "#ffca35", side * 9, 8.25);
+    box(group, 2.2, 1.35, 0.11, "#ed2847", side * 10.1, 9.7);
+    mesh(group, starGeometry(0.5), "#ffdb3d", side * 10.1, 9.7, -0.14);
   }
-  box(group, 23, 1.7, 0.6, "#ec6465", 0, 7.5);
-  const sign = mesh(group, new THREE.PlaneGeometry(16, 1.5), new THREE.MeshBasicMaterial({ map: labelTexture(track.name, "#ed6561") }), 0, 7.52, 0.32);
-  const back = sign.clone();
-  back.rotation.y = Math.PI;
-  back.position.z = -0.32;
-  group.add(back);
-  for (let x = -9; x < 9; x += 1) {
-    for (let z = 0; z < 2; z++) {
-      box(group, 1, 0.018, 1, (x + z) % 2 ? "#fff7e2" : "#30425d", x + 0.5, 0.055, z - 0.5);
+  // Each tile shares its boundary angles with the next tile. Bend the
+  // checkerboard around the opening without overlapping front faces.
+  for (let i = 0; i < 32; i++) {
+    for (let j = 0; j < 2; j++) {
+      const tile = new THREE.BoxGeometry(1, 1, 1);
+      const pos = tile.attributes.position;
+      for (let v = 0; v < pos.count; v++) {
+        const angle = (i + 0.5 - pos.getX(v)) * Math.PI / 32;
+        const offset = (j - 0.5 + pos.getY(v)) * 0.92;
+        pos.setXY(v, (11 + offset) * Math.cos(angle), 5.3 + (3.15 + offset) * Math.sin(angle));
+      }
+      tile.computeVertexNormals();
+      mesh(group, tile, (i + j) % 2 ? "#202342" : "#fffdfa");
     }
   }
+  box(group, 13.3, 2.35, 1.15, "#ffb329", 0, 8.05);
+  box(group, 13, 2.1, 1.25, "#e92841", 0, 8.05);
+  mesh(group, starGeometry(1.32, 0.5), "#ffcd20", 0, 10.05, -0.26);
+  const assembly = new THREE.Group();
+  scene.add(assembly);
+  const sign = mesh(assembly, new THREE.PlaneGeometry(12.9, 2), new THREE.MeshBasicMaterial({ map: labelTexture(track.name, "#e92841") }), 0, 8.05, 0.64);
+  const back = sign.clone();
+  back.rotation.y = Math.PI;
+  back.position.z = -0.64;
+  assembly.add(back);
+  for (let x = -9; x < 9; x += 1) {
+    for (let z = 0; z < 2; z++) {
+      box(group, 1, 0.018, 1, (x + z) % 2 ? "#fff7e2" : "#30425d", x + 0.5, 0.073, z - 0.5);
+    }
+  }
+  painted(assembly, group);
+  assembly.position.set(p.x, p.y, p.z);
+  assembly.rotation.y = p.yaw;
 }
 
 // Ice sheets and chocolate puddles drawn just above the road where those surfaces apply.

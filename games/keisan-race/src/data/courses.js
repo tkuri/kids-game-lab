@@ -9,9 +9,9 @@ export const town = {
   goldTime: 150,
   theme: {
     decor: "town",
-    sky: ["#0879f5", "#37b5ff", "#bcf0ff"],
+    sky: ["#1856eb", "#58bfff", "#fffefa"],
     fog: "#b9eaff",
-    ground: "#78d849",
+    ground: "#83ce50",
     road: "asphalt",
     music: 0,
   },

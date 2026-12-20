@@ -1,10 +1,39 @@
+import { house, landmarks } from "./decor-town.js";
+import { shade as gradientGeometry, painted } from "./decor-batch.js";
 // Scenery for the candy, snow and sky courses. Everything is procedural and
 // batched with InstancedMesh so phones can draw a full course.
 import * as THREE from "three";
 import { seededRandom } from "../sim/rng.js";
 import { drivingBounds, project, sampleTrack, toWorld } from "../sim/track.js";
-import { canvasTexture, labelTexture, stripeTexture } from "./textures.js";
+import { canvasTexture, fieldTexture, labelTexture, stripeTexture } from "./textures.js";
 import { box, instances, mesh, sphere } from "./primitives.js";
+
+// A gently sloping ground below the road. Use the same height function
+// for the scenery bases so objects stay grounded at changes of elevation.
+function terrain(scene, track, candy) {
+  // Include the widest fork and a grid cell of clearance on either side.
+  const samples = track.samples.filter((_, i) => i % 5 === 0);
+  function elevation(x, z) {
+    let height = Infinity;
+    for (const p of samples) {
+      const distance = Math.sqrt((x - p.x) ** 2 + (z - p.z) ** 2);
+      height = Math.min(height, p.y + 0.072 * Math.max(0, distance - 76));
+    }
+    return height - 1.25;
+  }
+  const ground = new THREE.PlaneGeometry(1100, 1100, 96, 96);
+  ground.rotateX(-Math.PI / 2);
+  ground.translate(120, 0, 0);
+  const pos = ground.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setY(i, elevation(pos.getX(i), pos.getZ(i)));
+  }
+  ground.computeVertexNormals();
+  const map = candy ? fieldTexture(track.theme.ground, true) : null;
+  if (map) map.repeat.set(23, 23);
+  mesh(scene, ground, new THREE.MeshStandardMaterial({ map, color: map ? "#ffffff" : track.theme.ground }));
+  return p => elevation(p.x, p.z);
+}
 
 // Calls `place(position, s, side, random)` beside the road, skipping spots that
 // would overlap any stretch of road (including hairpins on the other side).
@@ -47,30 +76,28 @@ function horizonRing(random, count, radius, center = { x: 120, z: 0 }) {
   });
 }
 
-function fluffyClouds(scene, random, { count = 30, y = [90, 150], color = "#ffffff", shade = "#e9f3ff", area = 1300 }) {
+export function fluffyClouds(scene, random, { count = 30, y = [90, 150], color = "#ffffff", shade = "#bed7ff" } = {}) {
   const puffs = [];
-  for (let i = 0; i < count; i++) {
-    const x = -area / 2 + 120 + random() * area;
-    const z = -area / 2 + random() * area;
-    const height = y[0] + random() * (y[1] - y[0]);
-    for (let j = 0; j < 4; j++) {
-      puffs.push({ x: x + j * 9, y: height + Math.sin(j * 1.7) * 4, z: z + (j % 2) * 3, sx: 12, sy: 6 + (j % 2) * 3, sz: 8 });
+  for (let i = 0; i < count + 22; i++) {
+    const a = i * Math.PI / 11;
+    const r = i < 22 ? 575 : 210 + random() * 440;
+    const height = i < 22 ? 44 + random() * 47 : y[0] + random() * (y[1] - y[0]);
+    for (let j = -2; j <= 2; j++) {
+      const size = (i < 22 ? 38 : 24) * (1 - 0.2 * Math.abs(j)) * (0.85 + random() * 0.42);
+      puffs.push({
+        x: 120 + r * Math.sin(a) + j * 28 * Math.cos(a),
+        z: r * Math.cos(a) - j * 28 * Math.sin(a),
+        y: height + size * 0.56, sx: size * 1.3, sy: size, sz: size * 1.3,
+      });
     }
   }
-  const geometry = new THREE.SphereGeometry(1, 18, 10);
-  const top = new THREE.Color(color);
-  const bottom = new THREE.Color(shade);
-  const vertices = geometry.getAttribute("position");
-  const colors = [];
-  for (let i = 0; i < vertices.count; i++) {
-    const c = bottom.clone().lerp(top, (vertices.getY(i) + 1) / 2);
-    colors.push(c.r, c.g, c.b);
-  }
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  instances(scene, geometry, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), puffs);
+  const geometry = gradientGeometry(new THREE.SphereGeometry(1, 12, 7), shade, color,
+    y => Math.min(1, (y + 1) * 0.78));
+  const batch = instances(scene, geometry, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), puffs);
+  batch.castShadow = false;
 }
 
-function hotAirBalloons(scene, random, colors, count = 7, height = [55, 95]) {
+export function hotAirBalloons(scene, random, colors, count = 7, height = [55, 95]) {
   const envelope = new THREE.LatheGeometry([
     [0.6, -6], [1.3, -4.8], [3.3, -3], [4.7, -0.5], [4.9, 1.5], [4.1, 3.7], [2.5, 5.2], [0, 5.8],
   ].map(([radius, y]) => new THREE.Vector2(radius, y)), 28);
@@ -116,16 +143,13 @@ function lollipopTexture(a, b) {
 
 export function createCandyDecor(scene, track) {
   const random = seededRandom(512);
-  mesh(scene, new THREE.PlaneGeometry(2600, 2600), track.theme.ground, 120, -0.2, 0).rotation.x = -Math.PI / 2;
-  // Pink frosting patches on the caramel ground.
-  const patches = fieldPoints(track, random, 120, 6, 200).map((p) => ({ ...p, y: -0.1, sx: 10 + random() * 16, sy: 0.05, sz: 8 + random() * 14 }));
-  instances(scene, new THREE.CylinderGeometry(1, 1, 1, 18), "#ffb3d6", patches);
-
+  const ground = terrain(scene, track, true);
   const sticks = [];
   const pops = [[], [], []];
   const canes = [];
   const drops = [[], [], [], []];
   alongTrack(track, random, { spacing: 15, offset: [6, 20], margin: 5 }, (p, s, side, rand) => {
+    p.y = ground(p);
     const roll = rand();
     if (roll < 0.35) {
       const height = 5 + rand() * 4;
@@ -152,22 +176,45 @@ export function createCandyDecor(scene, track) {
   drops.forEach((batch, i) => instances(scene, gum, new THREE.MeshStandardMaterial({ color: ["#ff6fae", "#7fe0a0", "#ffcf4a", "#a58cff"][i], roughness: 0.25 }), batch));
 
   // Cakes and donuts fill the infield and the horizon.
+  const shops = [];
+  const cones = [];
+  alongTrack(track, random, { spacing: 34, offset: [14, 25], margin: 13 }, (p, s, side) => {
+    const batch = random() < 0.5 ? cones : shops;
+    batch.push({ ...p, y: ground(p), ry: p.yaw - side * Math.PI / 2 });
+  });
+  painted(scene, house(4), shops, { roughness: 0.21 });
+  const sundae = new THREE.Group();
+  mesh(sundae, new THREE.CylinderGeometry(3.5, 0.9, 7, 12), "#ed9937", 0, 3.5);
+  for (let i = 0; i < 4; i++) {
+    const scoop = mesh(sundae, new THREE.SphereGeometry(1, 12, 7), i % 2 ? "#fff4db" : "#ff73a4", 0, 7.5 + i * 1.68);
+    scoop.scale.set(3.95 - i * 0.8, 1.68, 3.95 - i * 0.8);
+    scoop.rotation.z = 0.18;
+  }
+  painted(scene, sundae, cones, { roughness: 0.22 });
   const cakes = [[], []];
   const frosting = [];
   const cherries = [];
   for (const p of fieldPoints(track, random, 60, 18, 60)) {
+    p.y = ground(p);
     const radius = 5 + random() * 6;
     const height = 4 + random() * 4;
     cakes[Math.floor(random() * 2)].push({ ...p, y: p.y + height / 2, sx: radius, sy: height, sz: radius });
-    frosting.push({ ...p, y: p.y + height + 0.3, sx: radius * 1.04, sy: 0.8, sz: radius * 1.04 });
-    cherries.push({ ...p, y: p.y + height + 1.4 });
+    frosting.push({ ...p, y: p.y + height + 0.3, sx: radius * 1.04, sy: 2.2, sz: radius * 1.04 });
+    cherries.push({ ...p, y: p.y + height + 2.9 });
   }
-  instances(scene, new THREE.CylinderGeometry(1, 1, 1, 22), "#f7c08a", cakes[0]);
-  instances(scene, new THREE.CylinderGeometry(1, 1, 1, 22), "#8a5233", cakes[1]);
-  instances(scene, new THREE.CylinderGeometry(1, 1.02, 1, 22), "#fff4fb", frosting);
+  instances(scene, new THREE.CylinderGeometry(1, 0.74, 1, 16), "#f7c08a", cakes[0]);
+  instances(scene, new THREE.CylinderGeometry(1, 0.74, 1, 16), "#8a5233", cakes[1]);
+  instances(scene, new THREE.SphereGeometry(1, 16, 7), new THREE.MeshStandardMaterial({ color: "#fff4fb", roughness: 0.18 }), frosting);
   instances(scene, new THREE.SphereGeometry(1, 12, 8), "#e8253f", cherries);
   const donuts = horizonRing(random, 22, 560).map((p) => ({ x: p.x, y: 20, z: p.z, ry: p.angle, sx: 30 + random() * 20, sy: 30 + random() * 20, sz: 30 }));
-  instances(scene, new THREE.TorusGeometry(1, 0.42, 12, 26), "#ff9ccd", donuts);
+  const donut = new THREE.Group();
+  mesh(donut, new THREE.TorusGeometry(1, 0.43, 10, 24), "#dd8a39");
+  mesh(donut, new THREE.TorusGeometry(1, 0.405, 10, 24), "#ff67b4", 0, 0, 0.11);
+  for (let j = 0; j < 16; j++) {
+    const a = j * Math.PI / 8;
+    box(donut, 0.23, 0.08, 0.06, j % 2 ? "#ffea67" : "#fff8ff", Math.cos(a), Math.sin(a), 0.52).rotation.z = a * 4;
+  }
+  painted(scene, donut, donuts.map(p => ({ ...p, ry: -Math.PI / 2 - p.ry })), { roughness: 0.19 });
   const hills = horizonRing(random, 30, 700).map((p) => ({ x: p.x, y: 30, z: p.z, sx: 80 + random() * 50, sy: 70 + random() * 60, sz: 80 + random() * 50 }));
   instances(scene, new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), "#ffd1a1", hills);
   instances(scene, new THREE.SphereGeometry(1.02, 16, 6, 0, Math.PI * 2, 0, Math.PI / 5), "#ff8fc6", hills);
@@ -190,34 +237,49 @@ export function createCandyDecor(scene, track) {
 
 export function createSnowDecor(scene, track) {
   const random = seededRandom(733);
-  mesh(scene, new THREE.PlaneGeometry(2600, 2600), track.theme.ground, 120, -0.2, 0).rotation.x = -Math.PI / 2;
-  // Snow drifts follow the road height so hills look continuous.
-  const drifts = fieldPoints(track, random, 160, 4, 200).map((p) => ({ ...p, y: p.y - 1.2, sx: 14 + random() * 22, sy: 2.5 + random() * 2, sz: 12 + random() * 18 }));
+  const ground = terrain(scene, track, false);
+  const drifts = fieldPoints(track, random, 160, 4, 200).map(p => {
+    const { d } = project(track, p.x, p.z);
+    const bounds = drivingBounds(track, p.s);
+    const radius = Math.max(bounds.fenceMin - d, d - bounds.fenceMax) * 0.85;
+    return {
+      ...p, y: ground(p) - 1.2,
+      sx: Math.min(radius, 14 + random() * 18),
+      sy: Math.min(radius * 0.45, 3.5 + random() * 3),
+      sz: Math.min(radius, 12 + random() * 17),
+    };
+  });
   instances(scene, new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#ffffff", drifts);
 
   const trunks = [];
   const tiers = [[], [], []];
-  const caps = [];
+  const cabins = [];
   const snowmen = [];
   const igloos = [];
   const place = (p, rand, big = 1) => {
+    p.y = ground(p);
     const scale = (0.9 + rand() * 0.7) * big;
-    trunks.push({ ...p, y: p.y + 1 * scale, sy: scale });
+    trunks.push({ ...p, y: p.y + 0.88 * scale, sy: scale * 1.23 });
     for (let i = 0; i < 3; i++) {
       tiers[i].push({ ...p, y: p.y + (2.6 + i * 1.9) * scale, sx: (3 - i * 0.7) * scale, sy: 2.6 * scale, sz: (3 - i * 0.7) * scale });
     }
-    caps.push({ ...p, y: p.y + 7.6 * scale, sx: 0.9 * scale, sy: 1.1 * scale, sz: 0.9 * scale });
   };
   alongTrack(track, random, { spacing: 11, offset: [5, 24], margin: 5 }, (p, s, side, rand) => {
+    p.y = ground(p);
     const roll = rand();
-    if (roll < 0.72) place(p, rand);
+    if (roll < 0.16 && Math.abs(project(track, p.x, p.z).d) > 32) {
+      cabins.push({ ...p, ry: p.yaw - side * Math.PI / 2 });
+    } else if (roll < 0.72) place(p, rand);
     else if (roll < 0.86) snowmen.push({ ...p, ry: p.yaw + (side < 0 ? Math.PI / 2 : -Math.PI / 2) });
     else igloos.push({ ...p, ry: p.yaw + side * Math.PI / 2 });
   });
   for (const p of fieldPoints(track, random, 120, 10, 160)) place(p, random, 1.3);
   instances(scene, new THREE.CylinderGeometry(0.35, 0.45, 2, 6), "#8a5a3b", trunks);
-  tiers.forEach((batch, i) => instances(scene, new THREE.ConeGeometry(1, 1, 8), ["#1f8a5a", "#27a067", "#33b574"][i], batch));
-  instances(scene, new THREE.ConeGeometry(1, 1, 8), "#ffffff", caps);
+  painted(scene, house(3), cabins, { emissive: "#391e09" });
+  const branch = new THREE.LatheGeometry([[0, -0.48], [0.87, -0.48], [1, -0.36], [0.96, -0.22], [0.76, -0.16], [0.22, 0.52], [0, 0.62]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 8);
+  gradientGeometry(branch, "#188164", "#f3faff", y => y < -0.17 ? 0 : 1);
+  instances(scene, branch, new THREE.MeshStandardMaterial({ vertexColors: true }), tiers.flat());
   const body = new THREE.SphereGeometry(1, 14, 10);
   instances(scene, body, "#ffffff", snowmen.map((p) => ({ ...p, y: p.y + 1.2, sx: 1.4, sy: 1.3, sz: 1.4 })));
   instances(scene, body, "#ffffff", snowmen.map((p) => ({ ...p, y: p.y + 3, sx: 1, sy: 1, sz: 1 })));
@@ -232,8 +294,12 @@ export function createSnowDecor(scene, track) {
 
   // Snowy peaks on the horizon.
   const peaks = horizonRing(random, 30, 620);
-  instances(scene, new THREE.ConeGeometry(1, 1, 7), "#7f9ccc", peaks.map((p) => ({ x: p.x, y: 40, z: p.z, sx: 70 + random() * 50, sy: 120 + random() * 90, sz: 70 + random() * 50, ry: random() * 3 })));
-  instances(scene, new THREE.ConeGeometry(1, 1, 7), "#ffffff", peaks.map((p, i) => ({ x: p.x, y: 110 + (i % 3) * 8, z: p.z, sx: 36, sy: 50, sz: 36 })));
+  const mountain = new THREE.LatheGeometry([[1, 0], [0.43, 0.58], [0.41, 0.61], [0.16, 0.91], [0, 1]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 11);
+  gradientGeometry(mountain, "#829bd3", "#f8fcff", y => y < 0.6 ? 0 : 1);
+  instances(scene, mountain, new THREE.MeshStandardMaterial({ vertexColors: true }), peaks.map(p => ({
+    x: p.x, y: -6, z: p.z, sx: 105 + random() * 50, sy: 94 + random() * 90, sz: 105 + random() * 50,
+  })));
 
   forkIslands(scene, track, (group) => {
     const lake = mesh(group, new THREE.CylinderGeometry(1, 1, 0.25, 40), new THREE.MeshStandardMaterial({ color: "#a8e0ff", roughness: 0.1, metalness: 0.2 }), 0, 0, 0);
@@ -259,7 +325,7 @@ export function createSkyDecor(scene, track) {
   for (let i = 0; i < 260; i++) {
     sea.push({ x: -500 + random() * 1300, y: -2 + random() * 6, z: -650 + random() * 1300, sx: 24 + random() * 30, sy: 7 + random() * 6, sz: 18 + random() * 26 });
   }
-  const seaGeometry = new THREE.SphereGeometry(1, 14, 8);
+  const seaGeometry = new THREE.SphereGeometry(1, 9, 5);
   instances(scene, seaGeometry, new THREE.MeshBasicMaterial({ color: "#fff6ff", fog: true }), sea);
   instances(scene, seaGeometry, new THREE.MeshBasicMaterial({ color: "#e6dcff", fog: true }), sea.map((p) => ({ ...p, y: p.y - 4, sx: p.sx * 1.1, sz: p.sz * 1.1 })));
 
@@ -274,11 +340,11 @@ export function createSkyDecor(scene, track) {
   }
   // Inner open-sky corners: cut the rock away so the gap is visible.
   const open = (point) => track.sections.some((v) => v.edge === "void" && point.ry >= v.from && point.ry < v.to);
-  instances(scene, new THREE.ConeGeometry(1, 1, 7), "#b98a6a", rocks.filter((p) => !open(p)).map((p) => ({ ...p, rx: Math.PI })));
-  instances(scene, new THREE.CylinderGeometry(1, 1, 1, 7), "#8ee07a", grass.filter((p) => !open(p)));
+  instances(scene, new THREE.CylinderGeometry(0.28, 1, 1, 12), "#b98a6a", rocks.filter((p) => !open(p)).map((p) => ({ ...p, rx: Math.PI })));
+  instances(scene, new THREE.CylinderGeometry(0.94, 1, 1, 14), "#8ee07a", grass.filter((p) => !open(p)));
   // Narrow ledges keep the open corners from looking broken.
   const ledges = rocks.filter(open).map((p) => ({ ...p, y: p.y + 6, sx: 11, sy: 7, sz: 11, rx: Math.PI }));
-  instances(scene, new THREE.ConeGeometry(1, 1, 7), "#b98a6a", ledges);
+  instances(scene, new THREE.CylinderGeometry(0.28, 1, 1, 12), "#b98a6a", ledges);
 
   const flowers = [[], [], []];
   alongTrack(track, random, { spacing: 7, offset: [1.5, 4], margin: 1 }, (p, s, side, rand) => {
@@ -287,40 +353,7 @@ export function createSkyDecor(scene, track) {
   });
   flowers.forEach((batch, i) => instances(scene, new THREE.IcosahedronGeometry(1, 0), ["#ff7fbf", "#ffe14f", "#ffffff"][i], batch));
 
-  // Little floating islands with trees in the distance.
-  const islands = [];
-  const tops = [];
-  const crowns = [];
-  for (const p of fieldPoints(track, random, 90, 30, 220)) {
-    const radius = 6 + random() * 10;
-    const y = p.y - 15 + random() * 40;
-    islands.push({ x: p.x, y: y - radius * 0.6, z: p.z, sx: radius, sy: radius * 1.4, sz: radius, rx: Math.PI });
-    tops.push({ x: p.x, y, z: p.z, sx: radius, sy: 0.8, sz: radius });
-    crowns.push({ x: p.x, y: y + 3.5, z: p.z, sx: radius * 0.35, sy: radius * 0.35, sz: radius * 0.35 });
-  }
-  instances(scene, new THREE.ConeGeometry(1, 1, 7), "#c9977a", islands);
-  instances(scene, new THREE.CylinderGeometry(1, 1, 1, 7), "#7fdc6c", tops);
-  instances(scene, new THREE.IcosahedronGeometry(1, 1), "#52c46a", crowns);
-
-  // A floating castle and rainbows are the landmarks of the kingdom.
-  const castle = new THREE.Group();
-  castle.position.set(130, 70, 420);
-  scene.add(castle);
-  const base = mesh(castle, new THREE.ConeGeometry(45, 60, 8), "#c9977a", 0, -30, 0);
-  base.rotation.x = Math.PI;
-  mesh(castle, new THREE.CylinderGeometry(45, 45, 2, 8), "#7fdc6c", 0, 0, 0);
-  box(castle, 40, 18, 26, "#fff2fb", 0, 9, 0);
-  for (const [x, z, h] of [[-22, -14, 34], [22, -14, 34], [-22, 14, 30], [22, 14, 30], [0, 0, 46]]) {
-    mesh(castle, new THREE.CylinderGeometry(5, 5, h, 14), "#ffffff", x, h / 2, z);
-    mesh(castle, new THREE.ConeGeometry(6.5, 12, 14), "#ff7fbf", x, h + 6, z);
-  }
-  const rainbowColors = ["#ff6b6b", "#ffb347", "#ffe66d", "#7bd389", "#5fc8ff", "#a78bfa"];
-  for (const [x, z, ry, size] of [[-260, 120, 0.6, 120], [420, -260, -0.8, 150]]) {
-    rainbowColors.forEach((color, i) => {
-      const arc = mesh(scene, new THREE.TorusGeometry(size - i * 6, 3, 6, 40, Math.PI), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, fog: false }), x, 0, z);
-      arc.rotation.y = ry;
-    });
-  }
+  landmarks(scene, track, true);
   forkIslands(scene, track, (group) => {
     const cloud = mesh(group, new THREE.CylinderGeometry(1, 1, 0.6, 32), "#ffffff", 0, -0.1, 0);
     cloud.scale.set(7.4, 1, 24);

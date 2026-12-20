@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { items } from "../data/items.js";
 import { toWorld } from "../sim/track.js";
-import { box, mesh, sphere, starGeometry } from "./primitives.js";
+import { box, mesh, sphere, starGeometry, roundBox } from "./primitives.js";
+import { painted } from "./decor-batch.js";
 import { labelTexture } from "./textures.js";
 
 const rainbow = ["#ff788a", "#ffbd6c", "#ffe878", "#8fe3a2", "#75dcf4", "#b89bec"];
@@ -54,15 +55,38 @@ function itemModel(id) {
 
 function presentModel() {
   const group = new THREE.Group();
-  for (let i = 0; i < 6; i++) box(group, 0.34, 1.8, 1.8, rainbow[i], (i - 2.5) * 0.34);
-  box(group, 2.2, 0.22, 2.0, "#fff0c0", 0, 0.95);
-  box(group, 0.22, 2.2, 2.04, "#fff7dd");
-  box(group, 2.12, 2.2, 0.22, "#fff7dd");
-  for (const side of [-1, 1]) {
-    const bow = mesh(group, new THREE.TorusGeometry(0.35, 0.1, 6, 16), "#f66c91", side * 0.33, 1.3);
-    bow.rotation.y = side * 0.5;
-    bow.rotation.z = side * 0.4;
+  const crystal = roundBox(1.74, 1.74, 2, 0.15);
+  const vertices = crystal.attributes.position;
+  const colors = [];
+  const color = new THREE.Color();
+  for (let i = 0; i < vertices.count; i++) {
+    const hue = 0.55 + vertices.getX(i) * 0.2 + vertices.getY(i) * 0.27 + vertices.getZ(i) * 0.12;
+    color.setHSL(hue, 0.98, 0.57, THREE.SRGBColorSpace);
+    colors.push(color.r, color.g, color.b);
   }
+  crystal.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  mesh(group, crystal, new THREE.MeshStandardMaterial({
+    vertexColors: true, transparent: true, opacity: 0.79, roughness: 0.13,
+    depthWrite: false, emissive: "#251344",
+  }));
+  const ribbon = new THREE.Group();
+  box(ribbon, 0.27, 2.09, 2.08, "#ffda39");
+  box(ribbon, 2.08, 2.08, 0.27, "#ffbc22");
+  for (const side of [-1, 1]) {
+    const bow = mesh(ribbon, new THREE.TorusGeometry(0.36, 0.1, 6, 16), "#ffda39", side * 0.33, 1.32);
+    bow.scale.y = 0.69;
+    bow.rotation.z = side * 0.46;
+  }
+  painted(group, ribbon, null, { roughness: 0.21, metalness: 0.33, emissive: "#8d4600" });
+  const spark = new THREE.Group();
+  for (const angle of [0, Math.PI / 2]) {
+    const ray = mesh(spark, new THREE.OctahedronGeometry(1), "#ffffff");
+    ray.scale.set(0.075, 0.39, 0.075);
+    ray.rotation.z = angle;
+  }
+  const glint = painted(group, spark, null, { emissive: "#fffce2" });
+  glint.position.set(0.87, 0.84, 1.04);
+  group.userData.glint = glint;
   return group;
 }
 
@@ -148,6 +172,7 @@ export function createRaceFeatures(scene, track, reduced) {
         const p = toWorld(track, value.s, value.d);
         group.position.set(p.x, p.y + 1.65 + (reduced ? 0 : Math.sin(race.clock * 2 + i) * 0.25), p.z);
         group.rotation.y = reduced ? 0.4 : race.clock + i;
+        group.userData.glint.scale.setScalar(reduced ? 1 : 0.78 + Math.sin(race.clock * 4 + i) * 0.55);
         group.visible = Boolean(race.boxes[i]) && !race.boxes[i].cooldown;
       });
       for (const gate of gates) {
@@ -159,7 +184,7 @@ export function createRaceFeatures(scene, track, reduced) {
         if (key !== gate.key) {
           gate.signs.forEach((face, i) => {
             face.material.map.dispose();
-            face.material.map = labelTexture(text[i], "#fff0bf", "#244b65");
+            face.material.map = labelTexture(text[i], "#fff0bf", "#162344", true);
             face.material.needsUpdate = true;
           });
           gate.key = key;

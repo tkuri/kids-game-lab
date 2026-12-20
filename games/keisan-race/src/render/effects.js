@@ -1,3 +1,4 @@
+import { roadAt } from "../sim/track.js";
 import * as THREE from "three";
 import { seededRandom } from "../sim/rng.js";
 import { canvasTexture } from "./textures.js";
@@ -27,15 +28,39 @@ export function createEffects(scene, reduced) {
   }));
   points.frustumCulled = false;
   scene.add(points);
+  const puffs = canvasTexture(64, 64, ctx => {
+    for (const [x, y, radius] of [[22, 33, 22], [41, 39, 22], [35, 23, 21], [25, 47, 15]]) {
+      const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      light.addColorStop(0, "#ffffff");
+      light.addColorStop(0.65, "#ffffffbb");
+      light.addColorStop(1, "#ffffff00");
+      ctx.fillStyle = light;
+      ctx.fillRect(0, 0, 64, 64);
+    }
+  });
+  const smokeColors = new Float32Array(capacity * 4);
   const smokeGeometry = new THREE.BufferGeometry();
   smokeGeometry.setAttribute("position", new THREE.BufferAttribute(smokePositions, 3));
+  smokeGeometry.setAttribute("color", new THREE.BufferAttribute(smokeColors, 4));
   const smoke = new THREE.Points(smokeGeometry, new THREE.PointsMaterial({
-    size: 0.8, color: "#e1e6df", map: glow, transparent: true, opacity: 0.28, depthWrite: false,
+    size: 1.85, vertexColors: true, map: puffs, transparent: true, opacity: 0.52, depthWrite: false,
   }));
   smoke.frustumCulled = false;
   scene.add(smoke);
   const flames = Array.from({ length: 8 }, () => {
-    const flame = mesh(scene, new THREE.ConeGeometry(0.37, 2.5, 7), new THREE.MeshBasicMaterial({ color: "#6ee9ff", transparent: true, opacity: 0.85 }));
+    const flame = new THREE.Group();
+    scene.add(flame);
+    for (const core of [false, true]) {
+      const surface = new THREE.MeshBasicMaterial({
+        color: core ? "#a6faff" : "#ff8b1a", transparent: true, opacity: core ? 0.94 : 0.51, depthWrite: false,
+      });
+      const profile = [[0, -1], [0.78, -0.83], [1, -0.55], [0.8, -0.14], [0.35, 0.54], [0, 1]];
+      const shape = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 10);
+      const jet = mesh(flame, shape, surface, 0, core ? -0.33 : 0);
+      const radius = core ? 0.25 : 0.42;
+      jet.scale.set(radius, core ? 0.9 : 1.31, radius);
+      jet.renderOrder = core ? 2 : 1;
+    }
     flame.visible = false;
     return flame;
   });
@@ -47,7 +72,7 @@ export function createEffects(scene, reduced) {
   let cursor = 0;
   let lastEvent = 0;
 
-  function spawn(kart, tint, burst = false) {
+  function spawn(kart, tint, burst = false, dust = false) {
     const particle = particles[cursor++ % capacity];
     const side = random() > 0.5 ? 1 : -1;
     Object.assign(particle, {
@@ -58,7 +83,8 @@ export function createEffects(scene, reduced) {
       vy: 1 + random() * (burst ? 9 : 2),
       vz: (random() - 0.5) * (burst ? 12 : 5),
       life: 0.35 + random() * 0.35,
-      smoke: !burst && kart.drift && random() < 0.3,
+      smoke: dust || (!burst && kart.drift && random() < 0.42),
+      dust,
       tint: new THREE.Color(tint),
     });
   }
@@ -81,9 +107,12 @@ export function createEffects(scene, reduced) {
         const flame = flames[kart.id];
         flame.visible = kart.boost > 0 && kart.finishTime === null;
         flame.position.set(kart.x - Math.sin(kart.yaw) * 2, kart.y + 0.7, kart.z - Math.cos(kart.yaw) * 2);
-        flame.rotation.set(Math.PI / 2, 0, -kart.yaw);
         flame.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(kart.yaw), 0, -Math.cos(kart.yaw)));
         flame.scale.y = reduced ? 1 : 0.8 + Math.sin(race.clock * 40) * 0.15;
+        if (!reduced && !kart.airborne && kart.speed > 14 && !kart.drift && random() < 0.22) {
+          const road = roadAt(race.track, kart.s, kart.d, kart.x, kart.z);
+          if (road.surface === "grass") spawn(kart, "#f9dfb4", false, true);
+        }
         if (kart.drift) {
           const tint = ["#b6c7d0", "#48caff", "#ffb04b", "#ff77dc"][kart.driftTier];
           for (let j = 0; j < (reduced ? 1 : 3); j++) spawn(kart, tint);
@@ -99,6 +128,9 @@ export function createEffects(scene, reduced) {
           particle.vy -= dt * 7;
           positions.set([particle.x, particle.y, particle.z], i * 3);
           if (particle.smoke) {
+            if (particle.dust) color.copy(particle.tint);
+            else color.set("#fffaff");
+            smokeColors.set([color.r, color.g, color.b, Math.min(1, particle.life * 2.4)], i * 4);
             smokePositions.set([particle.x, particle.y, particle.z], i * 3);
             positions[i * 3 + 1] = -1000;
           } else smokePositions[i * 3 + 1] = -1000;
@@ -111,6 +143,7 @@ export function createEffects(scene, reduced) {
       });
       geometry.attributes.position.needsUpdate = true;
       geometry.attributes.color.needsUpdate = true;
+      smokeGeometry.attributes.color.needsUpdate = true;
       smokeGeometry.attributes.position.needsUpdate = true;
       const player = race.karts[0];
       confetti.visible = player.finishTime !== null;

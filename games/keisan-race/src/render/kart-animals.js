@@ -204,13 +204,24 @@ function tail(parent, kind, body, accent, machine) {
     }
   }
   if (kind === "shark") {
-    const fin = part(rear, new THREE.ConeGeometry(0.517, 1.101, 8), body, 0, 0.736, machine === "gt" ? 0.624 : 0.317);
-    fin.scale.x = 0.45;
-    fin.rotation.set(-0.38, 0.155, -0.213);
-    oval(rear, body, 0, 0.117, -0.203, 0.175, 0.197, 0.445);
-    for (const s of sides) {
-      oval(rear, body, s * 0.247, 0.213, -0.58, 0.138, 0.409, 0.115, "paint", 18).rotation.z = -s * 0.977;
-    }
+    // Sweep the dorsal fin behind the GT wing and turn the flukes
+    // slightly so the fork remains legible along the rear camera axis.
+    const blade = (points, thickness, x, y, z, yaw) => {
+      const shape = new THREE.Shape(points.map(([a, b]) => new THREE.Vector2(a, b)));
+      const geometry = new THREE.ExtrudeGeometry(shape, {
+        depth: thickness, bevelSegments: 2, bevelSize: 0.04, bevelThickness: 0.04,
+      });
+      geometry.translate(0, 0, -thickness / 2);
+      const fin = part(rear, geometry, body, x, y, z);
+      fin.rotation.y = yaw;
+      fin.outline = true;
+    };
+    const back = machine === "gt" ? -0.32 : -0.12;
+    oval(rear, body, 0, 0.06, back - 0.18, 0.31, 0.29, 0.69);
+    blade([[-0.08, 0], [0.21, 0.86], [0.69, 1.59], [0.54, 0.71], [0.68, 0.1]],
+      0.11, 0, 0.16, back, 0.91);
+    blade([[0, 0], [0.28, 0.3], [0.99, 0.87], [0.66, 0.12], [0.49, 0],
+      [0.87, -0.64], [0.23, -0.22]], 0.14, 0, 0.1, back - 0.59, 2.36);
   }
   if (kind === "dragon") {
     for (let i = 0; i < 5; i++) {

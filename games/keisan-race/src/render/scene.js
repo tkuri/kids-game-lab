@@ -1,3 +1,4 @@
+import { toWorld } from "../sim/track.js";
 import * as THREE from "three";
 import { racers } from "../data/racers.js";
 import { createTrackMesh } from "./track-mesh.js";
@@ -26,7 +27,7 @@ function kartEnvironment(renderer) {
   studio.add(dome);
   for (const x of [-6, 6]) {
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.4),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(16, 16, 16) }));
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(10, 10, 10) }));
     panel.position.set(x, 6, x * 0.7);
     panel.lookAt(0, 0, 0);
     studio.add(panel);
@@ -38,12 +39,49 @@ function kartEnvironment(renderer) {
   return target.texture;
 }
 
+// Keep one draw per static batch while skipping off-screen instances.
+// Preserve original placements and bounds across frames and quality switches.
+function sceneryCuller(world, coins) {
+  const batches = [];
+  const frustum = new THREE.Frustum();
+  const projection = new THREE.Matrix4();
+  world.updateMatrixWorld(true);
+  world.traverse(batch => {
+    if (!batch.isInstancedMesh || batch === coins || batch.count < 6 || batch.instanceColor) return;
+    batch.geometry.computeBoundingSphere();
+    batch.computeBoundingSphere();
+    const objects = Array.from({ length: batch.count }, (_, i) => {
+      const matrix = new THREE.Matrix4();
+      batch.getMatrixAt(i, matrix);
+      const bounds = batch.geometry.boundingSphere.clone().applyMatrix4(matrix).applyMatrix4(batch.matrixWorld);
+      return { matrix, bounds };
+    });
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    batches.push({ batch, objects });
+  });
+  return (camera, shadows) => {
+    camera.updateMatrixWorld();
+    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projection);
+    for (const { batch, objects } of batches) {
+      let count = 0;
+      for (const object of objects) {
+        if (frustum.intersectsSphere(object.bounds) || (shadows && object.bounds.distanceToPoint(camera.position) < 55)) {
+          batch.setMatrixAt(count++, object.matrix);
+        }
+      }
+      batch.count = count;
+      batch.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+
 export function createRenderer(canvas, track, quality = "normal") {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", alpha: true, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.04;
   renderer.setClearColor("#9bd9ed", 0);
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#b9eaff", 230, 1000);
@@ -56,17 +94,17 @@ export function createRenderer(canvas, track, quality = "normal") {
     skyMaterial.map?.dispose();
     skyMaterial.map = canvasTexture(8, 256, (ctx) => {
       const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-      gradient.addColorStop(0, top);
-      gradient.addColorStop(0.6, middle);
-      gradient.addColorStop(1, bottom);
+      gradient.addColorStop(0.355, top);
+      gradient.addColorStop(0.445, middle);
+      gradient.addColorStop(0.502, bottom);
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, 8, 256);
     });
     skyMaterial.needsUpdate = true;
     scene.fog.color.set(theme.fog || "#b9eaff");
   }
-  scene.add(new THREE.HemisphereLight("#ffffff", "#c2deef", 2.1));
-  const sun = new THREE.DirectionalLight("#fff7e6", 2.4);
+  scene.add(new THREE.HemisphereLight("#fffaff", "#9992e2", 1.85));
+  const sun = new THREE.DirectionalLight("#fff1d9", 2.25);
   sun.position.set(-100, 180, 80);
   scene.add(sun);
   scene.add(sun.target);
@@ -74,12 +112,18 @@ export function createRenderer(canvas, track, quality = "normal") {
   Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 250 });
   sun.shadow.bias = -0.001;
   // Everything that belongs to one course lives in `world` and is rebuilt on course change.
+  const coinPose = new THREE.Object3D();
+  let animateDecor;
+  let cull;
   let world = null;
   let course = null;
   let features = null;
   function buildWorld(next) {
     if (world) {
       scene.remove(world);
+      world.traverse(child => {
+        if (child.isInstancedMesh) child.dispose();
+      });
       disposeTree(world);
     }
     track = next;
@@ -87,7 +131,8 @@ export function createRenderer(canvas, track, quality = "normal") {
     scene.add(world);
     applyTheme(next.theme);
     course = createTrackMesh(world, next);
-    createDecor(world, next);
+    animateDecor = createDecor(world, next);
+    cull = sceneryCuller(world, course.coins);
     features = createRaceFeatures(world, next, reduced);
   }
   buildWorld(track);
@@ -99,7 +144,8 @@ export function createRenderer(canvas, track, quality = "normal") {
       if (obj.name === "outline") obj.visible = !low;
       if (!obj.material?.isMeshPhysicalMaterial) return;
       obj.material.envMap = low ? null : reflections;
-      obj.material.clearcoat = low ? 0 : 0.72;
+      obj.material.clearcoat = low ? 0 : 0.42;
+      obj.material.envMapIntensity = 0.52;
       obj.material.needsUpdate = true;
     });
   }
@@ -191,10 +237,16 @@ export function createRenderer(canvas, track, quality = "normal") {
         model.root.visible = Boolean(kart) && visible.includes(kart);
         if (kart) updateKartModel(model, kart, race.clock, reduced);
       });
-      for (const { group, coin } of course.coins) {
-        group.visible = !player.pickups.has(coin);
-        group.rotation.y = race.clock * 1.8;
-      }
+      track.coins.forEach((coin, i) => {
+        course.coins.getMatrixAt(i, coinPose.matrix);
+        coinPose.position.setFromMatrixPosition(coinPose.matrix);
+        coinPose.rotation.y = reduced ? toWorld(track, coin.s).yaw : race.clock * 1.8 + i * 0.23;
+        coinPose.scale.setScalar(player.pickups.has(coin) ? 0 : 1);
+        coinPose.updateMatrix();
+        course.coins.setMatrixAt(i, coinPose.matrix);
+      });
+      course.coins.instanceMatrix.needsUpdate = true;
+      if (!reduced) animateDecor?.(race.clock);
       effects.update({ ...race, karts: visible, events: race.events.filter((event) => event.kart < 0 || visible.some((kart) => kart.id === event.kart)) }, Math.min(dt, 0.05));
       if (ghost) {
         ghost.root.visible = Boolean(options.ghost);
@@ -222,6 +274,7 @@ export function createRenderer(canvas, track, quality = "normal") {
         sun.target.position.set(player.x, player.y, player.z);
         sun.position.set(player.x - 70, player.y + 150, player.z + 70);
       }
+      cull(follow.camera, quality === "high");
       renderer.render(scene, follow.camera);
     },
   };
