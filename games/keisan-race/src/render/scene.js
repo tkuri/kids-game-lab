@@ -9,6 +9,35 @@ import { canvasTexture } from "./textures.js";
 import { disposeTree } from "./primitives.js";
 import { createRaceFeatures } from "./race-features.js";
 
+// Studio sky for the toy paint only. The track retains its own lighting.
+function kartEnvironment(renderer) {
+  const studio = new THREE.Scene();
+  const map = canvasTexture(128, 64, (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#598dde");
+    sky.addColorStop(0.48, "#efffff");
+    sky.addColorStop(0.56, "#645773");
+    sky.addColorStop(1, "#d6aa99");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 12),
+    new THREE.MeshBasicMaterial({ map, side: THREE.BackSide }));
+  studio.add(dome);
+  for (const x of [-6, 6]) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(16, 16, 16) }));
+    panel.position.set(x, 6, x * 0.7);
+    panel.lookAt(0, 0, 0);
+    studio.add(panel);
+  }
+  const generator = new THREE.PMREMGenerator(renderer);
+  const target = generator.fromScene(studio, 0, 0.1, 50, { size: 64 });
+  generator.dispose();
+  disposeTree(studio);
+  return target.texture;
+}
+
 export function createRenderer(canvas, track, quality = "normal") {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", alpha: true, powerPreference: "high-performance" });
@@ -62,6 +91,18 @@ export function createRenderer(canvas, track, quality = "normal") {
     features = createRaceFeatures(world, next, reduced);
   }
   buildWorld(track);
+  let reflections;
+  function lightKart(model) {
+    const low = quality === "low";
+    if (!low) reflections ??= kartEnvironment(renderer);
+    model.root.traverse(obj => {
+      if (obj.name === "outline") obj.visible = !low;
+      if (!obj.material?.isMeshPhysicalMaterial) return;
+      obj.material.envMap = low ? null : reflections;
+      obj.material.clearcoat = low ? 0 : 0.72;
+      obj.material.needsUpdate = true;
+    });
+  }
   const models = racers.map((racer, id) => {
     const model = createKartModel(racer, id, racer.look || {});
     scene.add(model.root);
@@ -80,6 +121,7 @@ export function createRenderer(canvas, track, quality = "normal") {
       disposeTree(old.root);
     }
     models[0] = createKartModel(racers[0], 0, look);
+    lightKart(models[0]);
     scene.add(models[0].root);
     ghost = createKartModel(racers[0], 0, look);
     ghost.root.traverse((child) => {
@@ -90,6 +132,7 @@ export function createRenderer(canvas, track, quality = "normal") {
     });
     ghost.shadow.visible = false;
     ghost.root.visible = false;
+    lightKart(ghost);
     scene.add(ghost.root);
   }
   setPlayerLook({});
@@ -100,6 +143,8 @@ export function createRenderer(canvas, track, quality = "normal") {
 
   function setQuality(value) {
     quality = value;
+    models.forEach(lightKart);
+    lightKart(ghost);
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, value === "low" ? 1 : value === "high" ? 1.5 : 1.25));
     renderer.shadowMap.enabled = value === "high";
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;

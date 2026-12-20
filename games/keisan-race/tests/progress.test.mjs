@@ -140,3 +140,18 @@ test("ghost records at 20 Hz, interpolates poses and keeps only the faster run",
   assert.equal(loadGhost("town", broken), null);
   assert.equal(saveGhost(ghost, broken), false);
 });
+
+test("cosmetic skins survive purchase, save validation and re-equipping", () => {
+  const progress = defaultProgress();
+  progress.money = 8500;
+  for (const id of ["shark", "frog", "bear", "bird", "witch"]) {
+    assert.equal(buy(progress, "skin", id).ok, true);
+    assert.equal(activeSkill(id, false), null);
+    const saved = sanitizeProgress(JSON.parse(JSON.stringify(progress)));
+    assert.equal(saved.equipped.skin, id);
+    equip(saved, "skin", "normal");
+    equip(saved, "skin", id);
+    assert.equal(saved.equipped.skin, id);
+  }
+  assert.equal(progress.money, 0);
+});

@@ -81,87 +81,21 @@ export function stripeTexture(color, accent) {
 }
 
 export function balloonTexture(color) {
-  return canvasTexture(256, 128, (ctx, w, h) => {
+  return canvasTexture(512, 256, (ctx, w, h) => {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, w, h);
-    starPath(ctx, 64, 64, 32, null, "#fffbeac9");
-    starPath(ctx, 192, 64, 32, null, "#fffbeac9");
+    const sheen = ctx.createLinearGradient(0, 0, 0, h);
+    sheen.addColorStop(0, "#ffffff60");
+    sheen.addColorStop(0.45, "#ffffff00");
+    sheen.addColorStop(0.79, "#49073a46");
+    sheen.addColorStop(1, "#ffdbca42");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+    starPath(ctx, 128, 128, 48, null, "#fffbeadc");
+    starPath(ctx, 384, 128, 48, null, "#fffbeadc");
     ctx.fillStyle = "#ffffff62";
     ctx.beginPath();
-    ctx.ellipse(39, 32, 5, 12, 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
-
-export function driverTexture(racer, id) {
-  return canvasTexture(256, 256, (ctx) => {
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, "#1579ad");
-    gradient.addColorStop(1, "#c4f6ff");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = racer.color;
-    ctx.beginPath();
-    ctx.ellipse(128, 239, 82, 74, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#643e37";
-    ctx.beginPath();
-    ctx.ellipse(128, 100, 77, 77, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = ["#ffce9e", "#d89569", "#f4b583", "#ffe1b3"][id % 4];
-    ctx.beginPath();
-    ctx.ellipse(128, 133, 65, 66, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = racer.accent;
-    ctx.beginPath();
-    ctx.ellipse(128, 66, 74, 49, 0, Math.PI, Math.PI * 2);
-    ctx.lineTo(200, 88);
-    ctx.lineTo(54, 88);
-    ctx.fill();
-    ctx.fillStyle = racer.color;
-    ctx.fillRect(117, 18, 22, 61);
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = "#604535";
-    for (const x of [94, 161]) {
-      ctx.beginPath();
-      ctx.arc(x, 130, 12, Math.PI * 1.1, Math.PI * 1.9);
-      ctx.stroke();
-    }
-    ctx.fillStyle = "#9b3938";
-    ctx.beginPath();
-    ctx.arc(128, 157, 29, 0, Math.PI);
-    ctx.fill();
-    ctx.fillStyle = "#fffdf1";
-    ctx.fillRect(105, 157, 46, 7);
-    ctx.fillStyle = "#f18d86";
-    ctx.beginPath();
-    ctx.ellipse(80, 150, 13, 7, 0, 0, 7);
-    ctx.ellipse(176, 150, 13, 7, 0, 0, 7);
-    ctx.fill();
-    ctx.strokeStyle = "#b58b43";
-    ctx.lineWidth = 7;
-    for (const x of [101, 155]) {
-      ctx.fillStyle = "#7dd4f4";
-      ctx.beginPath();
-      ctx.ellipse(x, 62, 24, 17, -0.15, 0, 7);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "#3d485d";
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.ellipse(128, 240, 53, 36, 0, 0, 7);
-    ctx.stroke();
-    ctx.fillStyle = "#ffd059";
-    ctx.beginPath();
-    ctx.arc(128, 239, 13, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = "#ffffff3a";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(35, 0);
-    ctx.lineTo(160, 256);
-    ctx.lineTo(125, 256);
+    ctx.ellipse(78, 64, 10, 24, 0.5, 0, Math.PI * 2);
     ctx.fill();
   });
 }

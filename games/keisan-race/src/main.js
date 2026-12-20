@@ -185,6 +185,11 @@ function frame(now) {
     if (view === "drift") Object.assign(player, { drift: 1, driftTier: 3 });
     displayRace = { ...app.race, karts: [player, ...app.race.karts.slice(1)] };
   }
+  if (debug && app.screen === "shop" && params.has("angle")) {
+    const angle = debugNumber("angle", 0, -100, 100);
+    const player = app.race.karts[0];
+    displayRace = { ...app.race, clock: (player.yaw + angle) / 0.45 };
+  }
   const ghost = live && app.ghost && app.race.phase === "race" ? ghostPose(app.ghost, app.race.time) : null;
   renderer.render(displayRace, app.paused ? 0 : dt, {
     demo: app.screen !== "race" && app.screen !== "result", view, ghost,
