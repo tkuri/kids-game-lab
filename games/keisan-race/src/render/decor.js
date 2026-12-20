@@ -46,7 +46,8 @@ function createTownDecor(scene, track) {
       const b = drivingBounds(track, near.s);
       if (near.d > b.fenceMin - 2 && near.d < b.fenceMax + 2) continue;
       beds.push({ ...bed, y: bed.y, ry: p.yaw });
-      if (beds.length % 3 === 1) {
+      // Bends belong to the arrow boards, so the number cubes stay on the straights.
+      if (beds.length % 3 === 1 && Math.abs(p.curvature) < 0.0045) {
         cubes[Math.floor(random() * 4)].push({ ...bed, y: bed.y + 2.65, ry: p.yaw + Math.PI + side * 0.55, rz: side * 0.15 });
       }
     }

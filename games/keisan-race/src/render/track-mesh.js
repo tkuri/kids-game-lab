@@ -29,10 +29,11 @@ function ribbonGeometry(rows) {
 // Profiles are measured outwards from the road. Both ends of each strip
 // use the same samples, including the exact closing sample of the lap.
 const curb = [[-0.03, -0.04], [0.08, 0.1], [0.58, 0.2], [0.71, 0.19], [0.8, 0.13], [0.84, -0.1]];
-const rail = [[-0.14, 0.48], [-0.2, 1.02], [-0.11, 1.13], [0.15, 1.13], [0.2, 0.48]];
+const rail = [[-0.14, 0.48], [-0.2, 1.02], [-0.11, 1.13], [0.15, 1.13], [0.2, 0.48], [-0.14, 0.48]];
 const verge = [[0.8, -0.03], [1.35, -0.07], [14.6, -0.16], [17, -1.3], [17, -4]];
 
-function edging(scene, map = null) {
+// `flat` lights every face as level ground, which hides the joints of wide verges.
+function edging(scene, { map = null, flat = false } = {}) {
   const vertices = [];
   const colors = [];
   const indices = [];
@@ -64,7 +65,10 @@ function edging(scene, map = null) {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
-    geometry.computeVertexNormals();
+    if (flat) {
+      const up = vertices.map((_, i) => (i % 3 === 1 ? 1 : 0));
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3));
+    } else geometry.computeVertexNormals();
     if (map) {
       const uv = [];
       for (let i = 0; i < vertices.length; i += 3) {
@@ -72,7 +76,7 @@ function edging(scene, map = null) {
       }
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     }
-    mesh(scene, geometry, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide }));
+    mesh(scene, geometry, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: flat ? THREE.FrontSide : THREE.DoubleSide }));
   }
   return { join, finish };
 }
@@ -80,8 +84,10 @@ function edging(scene, map = null) {
 export function createTrackMesh(scene, track) {
   const style = track.theme?.road || "asphalt";
   const trim = edging(scene);
+  // Kerbs and rails follow the course colours so each world keeps its own mood.
+  const stripeColor = { choco: "#ff6fb5", snow: "#2f8be6", cloud: "#ffb92e" }[style] || "#ed3148";
   const pattern = style === "asphalt" || style === "choco";
-  const grass = pattern ? edging(scene, fieldTexture(track.theme.ground, style === "choco")) : trim;
+  const grass = edging(scene, { map: pattern ? fieldTexture(track.theme.ground, style === "choco") : null, flat: true });
   const shoulder = pattern ? "#ffffff" : style === "snow" ? "#eefaff" : "#86db8a";
   const asphalt = new THREE.MeshStandardMaterial({ map: roadTexture(style), roughness: 0.97, side: THREE.DoubleSide });
   const ice = new THREE.MeshStandardMaterial({ color: "#bfeaff", roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.75 });
@@ -95,7 +101,7 @@ export function createTrackMesh(scene, track) {
     const road = roadAt(track, p.s, 0);
     const row = { x: p.x, y: road.height + 0.035, z: p.z, nx: p.tz, nz: -p.tx, s: distance, gap: road.gap };
     const bounds = drivingBounds(track, p.s);
-    const stripe = Math.floor(s / 4) % 2 ? "#ed3148" : "#fff8ee";
+    const stripe = Math.floor(s / 4) % 2 ? stripeColor : "#fff8ee";
     for (const side of [-1, 1]) {
       const index = side < 0 ? 0 : 1;
       const lane = lanes[index] || lanes[0];
@@ -126,7 +132,7 @@ export function createTrackMesh(scene, track) {
   }
   for (const rows of halves) mesh(scene, ribbonGeometry(rows), asphalt);
   trim.finish();
-  if (pattern) grass.finish();
+  grass.finish();
   instances(scene, new THREE.BoxGeometry(0.32, 1.44, 0.32), "#fff3da", fencePosts);
   createSurfacePatches(scene, track, ice, chocoPuddle);
 

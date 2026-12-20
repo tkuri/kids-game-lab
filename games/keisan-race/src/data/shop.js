@@ -44,6 +44,7 @@ export const skins = [
   {
     id: "normal",
     name: "ノーマル",
+    icon: "🏁",
     price: 0,
     colors: { body: "#ee4e50", accent: "#fff8df" },
     skill: null,
@@ -52,6 +53,7 @@ export const skins = [
   {
     id: "rainbow",
     name: "にじいろ",
+    icon: "🌈",
     price: 1000,
     colors: { body: "#ff6fb5", accent: "#ffe45c" },
     skill: null,
@@ -61,6 +63,7 @@ export const skins = [
   {
     id: "shark",
     name: "サメ",
+    icon: "🦈",
     price: 1500,
     colors: { body: "#258bfa", accent: "#ffffff" },
     skill: null,
@@ -69,6 +72,7 @@ export const skins = [
   {
     id: "frog",
     name: "カエル",
+    icon: "🐸",
     price: 1500,
     colors: { body: "#93dc32", accent: "#ffed86" },
     skill: null,
@@ -77,6 +81,7 @@ export const skins = [
   {
     id: "bear",
     name: "くま",
+    icon: "🐻",
     price: 1500,
     colors: { body: "#d88a43", accent: "#ffe3a2" },
     skill: null,
@@ -85,6 +90,7 @@ export const skins = [
   {
     id: "bird",
     name: "ことり",
+    icon: "🐦",
     price: 1500,
     colors: { body: "#55cbfc", accent: "#ffcb37" },
     skill: null,
@@ -93,6 +99,7 @@ export const skins = [
   {
     id: "cat",
     name: "ネコ",
+    icon: "🐱",
     price: 2000,
     colors: { body: "#f6a6c8", accent: "#ffffff" },
     deco: "cat",
@@ -103,6 +110,7 @@ export const skins = [
   {
     id: "witch",
     name: "まほうつかい",
+    icon: "🔮",
     price: 2500,
     colors: { body: "#793cd6", accent: "#ffba32" },
     skill: null,
@@ -111,6 +119,7 @@ export const skins = [
   {
     id: "rabbit",
     name: "うさぎ",
+    icon: "🐰",
     price: 3000,
     colors: { body: "#ffffff", accent: "#ff8fb1" },
     deco: "rabbit",
@@ -121,6 +130,7 @@ export const skins = [
   {
     id: "penguin",
     name: "ペンギン",
+    icon: "🐧",
     price: 4000,
     colors: { body: "#2f3a56", accent: "#ffffff" },
     deco: "penguin",
@@ -131,6 +141,7 @@ export const skins = [
   {
     id: "balloonking",
     name: "バルーンキング",
+    icon: "👑",
     price: 7000,
     colors: { body: "#ffcf3f", accent: "#7a4fd8" },
     deco: "crown",
@@ -141,6 +152,7 @@ export const skins = [
   {
     id: "rocket",
     name: "ロケット",
+    icon: "🚀",
     price: 10000,
     colors: { body: "#e8eef7", accent: "#ff5a3c" },
     deco: "fins",
@@ -151,6 +163,7 @@ export const skins = [
   {
     id: "ninja",
     name: "ニンジャ",
+    icon: "🌀",
     price: 15000,
     colors: { body: "#3b3f6b", accent: "#ff4f6d" },
     deco: "scarf",
@@ -161,6 +174,7 @@ export const skins = [
   {
     id: "dragon",
     name: "ドラゴン",
+    icon: "🐲",
     price: 20000,
     colors: { body: "#3fbf6f", accent: "#ffd84a" },
     deco: "dragon",
@@ -171,6 +185,7 @@ export const skins = [
   {
     id: "legend",
     name: "でんせつのカート",
+    icon: "🌟",
     price: 50000,
     colors: { body: "#ffd23f", accent: "#fff6d6" },
     deco: "legend",

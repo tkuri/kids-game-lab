@@ -62,6 +62,7 @@ export function createScreens(app, actions) {
         <span class="brand-small">KIDS GAME LAB / 02</span>
         <p class="eyebrow">はしれ！ ひらめけ！ ぶっちぎれ！</p>
         <h1 class="logo">けいさん<span>レース</span></h1>
+        <div class="logo-cubes" aria-hidden="true"><i>＋</i><i>−</i><i>×</i><i>÷</i></div>
         <p class="tagline">まがって、ためて、ぐーんと かそく。<br>ふうせんカートで そらまで かけぬけよう！</p>
         <div class="button-row"><button id="play" class="primary start-button">あそぶ　▶</button><button id="shop" class="secondary">マシンショップ</button><button id="collection" class="secondary">コレクション</button><button id="settings" class="secondary">せってい</button></div>
         <div class="title-feature">${money()}${badge}</div>
@@ -230,7 +231,7 @@ export function createScreens(app, actions) {
           ? `<small class="${entry.skill ? "skill" : ""}">${entry.skill ? "チートスキル：" : ""}${entry.skillText}</small>${entry.good ? `<small>とくいな コース：${courses[entry.good].name}</small>` : ""}`
           : `<small>みための かざり</small>`;
       const swatch = tab === "skin"
-        ? `<i class="swatch" style="background:linear-gradient(90deg, ${entry.colors.body} 60%, ${entry.colors.accent} 60%)"></i>`
+        ? `<i class="swatch animal" aria-hidden="true" style="background:linear-gradient(90deg, ${entry.colors.body} 60%, ${entry.colors.accent} 60%)">${entry.icon}</i>`
         : tab === "balloon"
           ? `<i class="swatch" style="background:${entry.colors[0] === "rainbow" ? "linear-gradient(90deg,#ff6b6b,#ffe66d,#7bd389,#5fc8ff,#a78bfa)" : `linear-gradient(90deg, ${entry.colors[0]} 50%, ${entry.colors[1]} 50%)`}"></i>`
           : "";
