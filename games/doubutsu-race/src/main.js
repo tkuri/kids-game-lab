@@ -2,7 +2,7 @@
 import { storage } from "../../../shared/storage.js";
 import { createRace, stepRace, standings, DT, NO_INPUT } from "./sim/race.js";
 import { ALL_ANIMALS, STARTER_ANIMALS, animalOf } from "./sim/animals.js";
-import { COURSE_ORDER, GP_ORDER, COURSES } from "./sim/courses.js";
+import { GP_ORDER, COURSES } from "./sim/courses.js";
 import { ITEMS } from "./sim/items.js";
 import { loadProgress, applyResult, buy, equip, animalUnlocked } from "./sim/progress.js";
 import { cleanName, displayName, racerNames, RIVAL_NAMES } from "./sim/player-name.js";
@@ -23,6 +23,7 @@ if (settings.reducedMotion || matchMedia("(prefers-reduced-motion: reduce)").mat
   settings.reducedMotion = settings.reducedMotion || false;
   document.body.classList.toggle("reduced", Boolean(settings.reducedMotion));
 }
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const renderSettings = {
   get quality() {
     return settings.quality === "auto" ? (touchDevice ? "low" : "medium") : settings.quality;
@@ -31,7 +32,7 @@ const renderSettings = {
     return settings.camera;
   },
   get reducedMotion() {
-    return settings.reducedMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return settings.reducedMotion || motionPreference.matches;
   },
 };
 
@@ -99,23 +100,25 @@ function newRace(options) {
 
 // Attract-mode race behind the title screen.
 function startDemo() {
-  const course = COURSE_ORDER[Math.floor(Math.random() * COURSE_ORDER.length)];
-  const race = newRace({ course, mode: "race", seed: Math.floor(Math.random() * 1e6), playerAI: true, difficulty: "futsuu", interference: true, assist: false, animal: STARTER_ANIMALS[Math.floor(Math.random() * 5)] });
-  race.waitAll = true;
-  for (let i = 0; i < 60 * 3.2; i++) stepRace(race);
+  const course = "wakuwaku";
+  const race = newRace({
+    course, mode: "race", seed: 17, rivals: 5, animal: "rabbit",
+    rivalAnimals: ["lion", "cheetah", "dog", "cat"],
+    interference: false, assist: false,
+  });
+  for (const r of race.racers) r.look = {};
+  race.time = 0;
+  poseDemo(race);
   renderer.setCamera("demo");
   audio.setSong(COURSES[course].theme);
 }
 
-// Animal lineup for the select and shop screens: the chosen animal dances up front.
+// Keep the selected animal facing the lens on its podium.
 function startShowcase() {
   const others = ALL_ANIMALS.filter((a) => a !== ALL_ANIMALS[0]);
   const race = createRace({ mode: "plaza", animal: ALL_ANIMALS[0], rivalAnimals: others, seed: 3 });
-  race.racers.forEach((r, i) => {
+  race.racers.forEach(r => {
     r.ai = null;
-    r.x = -7.5 + i * 3;
-    r.z = -11;
-    r.y = 0;
     r.yaw = 0;
     r.look = lookFor(r.animal);
     r.cooldown = 99;
@@ -133,14 +136,10 @@ function updateShowcase() {
   race.racers.forEach((r) => {
     r.look = lookFor(r.animal);
     const chosen = r.animal === app.pick.animal;
-    // The chosen animal steps forward toward the camera.
-    r.z = chosen ? -9.6 : -11;
-    if (chosen && r.state !== "finished") {
-      r.state = "finished";
-      r.stateTime = 2;
-    } else if (!chosen) {
-      r.state = "run";
-    }
+    r.x = chosen ? 0 : 24;
+    r.y = chosen ? .38 : 0;
+    r.z = -9.6;
+    r.state = "run";
   });
   renderer.setFocus(ALL_ANIMALS.indexOf(app.pick.animal));
 }
@@ -227,18 +226,23 @@ const GP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 // --- Main loop -------------------------------------------------------------------
 
 let last = performance.now();
+const frameEvents = [];
 let accumulator = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const race = app.race;
-  const events = [];
+  const events = frameEvents;
+  events.length = 0;
   if (race && !app.paused) {
     accumulator += dt;
     let steps = 0;
     while (accumulator >= DT && steps < 6) {
       const control = app.screen === "race" ? input.read() : NO_INPUT;
-      if (app.showcase) stepShowcase(race);
+      if (renderer.view.camMode === "demo") {
+        race.time += DT;
+        poseDemo(race);
+      } else if (app.showcase) stepShowcase(race);
       else stepRace(race, control);
       events.push(...race.events);
       accumulator -= DT;
@@ -246,8 +250,7 @@ function frame(now) {
     }
     if (steps >= 6) accumulator = 0;
     if (app.screen === "race") onRaceEvents(race, events);
-    if (app.screen === "title" && race.over) startDemo();
-    if (app.screen === "title") followLeader(race);
+
   }
   if (race) {
     renderer.update(app.paused ? 0 : dt, events);
@@ -267,12 +270,22 @@ function stepShowcase(race) {
   }
 }
 
-function followLeader(race) {
-  let best = 0;
-  race.racers.forEach((r, i) => {
-    if (!r.finished && r.progress > race.racers[best].progress) best = i;
-  });
-  if (best !== renderer.focus) renderer.setFocus(best);
+// Stage a short tracking shot on the exit of the hammer bridge.
+const demoLanes = [0, .98, -1.52, 1.95, -.46];
+function poseDemo(race) {
+  const t = renderSettings.reducedMotion ? 0 : race.time;
+  const z = 85 + 1.7 * Math.sin(t * .71);
+  for (const h of race.world.hazards) h.t = t;
+  for (const r of race.racers) {
+    const i = r.index;
+    r.state = "run";
+    r.grounded = true;
+    r.vz = 8;
+    r.x = demoLanes[i] ?? i + 4;
+    r.y = 0;
+    r.z = z - i * .78 + .24 * Math.sin(t * 2 + i);
+    r.yaw = 0;
+  }
 }
 
 const SOUND_FOR = {

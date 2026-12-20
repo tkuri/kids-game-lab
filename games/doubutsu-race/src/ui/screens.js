@@ -132,7 +132,42 @@ export function showTitle(app, actions) {
   mount(menus, `
     <div class="title">
       <div class="logo-wrap">
-        <h1 class="logo">動物<span class="race">レース</span></h1>
+        <h1 class="logo" aria-label="動物レース">
+          <svg viewBox="0 0 620 154" aria-hidden="true">
+            <defs>
+              <linearGradient id="timber" x2="0" y2="1">
+                <stop stop-color="#ffc36a"/><stop offset=".5" stop-color="#bf6c31"/><stop offset="1" stop-color="#83421d"/>
+              </linearGradient>
+              <linearGradient id="sunny" x2="0" y2="1">
+                <stop stop-color="#ffff87"/><stop offset=".58" stop-color="#ffda18"/><stop offset="1" stop-color="#ff8412"/>
+              </linearGradient>
+              <linearGradient id="ocean" x2="0" y2="1">
+                <stop stop-color="#a0ffff"/><stop offset=".45" stop-color="#24dcff"/><stop offset="1" stop-color="#0076eb"/>
+              </linearGradient>
+              <pattern id="checker" width="30" height="30" patternUnits="userSpaceOnUse">
+                <rect width="30" height="30" fill="white"/><path d="M0 0h15v15H0zM15 15h15v15H15z" fill="#352623"/>
+              </pattern>
+              <g id="sprig">
+                <path fill="url(#checker)" stroke="#512813" stroke-width="3" d="M10 55l75 12v56L10 111Z"/>
+                <path fill="#77cc26" stroke="#416019" stroke-width="4" d="M94 42Q47 54 36 10Q80 8 94 42Q84 6 121 4Q121 34 94 42"/>
+              </g>
+              <text id="letters" x="310" y="112" text-anchor="middle" font-size="96" font-weight="1000"><tspan fill="url(#sunny)">動物</tspan><tspan fill="url(#ocean)">レース</tspan></text>
+            </defs>
+            <use href="#sprig"/><use href="#sprig" transform="translate(620 0) scale(-1 1)"/>
+            <rect x="53" y="30" width="514" height="104" rx="25" stroke="#542512" stroke-width="9" fill="url(#timber)"/>
+            <path d="M62 82Q200 69 300 80T556 81" fill="none" stroke="#693016" stroke-width="6"/>
+            <g stroke-linejoin="round" paint-order="stroke fill">
+              <use href="#letters" stroke="#55230c" stroke-width="24" y="5"/>
+              <use href="#letters" stroke="#642e13" stroke-width="20"/>
+              <use href="#letters" stroke="white" stroke-width="9"/>
+              <use href="#letters"/>
+            </g>
+            <g transform="translate(356 129) rotate(12)" fill="#ffab18" stroke="#60290c" stroke-width="4">
+              <ellipse rx="16" ry="12" cy="7"/><circle cx="-19" cy="-6" r="6"/><circle cx="-7" cy="-15" r="6"/>
+              <circle cx="7" cy="-15" r="6"/><circle cx="19" cy="-6" r="6"/>
+            </g>
+          </svg>
+        </h1>
         <div class="subtitle">とんで！ のぼって！ かけぬけろ！</div>
         <div class="title-name">${nameButton(p)}</div>
         <p class="tagline">あしが はやいだけでは かてない！ どうぶつの とくぎを つかいこなそう</p>
@@ -370,8 +405,10 @@ export function showShop(app, actions, tab = "hat") {
         <div class="panel-head"><h2>🛍️ ショップ・きせかえ</h2><span class="coins">🪙 ${p.coins}</span></div>
         <div class="row" style="margin-bottom:8px"><span class="chip">だれに きせる？</span><div class="seg">${animals}</div></div>
         <div class="tabs">${tabs.map(([id, name]) => `<button class="${tab === id ? "on" : ""}" data-act="shopTab:${id}">${name}</button>`).join("")}</div>
-        <div class="shop-grid">${cards}</div>
-        <p class="lead" style="margin-top:10px">きせかえは みための おしゃれだよ。つよさは かわらないから すきなものを えらんでね</p>
+        <div class="shop-list">
+          <div class="shop-grid">${cards}</div>
+          <p class="lead" style="margin-top:10px">きせかえは みための おしゃれだよ。つよさは かわらないから すきなものを えらんでね</p>
+        </div>
         <div class="row end"><button class="btn go" data-act="shopDone" autofocus>おわり</button></div>
       </div>
     </div>`, actions);

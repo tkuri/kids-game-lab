@@ -9,7 +9,7 @@ export const ANIMALS = {
     id: "rabbit",
     name: "うさぎ",
     ability: "スーパージャンプ",
-    abilityShort: "ちょうジャンプ",
+    abilityShort: "ちょう ジャンプ",
     icon: "🐰",
     abilityIcon: "⤒",
     color: "#ffffff",

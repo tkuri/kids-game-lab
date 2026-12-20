@@ -1,7 +1,7 @@
 // Colors for each course theme. Materials in the course data (mat) map to these.
 
 const BASE = {
-  rail: "#ffffff",
+  rail: "#f2ad69",
   slide: "#ff5fa2",
   bouncy: "#ff4d6d",
   bridge: "#d99a5b",
@@ -32,14 +32,14 @@ const BASE = {
 
 export const THEMES = {
   meadow: {
-    skyTop: "#5ab8ff",
+    skyTop: "#309dff",
     skyBottom: "#d9f3ff",
     fog: "#cfefff",
     sun: "#fff5d6",
     ground: "#7ed957",
     groundSide: "#c4875a",
     path: "#f2d38b",
-    water: "#49b6ff",
+    water: "#24c7ec",
     far: "#8fd16f",
     ...BASE,
   },
@@ -58,7 +58,7 @@ export const THEMES = {
     mover: "#a8693a",
   },
   savanna: {
-    skyTop: "#5aa8ff",
+    skyTop: "#ff9969",
     skyBottom: "#ffe6b8",
     fog: "#ffe1b0",
     sun: "#fff0c0",
@@ -72,7 +72,7 @@ export const THEMES = {
     stone: "#d6a26e",
   },
   sweets: {
-    skyTop: "#8ec8ff",
+    skyTop: "#61b7ff",
     skyBottom: "#ffe3f3",
     fog: "#ffe0f0",
     sun: "#fff4fb",
@@ -91,7 +91,7 @@ export const THEMES = {
   },
   // The event course: every stretch has its own ground.
   grand: {
-    skyTop: "#4fb4ff",
+    skyTop: "#319aff",
     skyBottom: "#e2f6ff",
     fog: "#d3f0ff",
     sun: "#fff5d6",
@@ -123,19 +123,19 @@ export const THEMES = {
     ground: "#7ed957",
     groundSide: "#c4875a",
     path: "#f2d38b",
-    water: "#49b6ff",
+    water: "#24c7ec",
     far: "#a4b8ff",
     ...BASE,
   },
   plaza: {
-    skyTop: "#5ab8ff",
+    skyTop: "#309dff",
     skyBottom: "#e3f7ff",
     fog: "#d4f1ff",
     sun: "#fff5d6",
     ground: "#86de5f",
     groundSide: "#c4875a",
     path: "#f2d38b",
-    water: "#49b6ff",
+    water: "#24c7ec",
     far: "#8fd16f",
     ...BASE,
   },

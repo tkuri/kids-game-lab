@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { particleAtlas } from "./textures.js";
 
 const MAX = 700;
-export const TILE = { puff: 0, star: 1, heart: 2, square: 3 };
+export const TILE = { puff: 0, star: 1, heart: 2, square: 3, drop: 4, bubble: 5, z: 6, ray: 7 };
 
 const vertex = `
 attribute float size;
@@ -33,12 +33,11 @@ varying vec3 vColor;
 void main() {
   vec2 uv = gl_PointCoord;
   uv.y = 1.0 - uv.y;
-  float col = mod(vTile, 2.0);
-  float row = floor(vTile / 2.0);
-  vec2 cell = vec2(col, 1.0 - row) * 0.5 + uv * 0.5;
+  vec2 cell = (vec2(mod(vTile, 4.), 1. - floor(vTile / 4.)) + .02 + .96 * uv) / vec2(4., 2.);
   vec4 tex = texture2D(atlas, cell);
   if (tex.a * vAlpha < 0.02) discard;
   gl_FragColor = vec4(vColor * tex.rgb, tex.a * vAlpha);
+  #include <colorspace_fragment>
 }`;
 
 export function createEffects(scene) {
@@ -74,7 +73,7 @@ export function createEffects(scene) {
     p.life = o.life ?? 0.8;
     p.max = p.life;
     p.x = o.x;
-    p.y = o.y;
+    p.y = o.y + ((o.tile ?? 0) === TILE.puff ? .08 : 0);
     p.z = o.z;
     p.vx = o.vx ?? 0;
     p.vy = o.vy ?? 0;
@@ -120,7 +119,7 @@ export function createEffects(scene) {
         positions[i * 3 + 1] = alive ? p.y : -999;
         positions[i * 3 + 2] = alive ? p.z : 0;
         sizes[i] = alive ? p.size : 0;
-        alphas[i] = alive ? Math.min(1, (p.life / p.max) * 2.2) : 0;
+        alphas[i] = alive ? p.tile === TILE.puff ? .74 * p.life / p.max : Math.min(1, (p.life / p.max) * 2.2) : 0;
         tiles[i] = alive ? p.tile : 0;
         colors[i * 3] = alive ? p.r : 0;
         colors[i * 3 + 1] = alive ? p.gg : 0;

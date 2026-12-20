@@ -1,47 +1,7 @@
-// Procedural plush-toy animals built from rounded shapes, with lively procedural animation.
-// Models face -Z (forward on screen). Feet are at y = 0.
 import * as THREE from "three";
-import { furTexture } from "./textures.js";
-
-let gradientMap = null;
-function toonGradient() {
-  if (!gradientMap) {
-    const data = new Uint8Array([90, 170, 255]);
-    gradientMap = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
-    gradientMap.minFilter = THREE.NearestFilter;
-    gradientMap.magFilter = THREE.NearestFilter;
-    gradientMap.needsUpdate = true;
-  }
-  return gradientMap;
-}
-
-const matCache = new Map();
-function mat(color, map = null) {
-  const key = `${color}:${map ? map.uuid : ""}`;
-  if (!matCache.has(key)) {
-    matCache.set(key, new THREE.MeshToonMaterial({ color, map, gradientMap: toonGradient() }));
-  }
-  return matCache.get(key);
-}
-
-const geo = {
-  sphere: new THREE.SphereGeometry(1, 20, 14),
-  sphereLow: new THREE.SphereGeometry(1, 12, 8),
-  capsule: new THREE.CapsuleGeometry(1, 1, 4, 10),
-  cone: new THREE.ConeGeometry(1, 1, 14),
-  torus: new THREE.TorusGeometry(1, 0.28, 8, 20),
-  cylinder: new THREE.CylinderGeometry(1, 1, 1, 14),
-  box: new THREE.BoxGeometry(1, 1, 1),
-};
-
-function part(geometry, material, pos, scale, parent) {
-  const m = new THREE.Mesh(geometry, material);
-  m.position.set(...pos);
-  if (typeof scale === "number") m.scale.setScalar(scale);
-  else m.scale.set(...scale);
-  parent.add(m);
-  return m;
-}
+import { joint } from "./animal-parts.js";
+import { setHat } from "./hats.js";
+export { setHat };
 
 function pivot(pos, parent) {
   const g = new THREE.Group();
@@ -62,245 +22,299 @@ export const COATS = {
 
 const ACCENT = { rabbit: "#e8433f", lion: "#d8352e", cheetah: "#2f6fd6", dog: "#8a4fd0", cat: "#3fa64a", squirrel: "#f0c419" };
 
-export function createAnimalModel(animal, look = {}) {
-  const coat = (COATS[animal] || COATS.rabbit)[look.color || "base"] || COATS[animal].base;
-  const [furColor, markColor] = coat;
-  const accent = ACCENT[animal] || "#e8433f";
-  const root = new THREE.Group();
-  const body = pivot([0, 0, 0], root);
-  const m = { animal, root, body, ears: [], legs: [], tail: [], phase: Math.random() * 6, squash: 0, earVel: [0, 0], earAng: [0, 0], blink: 2 + Math.random() * 3, spin: 0 };
+const ink = "#321e29";
+const snow = "#ffffff";
+const pink = "#ff91a5";
+const sides = [-1, 1];
 
-  let furMat = mat(furColor);
-  if (animal === "cheetah") furMat = mat("#ffffff", furTexture("spots", furColor, markColor));
-  if (animal === "cat") furMat = mat("#ffffff", furTexture("stripes", furColor, markColor));
-  const light = animal === "lion" ? "#ffe7a8" : animal === "squirrel" ? markColor : animal === "rabbit" ? "#ffffff" : "#fff5e6";
-  const lightMat = mat(light);
-  const dark = mat("#2b2230");
-  const white = mat("#ffffff");
-  const pink = mat("#ff9fb4");
-
-  // Body.
-  const slim = animal === "cheetah" ? 0.88 : 1;
-  m.torso = part(geo.sphere, furMat, [0, 0.47, 0.03], [0.36 * slim, 0.33, 0.44], body);
-  part(geo.sphere, lightMat, [0, 0.42, -0.2], [0.24 * slim, 0.24, 0.2], body);
-
-  // Head.
-  const head = pivot([0, 0.86, -0.2], body);
-  m.head = head;
-  part(geo.sphere, furMat, [0, 0, 0], [0.37, 0.34, 0.34], head);
-  part(geo.sphere, lightMat, [0, -0.1, -0.24], [0.19, 0.13, 0.13], head);
-  const noseColor = animal === "rabbit" || animal === "cat" ? "#ff7f9e" : "#2b2230";
-  part(geo.sphere, mat(noseColor), [0, -0.04, -0.37], [0.055, 0.042, 0.04], head);
-  m.mouth = part(geo.sphere, mat("#7a2a3a"), [0, -0.17, -0.31], [0.07, 0.025, 0.04], head);
-  // Eyes: big and shiny.
-  m.eyes = [];
-  const iris = animal === "cat" ? "#3fae4a" : animal === "cheetah" ? "#8a5a1a" : "#2b2230";
-  for (const side of [-1, 1]) {
-    const eye = pivot([side * 0.15, 0.04, -0.27], head);
-    part(geo.sphere, white, [0, 0, 0], [0.1, 0.11, 0.06], eye);
-    part(geo.sphere, mat(iris), [0, -0.005, -0.04], [0.07, 0.08, 0.04], eye);
-    part(geo.sphere, dark, [0, -0.005, -0.06], [0.042, 0.05, 0.03], eye);
-    part(geo.sphereLow, white, [side * -0.02, 0.03, -0.085], [0.022, 0.024, 0.01], eye);
-    m.eyes.push(eye);
+function goggles(b, color) {
+  const path = [];
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    const y = .144 - .088 * Math.cos(a);
+    const k = Math.sqrt(1 - (y / .35) ** 2) * (1 - .1 * y / .35);
+    path.push([.41 * k * Math.sin(a), y, .356 * k * Math.cos(a)]);
   }
-  m.cheeks = [-1, 1].map((side) => part(geo.sphereLow, pink, [side * 0.24, -0.1, -0.2], [0.07, 0.04, 0.03], head));
+  b.sweep(color, path, .028, 32, 6, true);
+  for (const s of sides) {
+    const rot = [.79, -s * .33, 0];
+    b.oval(color, [s * .122, .239, -.23], [.134, .102, .041], rot, 12);
+    b.oval("#ffe8ad", [s * .13, .257, -.247], [.114, .086, .03], rot, 12);
+    b.oval((u, v) => new THREE.Color("#8deaff").lerp(new THREE.Color("#193870"), Math.min(1, v * 2.1)),
+      [s * .135, .268, -.26], [.104, .076, .031], rot, 12);
+    b.oval(snow, [s * .143 + .026, .304, -.273], [.041, .012, .009], rot, 8);
+  }
+}
 
-  // Ears and animal-specific details.
-  if (animal === "rabbit") {
-    for (const side of [-1, 1]) {
-      const ear = pivot([side * 0.13, 0.26, 0.02], head);
-      part(geo.capsule, furMat, [0, 0.27, 0], [0.085, 0.36, 0.05], ear);
-      part(geo.capsule, pink, [0, 0.27, -0.03], [0.05, 0.3, 0.02], ear);
-      ear.rotation.z = -side * 0.18;
-      m.ears.push(ear);
+function face(b, animal, fur, mark, light, accent) {
+  b.oval(snow, [0, 0, 0], [.407, .35, .354], undefined, 28, .1, 1);
+  if (animal === "rabbit" || animal === "cheetah") goggles(b, accent);
+  if (animal === "lion") mane(b, mark);
+  for (const s of sides) {
+    const turn = [0, -s * .4, 0];
+    b.oval(light, [s * .067, -.087, -.336], [.105, .078, .078], turn, 12);
+    b.sweep(ink, [[0, -.097, -.407], [s * .054, -.132, -.413],
+      [s * .114, -.109, -.405]], t => .009 * (1 - t ** 4), 8, 5);
+    if (animal === "cheetah") {
+      b.sweep(ink, [[s * .126, -.013, -.341], [s * .153, -.096, -.313],
+        [s * .207, -.171, -.261]], t => .018 * (1 - t ** 3));
     }
-    const tail = pivot([0, 0.5, 0.46], body);
-    part(geo.sphereLow, white, [0, 0, 0], 0.13, tail);
-    m.tail.push(tail);
-    goggles(head, mat("#e8433f"), mat("#9fe0ff"));
-  } else if (animal === "lion") {
-    const mane = mat(markColor);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      part(geo.sphereLow, mane, [Math.cos(a) * 0.36, Math.sin(a) * 0.33 + 0.02, 0.08], [0.17, 0.17, 0.14], head);
-    }
-    part(geo.sphere, mane, [0, 0.05, 0.16], [0.38, 0.36, 0.2], head);
-    for (const side of [-1, 1]) {
-      const ear = pivot([side * 0.24, 0.27, -0.02], head);
-      part(geo.sphereLow, furMat, [0, 0, 0], [0.1, 0.1, 0.06], ear);
-      m.ears.push(ear);
-    }
-    m.mouth.scale.set(0.11, 0.03, 0.05);
-    const tail = pivot([0, 0.45, 0.44], body);
-    part(geo.cylinder, furMat, [0, 0, 0.2], [0.035, 0.42, 0.035], tail).rotation.x = Math.PI / 2;
-    part(geo.sphereLow, mane, [0, 0, 0.42], 0.09, tail);
-    tail.rotation.x = 0.6;
-    m.tail.push(tail);
-    // Cape.
-    const cape = part(geo.box, mat(accent), [0, 0.62, 0.26], [0.5, 0.04, 0.4], body);
-    cape.rotation.x = -0.5;
-    m.cape = cape;
-  } else if (animal === "cheetah") {
-    for (const side of [-1, 1]) {
-      const ear = pivot([side * 0.22, 0.27, 0], head);
-      part(geo.sphereLow, furMat, [0, 0, 0], [0.09, 0.09, 0.05], ear);
-      part(geo.sphereLow, dark, [0, 0, -0.03], [0.05, 0.05, 0.02], ear);
-      m.ears.push(ear);
-    }
-    for (const side of [-1, 1]) {
-      const line = part(geo.capsule, dark, [side * 0.12, -0.08, -0.29], [0.012, 0.07, 0.012], head);
-      line.rotation.z = side * 0.25;
-    }
-    const tail = pivot([0, 0.5, 0.44], body);
-    for (let i = 0; i < 5; i++) {
-      part(geo.sphereLow, i % 2 ? dark : furMat, [0, i * 0.02, 0.08 + i * 0.1], 0.06 - i * 0.004, tail);
-    }
-    tail.rotation.x = 0.35;
-    m.tail.push(tail);
-    goggles(head, mat("#2f6fd6"), mat("#bfe9ff"));
-  } else if (animal === "dog") {
-    const earMat = mat(markColor);
-    for (const side of [-1, 1]) {
-      const ear = pivot([side * 0.3, 0.12, 0.02], head);
-      part(geo.sphere, earMat, [side * 0.03, -0.15, 0], [0.09, 0.2, 0.12], ear);
-      ear.rotation.z = side * 0.2;
-      m.ears.push(ear);
-    }
-    part(geo.sphereLow, earMat, [0.16, 0.1, -0.22], [0.1, 0.09, 0.05], head);
-    const tail = pivot([0, 0.55, 0.42], body);
-    part(geo.capsule, furMat, [0, 0.14, 0.05], [0.055, 0.16, 0.055], tail).rotation.x = 0.5;
-    m.tail.push(tail);
-  } else if (animal === "cat") {
-    for (const side of [-1, 1]) {
-      const ear = pivot([side * 0.2, 0.27, 0.02], head);
-      part(geo.cone, furMat, [0, 0.08, 0], [0.11, 0.2, 0.08], ear);
-      part(geo.cone, pink, [0, 0.07, -0.03], [0.06, 0.13, 0.03], ear);
-      ear.rotation.z = -side * 0.2;
-      m.ears.push(ear);
-    }
-    for (const side of [-1, 1]) {
-      for (const dy of [-0.06, -0.12]) {
-        const w = part(geo.cylinder, white, [side * 0.27, dy, -0.25], [0.006, 0.18, 0.006], head);
-        w.rotation.z = Math.PI / 2 + side * dy * 1.5;
+    if (animal === "cat") {
+      for (const dy of [-.04, 0, .04]) {
+        b.sweep("#554755", [[s * .212, -.116, -.297], [s * .35, -.103 + dy, -.261],
+          [s * .465, -.113 + dy * 1.7, -.215]], t => .006 * (1 - t), 5, 4);
       }
     }
-    let parent = body;
-    let pos = [0, 0.48, 0.44];
-    for (let i = 0; i < 5; i++) {
-      const seg = pivot(pos, parent);
-      part(geo.sphereLow, i === 4 ? mat(markColor) : furMat, [0, 0.07, 0.03], [0.065, 0.1, 0.065], seg);
-      seg.rotation.x = 0.35;
-      m.tail.push(seg);
-      parent = seg;
-      pos = [0, 0.13, 0.03];
+    if (animal === "squirrel") {
+      b.oval(snow, [s * .024, -.153, -.406], [.022, .045, .014], undefined, 8);
     }
-  } else if (animal === "squirrel") {
-    for (const side of [-1, 1]) {
-      const ear = pivot([side * 0.2, 0.27, 0.02], head);
-      part(geo.sphereLow, furMat, [0, 0.06, 0], [0.08, 0.12, 0.05], ear);
-      m.ears.push(ear);
+  }
+  b.oval(animal === "rabbit" ? "#ed7b89" : ink, [0, -.058, -.415], [.055, .035, .032], undefined, 12, -.4);
+  b.oval("#ffffff", [.013, -.045, -.443], [.015, .006, .004], undefined, 6);
+}
+
+function expression(m, key) {
+  const iris = m.animal === "cat" ? "#85db62" : "#ffb352";
+  for (const s of sides) {
+    const brow = joint(m.head, key + "brow", b => {
+      b.oval(m.animal === "rabbit" ? "#aa6b63" : ink, [0, 0, 0], [.05, .013, .014]);
+    });
+    brow.position.set(s * .174, .137, -.279);
+    brow.rotation.set(.3, -s * .46, 0);
+    m.brows.push(brow);
+    const pivotEye = pivot([s * .17, .016, -.322], m.head);
+    pivotEye.rotation.y = -s * .39;
+    const eye = joint(pivotEye, key + "eye", b => {
+      b.oval(ink, [0, 0, 0], [.081, .101, .033], undefined, 16);
+      b.oval((u, v) => new THREE.Color(iris).lerp(new THREE.Color(ink), Math.min(1, v * 1.17)),
+        [0, -.003, -.014], [.071, .09, .028], undefined, 16);
+      b.oval("#190f20", [0, .011, -.031], [.049, .064, .021], undefined, 12);
+      b.oval(snow, [.025, .045, -.05], [.027, .029, .01]);
+      b.oval(snow, [-.029, -.032, -.049], [.012, .012, .006], undefined, 8);
+      b.sweep(ink, [[-.084, .019, -.01], [0, .1, -.013], [.084, .019, -.01]],
+        t => .012 * Math.sin(Math.PI * t), 10, 5);
+    });
+    const lid = joint(pivotEye, "lid", b => {
+      b.sweep(ink, [[-.074, -.014, -.026], [0, .023, -.029], [.074, -.014, -.026]],
+        t => .014 * Math.sin(Math.PI * t) ** .4);
+    });
+    lid.visible = false;
+    m.lids.push(lid);
+    m.eyes.push(eye);
+    const cheek = joint(m.head, "blush", b => b.oval("#ff9e9c", [0, 0, 0], [1, 1, .6]));
+    cheek.position.set(s * .249, -.086, -.273);
+    cheek.rotation.y = -s * .61;
+    cheek.scale.set(.062, .03, .023);
+    m.cheeks.push(cheek);
+  }
+  m.mouth = joint(m.head, "mouth", b => {
+    b.oval("#76243d", [0, -.57, 0], [.138, .87, .027], undefined, 22, -.31);
+    b.oval("#ff779b", [0, -.97, -.021], [.098, .39, .014], undefined, 18);
+    for (const s of sides) {
+      b.oval(snow, [s * .092, -.184, -.028], [.014, .174, .009], undefined, 12, -.57);
     }
-    const tail = pivot([0, 0.45, 0.42], body);
-    part(geo.sphere, furMat, [0, 0.35, 0.18], [0.26, 0.42, 0.24], tail);
-    part(geo.sphere, lightMat, [0, 0.52, 0.12], [0.16, 0.2, 0.16], tail);
-    tail.rotation.x = -0.15;
-    m.tail.push(tail);
-  }
-
-  // Scarf.
-  if (animal !== "lion") {
-    const scarf = part(geo.torus, mat(accent), [0, 0.68, -0.08], [0.25, 0.25, 0.3], body);
-    scarf.rotation.x = Math.PI / 2 - 0.25;
-    const tip = part(geo.cone, mat(accent), [0, 0.6, -0.3], [0.12, 0.16, 0.05], body);
-    tip.rotation.x = Math.PI;
-  }
-
-  // Legs (hip pivots) with round paws.
-  const legMat = furMat;
-  const pawMat = animal === "cheetah" || animal === "cat" ? mat("#fff7ee") : lightMat;
-  for (const [x, z] of [[-0.17, -0.2], [0.17, -0.2], [-0.17, 0.22], [0.17, 0.22]]) {
-    const hip = pivot([x * slim, 0.3, z], body);
-    part(geo.capsule, legMat, [0, -0.12, 0], [0.085, 0.12, 0.085], hip);
-    part(geo.sphereLow, pawMat, [0, -0.25, -0.03], [0.1, 0.07, 0.12], hip);
-    m.legs.push(hip);
-  }
-  // Hat anchor on top of the head.
-  m.hatAnchor = pivot([0, 0.3, 0.02], head);
-  setHat(m, look.hat);
-  root.traverse((o) => {
-    if (o.isMesh) o.castShadow = false;
   });
+  m.mouth.position.set(0, -.128, -.39);
+  m.mouth.scale.y = .035;
+}
+
+function mane(b, mark) {
+  // A continuous hood under the swept locks, narrowing into the collar.
+  b.oval(mark, [0, .02, .083], [.519, .452, .374], undefined, 24);
+  b.oval(mark, [0, -.196, .179], [.361, .24, .246], undefined, 18);
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    const point = (radius, offset, z) => [
+      radius * Math.sin(a + offset), .025 + radius * .85 * Math.cos(a + offset), z
+    ];
+    const shade = new THREE.Color(mark).multiplyScalar(.91 + (i % 3) * .14);
+    b.oval(shade, point(.41, .038, -.092), [.131, .129, .137], undefined, 14);
+    b.sweep(shade, [
+      point(.343, 0, -.099), point(.439, .04, -.093), point(.455, .12, .091),
+      point(.385, .21, .271), point(.237, .26, .376), point(.031, .33, .404)
+    ], t => .124 * Math.min(1, Math.sqrt(t * 6)) * (1 - t ** 5), 14, 10);
+  }
+}
+
+function earShape(b, animal, fur, mark) {
+  if (animal === "rabbit") {
+    b.oval(fur, [0, .245, 0], [.107, .326, .078], undefined, 16, .16);
+    b.oval(pink, [0, .253, -.042], [.069, .254, .046], undefined, 14, .17);
+  } else if (animal === "dog") {
+    b.oval(mark, [0, -.125, 0], [.128, .234, .111], undefined, 16, .25);
+  } else {
+    const cat = animal === "cat";
+    const h = animal === "squirrel" ? .15 : .123;
+    const taper = cat ? .74 : .1;
+    b.oval(animal === "cheetah" ? mark : fur, [0, .058, 0], [.107, h, .076], undefined, 14, taper);
+    b.oval(pink, [0, .062, -.043], [.072, h * .76, .042], undefined, 12, taper);
+  }
+}
+
+function tailShape(b, animal, fur, mark, light) {
+  if (animal === "rabbit") {
+    b.oval(light, [0, .04, .062], [.146, .15, .143], undefined, 16);
+    for (let i = 0; i < 6; i++) {
+      b.oval(light, [.092 * Math.cos(i * 1.047), .04 + .09 * Math.sin(i * 1.047), .104],
+        [.064, .066, .065], undefined, 8);
+    }
+  } else if (animal === "squirrel" || animal === "dog") {
+    const big = animal === "squirrel";
+    const edge = new THREE.Color(fur).multiplyScalar(.39);
+    const k = big ? 1 : .62;
+    const curl = [[0, 0, 0], [.1, .14, .24], [.16, .42, .34], [.13, .65, .195],
+      [.06, .63, -.01], [0, .48, .01]].map(p => p.map(v => v * k));
+    b.sweep((u, v) => {
+      if (!big) return u > .68 ? light : fur;
+      if (v > .52 && v < .93) return light;
+      return v > .11 && v < .31 ? edge : fur;
+    }, curl, t => k * (.091 + .11 * Math.sin(t * Math.PI)) * (1 - t ** 10), 26, 12);
+  } else {
+    const lion = animal === "lion";
+    const tip = [.23, .47, .22];
+    b.sweep(u => !lion && u > .32 && Math.floor(u * 10) % 2 ? mark : fur,
+      [[0, 0, 0], [-.06, .11, .292], [.053, .354, .38], tip],
+      t => (lion ? .038 : .068) * Math.min(1, Math.sqrt((1 - t) * 10)), 24, 8);
+    if (lion) b.sweep(mark, [[.18, .44, .29], tip, [.29, .59, .14]], t => .095 * Math.sin(Math.PI * t), 10, 8);
+  }
+}
+
+function paw(b, fur, light) {
+  b.oval(fur, [0, -.104, 0], [.103, .163, .104], undefined, 10);
+  b.oval(light, [0, -.224, -.014], [.119, .105, .133], undefined, 12);
+  b.oval(pink, [0, -.208, .115], [.053, .041, .014], undefined, 8);
+  for (const i of [-1, 0, 1]) {
+    b.oval(pink, [i * .051, -.267 + .015 * i * i, .102 - i * i * .008],
+      [.021, .022, .015], undefined, 6);
+  }
+}
+
+function emblem(b, animal, y, z) {
+  const dot = (x, dy, w, h, color = snow, angle = 0) =>
+    b.oval(color, [x, y + dy, z], [w, h, .008], [0, 0, angle], 8);
+  if (animal === "dog") {
+    dot(0, 0, .058, .058);
+    b.oval(ACCENT.dog, [-.021, y + .02, z - .006], [.046, .046, .009]);
+  } else if (animal === "squirrel") {
+    dot(0, -.007, .042, .048, "#9f4720");
+    dot(0, .025, .052, .022);
+    dot(.01, .048, .009, .019, "#704430", -.5);
+  } else if (animal === "rabbit") {
+    const star = [];
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5;
+      const r = i % 2 ? .033 : .075;
+      star.push([r * Math.sin(a), r * Math.cos(a)]);
+    }
+    b.patch(star, y, z);
+  } else if (animal === "cheetah") {
+    b.patch([[.002, .075], [.056, .075], [.009, .014], [.049, .014],
+      [-.035, -.078], [-.012, -.013], [-.05, -.013]], y, z);
+  } else {
+    dot(0, -.019, .045, .034);
+    for (const i of [-1, 0, 1]) dot(i * .044, .041 - i * i * .016, .017, .021);
+  }
+}
+
+function scarf(b, animal, color) {
+  const loop = [];
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    loop.push([.31 * Math.sin(a), .655 + .102 * Math.cos(a), -.063 + .34 * Math.cos(a)]);
+  }
+  b.sweep(color, loop, .057, 24, 6, true);
+  b.oval(color, [0, .51, -.427], [.174, .144, .047], undefined, 14, -.65);
+  emblem(b, animal, .502, -.477);
+  b.oval(color, [0, .756, .296], [.09, .076, .072]);
+}
+
+function cloth(b, animal, color, s) {
+  if (animal === "lion") {
+    b.oval(color, [0, .02, .245], [.383, .045, .322], [.13, 0, 0], 18);
+    const badge = new THREE.Matrix4().makeRotationX(Math.PI / 2 + .13);
+    badge.multiply(new THREE.Matrix4().makeRotationZ(Math.PI));
+    const start = b.position.length;
+    emblem(b, animal, 0, 0);
+    for (let i = start; i < b.position.length; i += 3) {
+      for (const values of [b.position, b.normal]) {
+        const v = new THREE.Vector3().fromArray(values, i).applyMatrix4(badge);
+        if (values === b.position) {
+          v.multiplyScalar(2.18);
+          v.y += .052;
+          v.z += .347;
+        }
+        v.toArray(values, i);
+      }
+    }
+  } else {
+    b.fabric(color, s);
+  }
+}
+export function createAnimalModel(animal, look = {}) {
+  const coat = COATS[animal][look.color] || COATS[animal].base;
+  const [fur, mark] = coat;
+  const key = animal + fur;
+  const light = animal === "rabbit" || animal === "dog" ? snow : animal === "squirrel" ? mark : "#fff3da";
+  const accent = ACCENT[animal];
+  const root = new THREE.Group();
+  // Forward is -Z. A standing paw reaches y = 0.
+  const body = pivot([0, 0, 0], root);
+  const head = pivot([0, .91, -.235], body);
+  const m = {
+    animal, root, body, head, ears: [], legs: [], tail: [], eyes: [], brows: [], cheeks: [], lids: [], cloth: [],
+    phase: Math.random() * 6, squash: 0, earVel: [0, 0], earAng: [0, 0],
+    blink: 2 + Math.random() * 3, spin: 0,
+  };
+  const atlas = [animal, fur, mark];
+  const slim = animal === "cheetah" ? .88 : 1;
+  m.torso = joint(body, key + "body", b => {
+    b.oval(snow, [0, .48, .04], [.342 * slim, .351, .438], undefined, 20, .19, 0);
+    b.oval(light, [0, .408, -.232], [.245 * slim, .253, .192], undefined, 16);
+    scarf(b, animal, accent);
+  }, atlas);
+  joint(head, key + "face", b => face(b, animal, fur, mark, light, accent), atlas);
+  expression(m, key);
+  const dog = animal === "dog";
+  const lion = animal === "lion";
+  for (const s of sides) {
+    const x = dog ? .36 : lion ? .322 : animal === "rabbit" ? .199 : .245;
+    const ear = joint(head, key + "ear", b => earShape(b, animal, fur, mark));
+    ear.position.set(s * x, dog ? .137 : lion ? .286 : .242, lion ? -.156 : .032);
+    ear.rotation.z = s * (dog ? .32 : -.34);
+    m.ears.push(ear);
+    if (!lion || s === 1) {
+      const ribbon = joint(body, key + "cloth" + s, b => cloth(b, animal, accent, s));
+      ribbon.position.set(0, .755, .286);
+      m.cloth.push(ribbon);
+    }
+  }
+  const tail = joint(body, key + "tail", b => tailShape(b, animal, fur, mark, light));
+  tail.position.set(0, .474, .434);
+  m.tail.push(tail);
+  for (const z of [-.211, .231]) {
+    for (const s of sides) {
+      const leg = joint(body, key + "paw", b => paw(b, fur, light));
+      leg.position.set(s * .184 * slim, .329, z);
+      m.legs.push(leg);
+    }
+  }
+  m.hatAnchor = pivot([0, lion ? .47 : .345, -.01], head);
+  setHat(m, look.hat);
   return m;
 }
 
-function goggles(head, band, lens) {
-  const strap = part(geo.torus, band, [0, 0.16, 0], [0.36, 0.36, 0.22], head);
-  strap.rotation.x = Math.PI / 2 + 0.35;
-  for (const side of [-1, 1]) {
-    part(geo.cylinder, lens, [side * 0.12, 0.25, -0.23], [0.08, 0.04, 0.08], head).rotation.x = Math.PI / 2 - 0.5;
-    const rim = part(geo.torus, band, [side * 0.12, 0.25, -0.24], [0.085, 0.085, 0.1], head);
-    rim.rotation.x = -0.5;
-  }
-}
-
-// Hats from the shop (and on rivals for variety).
-export function setHat(m, hat) {
-  const a = m.hatAnchor;
-  while (a.children.length) a.remove(a.children[0]);
-  if (!hat || hat === "none") return;
-  if (hat === "ribbon") {
-    const c = mat("#ff4f9a");
-    part(geo.cone, c, [-0.11, 0.02, 0], [0.09, 0.16, 0.06], a).rotation.z = Math.PI / 2;
-    part(geo.cone, c, [0.11, 0.02, 0], [0.09, 0.16, 0.06], a).rotation.z = -Math.PI / 2;
-    part(geo.sphereLow, c, [0, 0.02, 0], 0.05, a);
-  } else if (hat === "cap") {
-    part(geo.sphere, mat("#3a7bff"), [0, 0, 0], [0.26, 0.15, 0.26], a);
-    part(geo.cylinder, mat("#3a7bff"), [0, -0.02, -0.2], [0.18, 0.02, 0.14], a);
-    part(geo.sphereLow, mat("#ffffff"), [0, 0.13, 0], 0.035, a);
-  } else if (hat === "flower") {
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2;
-      part(geo.sphereLow, mat("#ffd23f"), [0.18 + Math.cos(ang) * 0.06, 0.02, Math.sin(ang) * 0.06], [0.05, 0.03, 0.05], a);
-    }
-    part(geo.sphereLow, mat("#ff7a59"), [0.18, 0.03, 0], 0.035, a);
-  } else if (hat === "crown") {
-    const gold = mat("#ffcc33");
-    part(geo.cylinder, gold, [0, 0.02, 0], [0.16, 0.08, 0.16], a);
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2;
-      part(geo.cone, gold, [Math.cos(ang) * 0.14, 0.12, Math.sin(ang) * 0.14], [0.04, 0.1, 0.04], a);
-    }
-    part(geo.sphereLow, mat("#ff3d6e"), [0, 0.04, -0.16], 0.03, a);
-  } else if (hat === "party") {
-    part(geo.cone, mat("#9b5bff"), [0, 0.15, 0], [0.12, 0.32, 0.12], a);
-    part(geo.sphereLow, mat("#ffd23f"), [0, 0.33, 0], 0.045, a);
-  } else if (hat === "glasses") {
-    const black = mat("#222222");
-    const head = m.head;
-    const g = pivot([0, 0.05, -0.33], head);
-    for (const side of [-1, 1]) part(geo.cylinder, black, [side * 0.14, 0, 0], [0.09, 0.02, 0.07], g).rotation.x = Math.PI / 2;
-    part(geo.box, black, [0, 0.02, 0], [0.1, 0.02, 0.02], g);
-    a.add(new THREE.Group());
-    m.glasses = g;
-  } else if (hat === "tophat") {
-    part(geo.cylinder, mat("#2b2230"), [0, 0.13, 0], [0.14, 0.26, 0.14], a);
-    part(geo.cylinder, mat("#2b2230"), [0, 0.01, 0], [0.22, 0.02, 0.22], a);
-    part(geo.cylinder, mat("#e8433f"), [0, 0.05, 0], [0.145, 0.04, 0.145], a);
-  } else if (hat === "leaf") {
-    part(geo.sphereLow, mat("#4cbf56"), [0.05, 0.05, 0], [0.16, 0.03, 0.08], a).rotation.z = 0.5;
-  }
-}
-
-// Per-frame animation from the racer's state. `info` carries extra flags from the renderer.
-export function animateAnimal(m, r, dt, time, info = {}) {
+const emptyInfo = {};
+export function animateAnimal(m, r, dt, time, info = emptyInfo) {
   const speed = Math.hypot(r.vx, r.vz);
   const grounded = r.grounded;
   const sleeping = r.state === "sleep";
   const stunned = r.state === "stun";
   const dancing = r.state === "finished" && r.stateTime > 1.2;
-  m.phase += dt * (grounded ? Math.min(speed, 15) * 2.4 : 4);
+  m.phase += dt * (grounded ? Math.min(speed, 16) * 1.72 : 4);
   const amp = grounded ? Math.min(1, speed / 6) : 0;
   const s = Math.sin(m.phase);
+  const breath = Math.sin(time * 3) * (1 - amp);
+  const stride = Math.sin(m.phase - .65) * amp;
   const body = m.body;
 
   // Squash and stretch.
@@ -308,56 +322,61 @@ export function animateAnimal(m, r, dt, time, info = {}) {
   if (info.jumped) m.squash = -0.22;
   m.squash *= Math.exp(-10 * dt);
   const sq = m.squash;
-  body.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+  body.scale.set(1 + sq * 0.5, 1 - sq + breath * .014, 1 + sq * 0.5);
 
   // Base pose.
-  body.position.set(0, grounded ? Math.abs(s) * 0.07 * amp : 0, 0);
+  body.position.set(0, (.046 + s * .042) * amp, stride * .034);
   body.rotation.set(0, 0, 0);
-  m.head.rotation.set(0, 0, 0);
+  m.head.rotation.set(stride * .095 + amp * .105, 0, .08 * Math.sin(time * 1.9) * (1 - amp));
+  for (let i = 0; i < m.cloth.length; i++) {
+    const flap = m.cloth[i];
+    const cape = m.animal === "lion";
+    const flutter = Math.sin(time * 5 + m.phase * .65 - i * 1.7);
+    flap.rotation.x = cape ? .29 + flutter * .055 : .06 - amp * .33 + flutter * (.09 + amp * .21);
+    flap.rotation.y = Math.sin(time * 4 + i) * .105;
+    if (sleeping) flap.rotation.x = cape ? .42 : .91;
+  }
   let lean = -Math.min(0.28, speed * 0.022);
-  if (r.dash > 0) lean = -0.42;
+  if (r.dash > 0) lean = -0.33;
 
   // Legs.
   const legSwing = r.dash > 0 ? 1.3 : 0.95;
-  m.legs.forEach((leg, i) => {
+  for (let i = 0; i < 4; i++) {
+    const leg = m.legs[i];
     const front = i < 2;
-    const left = i % 2 === 0;
-    const sign = front === left ? 1 : -1;
-    if (grounded) leg.rotation.x = s * legSwing * amp * sign;
-    else if (r.climbing) leg.rotation.x = Math.sin(time * 14 + i * 1.6) * 0.7;
-    else leg.rotation.x = front ? (r.vy > 0 ? -0.9 : -0.4) : r.vy > 0 ? 0.8 : 0.3;
+    const phase = m.phase + (i % 2) * .61 + (front ? 0 : 2.72);
     leg.rotation.z = 0;
-  });
+    if (r.climbing) leg.rotation.x = Math.sin(time * 14 + i * 1.6) * .7;
+    else if (grounded) leg.rotation.x = Math.sin(phase) * legSwing * amp;
+    else leg.rotation.x = (front ? 1 : -1) * (r.vy > 0 ? .98 : .44);
+    leg.position.y = .329 - .037 * amp + .048 * amp * Math.max(0, Math.cos(phase));
+    if (r.gliding) {
+      leg.rotation.z = (i % 2 ? 1 : -1) * 1.1;
+      leg.rotation.x = 0;
+    }
+  }
 
   if (r.climbing) {
     lean = 1.15;
     body.position.y = 0.25;
   }
-  if (r.gliding) {
-    lean = -0.2;
-    m.legs.forEach((leg, i) => {
-      leg.rotation.z = (i % 2 ? -1 : 1) * 1.1;
-      leg.rotation.x = 0;
-    });
-  }
-  body.rotation.x = lean;
+  if (r.gliding) lean = -.2;
+  body.rotation.x = lean + stride * .06;
 
   // Ears: springy, reacting to vertical speed.
-  const earTarget = Math.max(-0.7, Math.min(0.7, -r.vy * 0.06)) + s * 0.12 * amp;
-  m.ears.forEach((ear, i) => {
-    m.earVel[i] += ((earTarget - m.earAng[i]) * 60 - m.earVel[i] * 7) * dt;
+  const earTarget = Math.max(-.32, Math.min(.76, -r.vy * .05 + amp * .52));
+  for (let i = 0; i < 2; i++) {
+    const rest = m.animal === "rabbit" ? 1.12 : .06;
+    const target = sleeping ? rest : earTarget + stride * .2 + breath * .04;
+    m.earVel[i] += ((target - m.earAng[i]) * 78 - m.earVel[i] * 9) * dt;
     m.earAng[i] += m.earVel[i] * dt;
-    if (m.animal === "dog") ear.rotation.x = m.earAng[i] * 0.8;
-    else ear.rotation.x = m.earAng[i];
-  });
-
-  // Tail.
-  m.tail.forEach((seg, i) => {
-    if (m.animal === "dog") seg.rotation.z = Math.sin(time * 16) * 0.7;
-    else if (m.animal === "cat") seg.rotation.y = Math.sin(time * 3 + i * 0.6) * 0.25;
-    else if (m.animal === "squirrel") seg.rotation.x = -0.15 + Math.sin(time * 4) * 0.08 + (grounded ? 0 : 0.3);
-    else seg.rotation.y = Math.sin(time * 6 + i) * 0.2 * (0.3 + amp);
-  });
+    m.ears[i].rotation.x = m.earAng[i] * (m.animal === "dog" ? -1 : 1);
+  }
+  const tail = m.tail[0];
+  tail.rotation.y = sleeping ? 1.52 : Math.sin(time * 5 + stride) * .23;
+  if (m.animal === "lion") tail.rotation.y += .85;
+  tail.rotation.z = m.animal === "dog" ? Math.sin(time * 15) * .57 : stride * .13;
+  tail.rotation.x = .095 * Math.sin(time * 4 + m.phase - 1) + (grounded ? 0 : .23);
 
   // Face: blinking, mouth.
   m.blink -= dt;
@@ -366,12 +385,14 @@ export function animateAnimal(m, r, dt, time, info = {}) {
     eyeOpen = 0.12;
     if (m.blink < -0.12) m.blink = 2 + Math.random() * 3;
   }
-  let mouthOpen = 0.025;
+  let mouthOpen = 0.039;
   if (!grounded && r.vy > 2) mouthOpen = 0.05;
-  if (r.chomp > 0) mouthOpen = 0.16;
+  if (r.chomp > 0) mouthOpen = .105;
   if (r.state === "stun") mouthOpen = 0.07;
   const cheek = r.carry > 0 ? 2.2 : 1;
-  m.cheeks.forEach((c) => c.scale.set(0.07 * cheek, 0.04 * cheek, 0.03 * cheek));
+  for (let i = 0; i < 2; i++) {
+    m.cheeks[i].scale.set(.062 * cheek, .031 * cheek, .025 * cheek);
+  }
   if (r.carry > 0) {
     mouthOpen = 0.02;
     m.head.rotation.z = Math.sin(time * 18) * 0.12;
@@ -382,12 +403,12 @@ export function animateAnimal(m, r, dt, time, info = {}) {
     eyeOpen = 0.1;
     mouthOpen = 0.02;
     body.rotation.x = 0;
-    body.rotation.z = 1.25;
-    body.position.y = 0.15 + Math.sin(time * 3) * 0.02;
-    body.scale.set(1 + Math.sin(time * 3) * 0.04, 1, 1);
-    m.legs.forEach((leg) => {
-      leg.rotation.x = 0.9;
-    });
+    body.position.y = -.16 + breath * .016;
+    body.scale.set(1.08, .84, .95);
+    m.head.rotation.set(-.41, .71, -.24);
+    for (let i = 0; i < 4; i++) {
+      m.legs[i].rotation.x = i < 2 ? -1.33 : 1.33;
+    }
   }
   if (stunned) {
     m.spin += dt * 16;
@@ -406,17 +427,23 @@ export function animateAnimal(m, r, dt, time, info = {}) {
     } else if (dance === "wave") {
       body.position.y = Math.abs(Math.sin(t)) * 0.12;
       body.rotation.x = 0.35;
-      m.legs[0].rotation.x = -2.4 + Math.sin(t * 1.5) * 0.4;
-      m.legs[1].rotation.x = -2.4 - Math.sin(t * 1.5) * 0.4;
+      m.legs[0].rotation.x = 2.4 + Math.sin(t * 1.5) * 0.4;
+      m.legs[1].rotation.x = 2.4 - Math.sin(t * 1.5) * 0.4;
     } else {
       body.position.y = Math.abs(Math.sin(t)) * 0.4;
       body.rotation.z = Math.sin(t) * 0.25;
-      m.legs[0].rotation.x = -2;
-      m.legs[1].rotation.x = -2;
+      m.legs[0].rotation.x = 2;
+      m.legs[1].rotation.x = 2;
     }
-    eyeOpen = 0.35;
+    eyeOpen = 1;
     mouthOpen = 0.08;
   }
-  m.eyes.forEach((e) => e.scale.set(1, eyeOpen, 1));
-  m.mouth.scale.y = mouthOpen;
+  for (let i = 0; i < 2; i++) {
+    const alert = eyeOpen > .15 && (r.dash > 0 || r.chomp > 0);
+    m.brows[i].rotation.z = sides[i] * (alert ? .21 : -.11);
+    m.eyes[i].visible = eyeOpen > .15;
+    m.lids[i].visible = eyeOpen <= .15;
+    m.eyes[i].scale.y = eyeOpen;
+  }
+  m.mouth.scale.set(r.chomp > 0 ? 1.44 : .76, mouthOpen, 1);
 }

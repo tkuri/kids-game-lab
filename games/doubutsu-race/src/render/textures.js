@@ -22,8 +22,14 @@ function texture(c, repeat = false) {
 }
 
 const cache = new Map();
+const shared = new WeakSet();
+
+export function isCachedTexture(map) {
+  return shared.has(map);
+}
 function cached(key, make) {
   if (!cache.has(key)) cache.set(key, make());
+  shared.add(cache.get(key));
   return cache.get(key);
 }
 
@@ -39,26 +45,37 @@ export function drawPaw(ctx, x, y, s, color) {
   }
 }
 
-export function itemBoxTexture() {
+export function itemBoxTexture(label = false) {
+  if (label) return cached("question", () => {
+    const [c, ctx] = canvas(128, 128);
+    const glow = ctx.createRadialGradient(64, 64, 20, 64, 64, 63);
+    glow.addColorStop(0, "#fffabfbb");
+    glow.addColorStop(1, "#ffffcc00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "1000 58px " + FONT;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "#912481";
+    ctx.strokeText("?", 64, 67);
+    ctx.fillStyle = "white";
+    ctx.fillText("?", 64, 67);
+    return texture(c);
+  });
   return cached("itembox", () => {
     const [c, ctx] = canvas(128, 128);
     const g = ctx.createLinearGradient(0, 0, 128, 128);
-    g.addColorStop(0, "#ff7eb6");
-    g.addColorStop(0.5, "#ffd23f");
-    g.addColorStop(1, "#4ad0ff");
+    g.addColorStop(0, "#fe5fa5");
+    g.addColorStop(.28, "#ffbc28");
+    g.addColorStop(.53, "#5affd4");
+    g.addColorStop(.75, "#499dff");
+    g.addColorStop(1, "#ca55ff");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, 118, 118);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `900 84px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
     ctx.lineWidth = 8;
-    ctx.strokeStyle = "#e0447f";
-    ctx.strokeText("?", 64, 70);
-    ctx.fillText("?", 64, 70);
+    ctx.strokeRect(5, 5, 118, 118);
     return texture(c);
   });
 }
@@ -68,7 +85,9 @@ export function boostTexture() {
     const [c, ctx] = canvas(64, 128);
     ctx.fillStyle = "#ff9d1c";
     ctx.fillRect(0, 0, 64, 128);
-    ctx.fillStyle = "#fff36b";
+    ctx.fillStyle = "#fffde5";
+    ctx.shadowBlur = 9;
+    ctx.shadowColor = "#ffff22";
     for (let i = 0; i < 2; i++) {
       const y = i * 64;
       ctx.beginPath();
@@ -87,8 +106,14 @@ export function boostTexture() {
 
 export function signTexture(text, icon = "") {
   const [c, ctx] = canvas(512, 160);
-  ctx.fillStyle = "#fff8e6";
-  roundRect(ctx, 6, 6, 500, 148, 34);
+  const wood = ctx.createLinearGradient(0, 0, 0, 160);
+  wood.addColorStop(0, "#ffce81");
+  wood.addColorStop(.49, "#e19a50");
+  wood.addColorStop(.51, "#b96d32");
+  wood.addColorStop(.55, "#edaa5f");
+  wood.addColorStop(1, "#cc7f37");
+  ctx.fillStyle = wood;
+  roundRect(ctx, 6, 6, 500, 148, 20);
   ctx.fill();
   ctx.lineWidth = 10;
   ctx.strokeStyle = "#8a5a35";
@@ -103,28 +128,48 @@ export function signTexture(text, icon = "") {
     size -= 4;
     ctx.font = `900 ${size}px ${FONT}`;
   }
+  ctx.strokeStyle = "#fff0c4";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 7;
+  ctx.strokeText(label, 256, 84);
   ctx.fillText(label, 256, 84);
+  for (const x of [17, 495]) {
+    ctx.strokeStyle = "#40712a";
+    ctx.beginPath();
+    ctx.moveTo(x, 6);
+    ctx.bezierCurveTo(x - 32, 50, x + 28, 80, x, 159);
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? "#529732" : "#90cb33";
+      ctx.beginPath();
+      ctx.ellipse(x, 16 + i * 40, 18, 9, i % 2 ? .7 : -.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   return texture(c);
 }
 
-export function bannerTexture(text, colors = ["#ffffff", "#222222"]) {
-  const [c, ctx] = canvas(512, 128);
+// `aspect` (width / height of the cloth) keeps letters and checks from being stretched.
+export function bannerTexture(text, colors = ["#ffffff", "#222222"], aspect = 4) {
   const cell = 32;
-  for (let x = 0; x < 512; x += cell) {
+  const width = Math.max(4, Math.round(aspect * 4)) * cell;
+  const [c, ctx] = canvas(width, 128);
+  for (let x = 0; x < width; x += cell) {
     for (let y = 0; y < 128; y += cell) {
       ctx.fillStyle = (x / cell + y / cell) % 2 ? colors[0] : colors[1];
       ctx.fillRect(x, y, cell, cell);
     }
   }
   if (text) {
+    ctx.font = `900 68px ${FONT}`;
+    const plate = Math.min(width - 64, ctx.measureText(text).width + 96);
     ctx.fillStyle = "#ffffffee";
-    roundRect(ctx, 96, 18, 320, 92, 30);
+    roundRect(ctx, (width - plate) / 2, 14, plate, 100, 34);
     ctx.fill();
     ctx.fillStyle = "#e8433f";
-    ctx.font = `900 64px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(text, 256, 68);
+    ctx.fillText(text, width / 2, 68, plate - 32);
   }
   return texture(c);
 }
@@ -149,11 +194,15 @@ export function textSprite(text, color = "#ffffff", size = 48) {
   ctx.font = `900 ${size}px ${FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = "#00000088";
-  ctx.strokeText(text, 128, 42);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 15;
+  ctx.strokeStyle = "white";
+  ctx.strokeText(text, 128, 42, 236);
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = "#482537";
+  ctx.strokeText(text, 128, 42, 236);
   ctx.fillStyle = color;
-  ctx.fillText(text, 128, 42);
+  ctx.fillText(text, 128, 42, 236);
   return texture(c);
 }
 
@@ -216,61 +265,50 @@ export function waterTexture(color) {
   });
 }
 
-// Fur patterns wrap around a sphere (equirectangular): spots for the cheetah, stripes for the cat.
-export function furTexture(kind, base, mark) {
-  return cached(`fur:${kind}:${base}:${mark}`, () => {
-    const [c, ctx] = canvas(256, 128);
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.fillStyle = mark;
-    if (kind === "spots") {
-      for (let i = 0; i < 46; i++) {
-        const x = (i * 53.7) % 256;
-        const y = 14 + ((i * 37.3) % 100);
-        ctx.beginPath();
-        ctx.ellipse(x, y, 6 + (i % 3), 5 + (i % 2), i, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (kind === "stripes") {
-      for (let i = 0; i < 9; i++) {
-        const x = 10 + i * 28;
-        ctx.beginPath();
-        ctx.moveTo(x, 6);
-        ctx.quadraticCurveTo(x + 10, 64, x - 2, 122);
-        ctx.lineTo(x + 8, 122);
-        ctx.quadraticCurveTo(x + 18, 64, x + 8, 6);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (kind === "belly") {
-      ctx.fillStyle = mark;
-      ctx.beginPath();
-      ctx.ellipse(192, 80, 40, 50, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    return texture(c);
-  });
-}
-
 // Particle atlas, 2x2: soft puff, star, heart, square (confetti).
 export function particleAtlas() {
   return cached("atlas", () => {
-    const [c, ctx] = canvas(128, 128);
-    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0, "rgba(255,255,255,1)");
-    g.addColorStop(0.6, "rgba(255,255,255,0.8)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = "#ffffff";
-    star(ctx, 96, 32, 28, 12);
+    const [c, ctx] = canvas(256, 128);
+    ctx.fillStyle = "white";
+    for (const [x, y, r] of [[19, 36, 13], [32, 26, 16], [45, 36, 13], [32, 41, 13]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    star(ctx, 96, 32, 27, 13);
     ctx.beginPath();
-    ctx.moveTo(32, 112);
-    ctx.bezierCurveTo(4, 92, 8, 68, 32, 80);
-    ctx.bezierCurveTo(56, 68, 60, 92, 32, 112);
+    ctx.moveTo(160, 55);
+    ctx.bezierCurveTo(111, 22, 149, 0, 160, 19);
+    ctx.bezierCurveTo(171, 0, 209, 22, 160, 55);
     ctx.fill();
-    ctx.fillRect(76, 76, 40, 40);
+    ctx.save();
+    ctx.translate(224, 32);
+    ctx.rotate(.53);
+    ctx.fillRect(-12, -22, 24, 44);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(32, 70);
+    ctx.bezierCurveTo(27, 80, 0, 117, 32, 119);
+    ctx.bezierCurveTo(64, 117, 37, 80, 32, 70);
+    ctx.fill();
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(96, 96, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(89, 89, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = "900 54px sans-serif";
+    ctx.fillText("z", 145, 110);
+    ctx.beginPath();
+    ctx.ellipse(224, 96, 3, 27, .3, 0, Math.PI * 2);
+    ctx.fill();
+    // Each point samples one cell. Mip levels would mix adjacent silhouettes.
     const t = texture(c);
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+    t.anisotropy = 1;
     return t;
   });
 }
@@ -352,4 +390,64 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+// Head above torso. SphereGeometry faces -Z at u=.75.
+export function furTexture(animal, base, mark) {
+  return cached(`plush:${animal}:${base}:${mark}`, () => {
+    const [c, ctx] = canvas(512, 512);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 512, 512);
+    const oval = (x, y, w, h, color, angle = 0) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y, w, h, angle, 0, 2 * Math.PI);
+      ctx.fill();
+    };
+    if (animal === "cheetah") {
+      for (let part = 0; part < 2; part++) {
+        for (let row = 0; row < 8; row++) {
+          const lat = (row - 3.5) * .33;
+          const stretch = 1 / Math.cos(lat);
+          const count = Math.round(19 / stretch);
+          for (let i = 0; i < count; i++) {
+            const seed = i * 43 + row * 79 + part * 5;
+            const x = (i + .5 + .22 * Math.sin(seed)) * 512 / count;
+            if (!part && Math.abs(x - 384) < 76 && row >= 2) continue;
+            const y = 128 + 256 * part + lat * 81 + 5 * Math.cos(seed);
+            const r = 5.7 + 2.4 * Math.sin(seed * 7);
+            oval(x, y, r * stretch, r * 1.12, mark);
+            if (r > 7) oval(x + 1, y, r * .53 * stretch, r * .55, base);
+          }
+        }
+      }
+    } else if (animal === "cat") {
+      for (const side of [-1, 1]) {
+        oval(384 + side * 8, 72, 5, 29, mark, side * .32);
+        oval(384 + side * 20, 79, 5, 23, mark, -side * .2);
+        for (let j = 0; j < 3; j++) {
+          oval(384 + side * 107, 115 + j * 24, 42, 6, mark, -side * .19);
+        }
+      }
+      for (let i = -2; i <= 2; i++) {
+        oval(128 + i * 33, 64, 9, 74 - Math.abs(i) * 10, mark, -.1 * i);
+        oval(128 + i * 42, 336, 12, 77, mark, -.15 * i);
+      }
+    } else if (animal === "dog") {
+      oval(384, 117, 16, 81, "#fffaf1");
+      oval(384, 172, 57, 42, "#fffaf1");
+      oval(95, 339, 60, 43, mark, -.4);
+      oval(189, 379, 37, 46, "#fffaf1");
+    } else if (animal === "squirrel") {
+      for (const side of [-1, 1]) oval(128 + side * 24, 332, 8, 74, mark);
+    }
+    for (let i = 0; i < 24000; i++) {
+      oval(Math.random() * 512, Math.random() * 512, .48, 1.6,
+        i % 2 ? "#ffffff14" : "#773c150b", .25);
+    }
+    // Solid-color pieces sample this blank swatch.
+    ctx.fillStyle = "white";
+    ctx.fillRect(246, 246, 20, 20);
+    return texture(c);
+  });
 }

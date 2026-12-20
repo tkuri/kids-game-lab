@@ -252,7 +252,7 @@ const DECO = {
 
   gate(group, d) {
     for (const side of [-1, 1]) add(group, GEO.tube, lambert("#ffb02e"), [d.x + side * 7.3, 2.6, -d.z], [0.25, 5.2, 0.25]);
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(14.4, 1.5), new THREE.MeshBasicMaterial({ map: bannerTexture(d.text), side: THREE.DoubleSide }));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(14.4, 1.5), new THREE.MeshBasicMaterial({ map: bannerTexture(d.text, undefined, 14.4 / 1.5), side: THREE.DoubleSide }));
     banner.position.set(d.x, 4.9, -d.z);
     group.add(banner);
   },
