@@ -2,14 +2,18 @@
 export function sceneryBounds(object, unit) {
   const art = object.art;
   if (["flowerHouse", "cookieHouse"].includes(art)) {
-    return { halfWidth: object.width * unit * 0.58, height: ((object.height * 38 + 150) * unit) / 56 };
+    return { halfWidth: object.width * unit * 0.58, height: ((object.height * 38 + 155) * unit) / 56 };
   }
   if (["tree", "lollipopTree", "treeTunnel", "candyTunnel"].includes(art)) {
-    return { halfWidth: unit * 1.5, height: unit * 3.5 };
+    return { halfWidth: unit * 1.5, height: unit * 3.55 };
   }
-  if (["hidingFlower", "cottonCandyFlower", "donutArch"].includes(art)) {
+  if (["hidingFlower", "cottonCandyFlower"].includes(art)) {
     return { halfWidth: unit, height: unit * 1.8 };
   }
+  if (art === "donutArch") return { halfWidth: unit * 1.33, height: unit * 1.72 };
+  if (["flowerBed", "waferBed"].includes(art))
+    return { halfWidth: object.width * unit * 0.52, height: unit };
+  if (["slide", "waferSlide"].includes(art)) return { halfWidth: unit * 1.7, height: unit * 2 };
   return null;
 }
 

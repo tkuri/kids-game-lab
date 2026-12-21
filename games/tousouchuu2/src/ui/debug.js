@@ -20,7 +20,11 @@ export function debugGame(options, config) {
     stageId: options.stage === "okashi" ? "candy" : (options.stage ?? config.stageId),
     seed: options.seed ?? 42,
     runnerCount:
-      options.view === "cage" ? Math.max(2, config.runnerCount) : mode === "hunter" ? 6 : config.runnerCount,
+      options.view === "cage"
+        ? Math.max(2, config.runnerCount)
+        : mode === "hunter"
+          ? 6
+          : config.runnerCount,
     hunterCount:
       options.view === "cage" ? Math.max(1, config.hunterCount) : mode === "free" ? 0 : config.hunterCount,
     durationSec: options.duration === undefined ? config.durationSec : Number(options.duration),
@@ -97,7 +101,13 @@ export function debugGame(options, config) {
     game.presentationFrozen = true;
   }
   if (["village", "donuts"].includes(options.view) && game.world.stage.id === "candy") {
-    Object.assign(player, options.view === "village" ? { x: 12, y: 8 } : { x: 36, y: 9 });
+    Object.assign(player, options.view === "village" ? { x: 12, y: 8 } : { x: 33, y: 9 });
+    game.presentationFrozen = true;
+  }
+  const views = { pond: [35, 14], house: [14, 11], edge: [3, 3], river: [22, 20] };
+  if (Object.hasOwn(views, options.view)) {
+    const [x, y] = views[options.view];
+    Object.assign(player, { x, y });
     game.presentationFrozen = true;
   }
   return game;

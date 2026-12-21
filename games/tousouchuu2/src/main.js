@@ -1,3 +1,4 @@
+import { bindNames } from "./ui/names.js";
 import { storage } from "../../../shared/storage.js";
 import { createGame, stepGame } from "./sim/game.js";
 import { defaultProgress, validateProgress, purchase, equip, applyResult } from "./sim/progress.js";
@@ -277,6 +278,7 @@ function handleClick(event) {
   }
 }
 
+bindNames(ui, state, save);
 ui.addEventListener("click", handleClick);
 overlay.addEventListener("click", handleClick);
 ui.addEventListener("submit", (event) => {
@@ -286,7 +288,11 @@ ui.addEventListener("submit", (event) => {
   state.progress.settings.lastConfig = { ...state.config };
   save();
   void audio.unlock();
-  startGame();
+  const start = event.target.querySelector('[type="submit"]');
+  start.disabled = true;
+  start.textContent = "じゅんびちゅう…";
+  // Paint the label first: the first ground illustration can take a moment.
+  requestAnimationFrame(() => setTimeout(startGame));
 });
 ui.addEventListener("change", (event) => {
   if (event.target.form?.id === "setup-form") {

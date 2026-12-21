@@ -1,9 +1,10 @@
+import { nameField, nameHTML } from "./names.js";
 import { characters } from "../data/characters.js";
 import { cosmetics } from "../data/cosmetics.js";
 import { items } from "../data/items.js";
 import { achievements } from "../data/achievements.js";
 import { portrait } from "../render/character-art.js";
-import { itemIcons } from "../render/stage-art.js";
+import { itemIcon } from "../render/stage-art.js";
 
 export const modes = [
   {
@@ -113,7 +114,7 @@ export function characterImage(character, progress, className = "") {
   return /* HTML */ `<img
     class="${className}"
     src="${portrait(character, progress.looks[character.id], 160)}"
-    alt="${character.name}"
+    alt="${nameHTML(character, progress)}"
   />`;
 }
 
@@ -172,40 +173,60 @@ function heading(title, sub = "") {
 }
 
 function logo() {
-  return /* HTML */ `<svg class="title-logo" viewBox="0 0 730 140" aria-hidden="true">
+  const letters = [..."とうそうちゅう2"].map((letter, i) => {
+    const color = i === 7 ? "rainbow" : i === 4 || i === 5 ? "gold" : "pink";
+    const x = [94, 171, 248, 325, 402, 465, 534, 615][i];
+    const y = [115, 108, 105, 104, 104, 108, 111, 115][i];
+    const tilt = [-9, -6, -4, -2, 1, 4, 6, 9][i];
+    return { letter, color, x, y, tilt, size: i === 7 ? 120 : 84 };
+  });
+  // 全文字の輪郭を先に重ねて、隣の文字の塗りを隠さない。
+  const layer = (stroke, width, offset = 0) => letters.map(({ letter, color, x, y, tilt, size }) =>
+    `<text transform="translate(${x} ${y + offset}) rotate(${tilt})" font-size="${size}"
+      stroke="${stroke ?? `url(#logo-${color})`}" stroke-width="${width}" fill="url(#logo-${color})">${letter}</text>`
+  ).join("");
+  return /* HTML */ `<svg class="title-logo" viewBox="0 0 710 154" aria-hidden="true">
     <defs>
-      <linearGradient id="logo-pink" x1="0" y1="0" x2="0" y2="1">
-        <stop stop-color="#ff9bd1" />
-        <stop offset="0.5" stop-color="#f94498" />
-        <stop offset="1" stop-color="#a537bd" />
+      <linearGradient id="logo-pink" x2="0" y2="1">
+        <stop stop-color="#ff83ae"/>
+        <stop offset=".24" stop-color="#ffdaed"/>
+        <stop offset=".48" stop-color="#ff82b8"/>
+        <stop offset=".51" stop-color="#ff4d95"/>
+        <stop offset="1" stop-color="#e62373"/>
       </linearGradient>
-      <linearGradient id="logo-rainbow" x1="0" y1="0" x2="0" y2="1">
-        <stop stop-color="#ff79bd" />
-        <stop offset="0.3" stop-color="#ffda62" />
-        <stop offset="0.5" stop-color="#8ce0ae" />
-        <stop offset="0.75" stop-color="#65bfff" />
-        <stop offset="1" stop-color="#b474e8" />
+      <linearGradient id="logo-gold" x2="0" y2="1">
+        <stop stop-color="#ffda4c"/>
+        <stop offset=".28" stop-color="#fffacc"/>
+        <stop offset=".52" stop-color="#ffde37"/>
+        <stop offset="1" stop-color="#ff9125"/>
       </linearGradient>
+      <linearGradient id="logo-rainbow" x2="0" y2="1">
+        <stop stop-color="#ff80bd"/>
+        <stop offset=".28" stop-color="#ffe557"/>
+        <stop offset=".5" stop-color="#73e9bd"/>
+        <stop offset=".74" stop-color="#65bdff"/>
+        <stop offset="1" stop-color="#b474e8"/>
+      </linearGradient>
+      <g id="logo-side" stroke-linejoin="round">
+        <path d="M28 48L35 62L51 65L40 77L42 93L28 86L13 93L16 77L5 65L21 62Z"
+          fill="url(#logo-gold)" stroke="#c33173" stroke-width="5"/>
+        <path d="M74 127Q39 122 13 104Q8 120 29 128Q24 140 46 138Q68 155 74 127Z"
+          stroke="#e59b38" stroke-width="4" fill="#fffde9"/>
+      </g>
     </defs>
-    <g
-      font-family="system-ui, sans-serif"
-      font-weight="1000"
-      stroke="white"
-      stroke-width="11"
-      stroke-linejoin="round"
-      paint-order="stroke fill"
-    >
-      <text
-        x="16"
-        y="109"
-        font-size="86"
-        textLength="590"
-        lengthAdjust="spacingAndGlyphs"
-        fill="url(#logo-pink)"
-      >
-        とうそうちゅう
-      </text>
-      <text x="625" y="116" font-size="120" fill="url(#logo-rainbow)" transform="rotate(7 660 80)">2</text>
+    <use href="#logo-side"/>
+    <use href="#logo-side" transform="translate(710) scale(-1 1)"/>
+    <g font-family="system-ui, sans-serif" font-weight="1000" text-anchor="middle" stroke-linejoin="round" paint-order="stroke fill">
+      ${layer("#ae205f", 32, 4)}
+      ${layer("#cc2969", 32)}
+      ${layer("white", 23)}
+      ${layer("#b62361", 12)}
+      ${layer(null, 4)}
+    </g>
+    <g transform="translate(175 12) rotate(-12)" stroke="#b42963" stroke-width="4" fill="url(#logo-gold)">
+      <path d="M-27 3L-13 13L0 0L13 13L27 3L19 29H-19Z" stroke-linejoin="round"/>
+      <circle cx="-27" cy="3" r="5"/><circle r="5"/><circle cx="27" cy="3" r="5"/>
+      <path d="M0 12L5 18L0 24L-5 18Z" stroke="none" fill="#ed4c84"/>
     </g>
   </svg>`;
 }
@@ -284,7 +305,8 @@ export function screenHTML(screen, state) {
             }
             <span class="eyebrow">きょうの なかま</span>
             <div id="selected-preview">${characterImage(selected, progress)}</div>
-            <strong>${selected.name}</strong>
+            <strong data-current-name>${nameHTML(selected, progress)}</strong>
+            ${nameField(selected, progress)}
             <div class="custom-time" ${[120, 180, 300, 600].includes(config.durationSec) ? "hidden" : ""}>
               <button type="button" data-minutes="-1" aria-label="1ふん へらす">−</button>
               <label
@@ -309,7 +331,7 @@ export function screenHTML(screen, state) {
                       data-character="${c.id}"
                       class="character-option ${selected.id === c.id ? "selected" : ""}"
                       ${progress.unlocked.includes(c.id) ? "" : "disabled"}
-                      aria-label="${c.name}"
+                      aria-label="${nameHTML(c, progress)}"
                     >
                       ${characterImage(c, progress)}${progress.unlocked.includes(c.id) ? "" : "<span>🔒</span>"}
                     </button>`,
@@ -410,7 +432,8 @@ export function screenHTML(screen, state) {
       <div class="wardrobe-layout">
         <div class="wardrobe-preview">
           ${characterImage(selected, progress)}
-          <h2>${selected.name}</h2>
+          <h2 data-current-name>${nameHTML(selected, progress)}</h2>
+          ${nameField(selected, progress)}
           <div class="character-options">
             ${characters
               .filter((c) => c.role === wardrobeRole)
@@ -419,10 +442,10 @@ export function screenHTML(screen, state) {
                   /* HTML */ `<button
                     class="character-option ${c.id === selected.id ? "selected" : ""}"
                     data-shop-character="${c.id}"
-                    aria-label="${c.name}"
+                    aria-label="${nameHTML(c, progress)}"
                   >
                     ${characterImage(c, progress)}<small
-                      >${progress.unlocked.includes(c.id) ? c.name : `✦ ${c.price}`}</small
+                      >${progress.unlocked.includes(c.id) ? nameHTML(c, progress) : `✦ ${c.price}`}</small
                     >
                   </button>`,
               )
@@ -497,7 +520,7 @@ export function screenHTML(screen, state) {
                     (c) => /* HTML */ `
                       <article class="collection-card ${progress.unlocked.includes(c.id) ? "" : "locked"}">
                         ${characterImage(c, progress)}
-                        <strong>${c.name}</strong>
+                        <strong>${nameHTML(c, progress)}</strong>
                         <small
                           >${progress.unlocked.includes(c.id) ? "♥ なかま！" : `きせかえで ✦ ${c.price}`}</small
                         >
@@ -512,7 +535,7 @@ export function screenHTML(screen, state) {
                     .map(
                       (item) =>
                         /* HTML */ `<article class="item-card">
-                          <b>${itemIcons[item.id]}</b>
+                          <b><img src="${itemIcon(item.id, 96)}" alt=""></b>
                           <div>
                             <strong>${item.name}</strong>
                             <p>${itemDescriptions[item.id]}</p>
@@ -592,7 +615,7 @@ export function screenHTML(screen, state) {
       ${heading("あそびかた", "うごかす ＋ ボタンひとつ")}
       <div class="help-grid">
         <article>
-          ${characterImage(characters[0], progress)}
+          ${characterImage(characters.find((c) => c.id === "piko"), progress)}
           <h2>① にげよう！</h2>
           <p>
             やじるし・WASDで うごかそう。<br />タッチは ひだりがわを すーっと。<br />マウスは いきたい
@@ -600,7 +623,7 @@ export function screenHTML(screen, state) {
           </p>
         </article>
         <article>
-          ${characterImage(characters[6], progress)}
+          ${characterImage(characters.find((c) => c.id === "gurasan"), progress)}
           <h2>② ボタンで ぴょん！</h2>
           <p>
             アイテムは ちかづくだけで ひろうよ。<br />みぎしたの ボタンか スペースで つかおう。<br />ハンターなら
@@ -624,12 +647,15 @@ export function screenHTML(screen, state) {
     const won = resultGame.outcome === resultGame.config.role;
     const memories = [
       ...result.newUnlocks.map(
-        (id) => characters.find((c) => c.id === id)?.name ?? labels[id.split(":")[1]] ?? "きせかえ",
+        (id) => {
+          const character = characters.find((c) => c.id === id);
+          return character ? nameHTML(character, progress) : labels[id.split(":")[1]] ?? "きせかえ";
+        },
       ),
       ...result.newAchievements.map((id) => achievementNames[id]),
     ];
     return /* HTML */ `<section class="sheet result-sheet" role="dialog" aria-label="リザルト">
-      <span class="eyebrow">みんなで あそんで、みんな なかま。</span>
+      <span class="eyebrow">${nameHTML(resultGame.actors.find((a) => a.player).character, progress)}、</span>
       <h1>${won ? "やったね！" : "がんばったね！"}</h1>
       <p>${resultGame.outcome === "runner" ? "にげる チームの かち！" : "ハンターチームの かち！"}</p>
       <div class="result-dancers">

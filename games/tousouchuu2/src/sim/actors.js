@@ -8,7 +8,10 @@ export function createActor(game, role, index, player = false) {
   const spawns = role === "runner" ? game.world.stage.runnerSpawns : game.world.stage.hunterSpawns;
   const radius = role === "runner" ? rules.runnerRadius : rules.hunterRadius;
   const spawn = safePoint(game.world, spawns[index % spawns.length], radius);
-  const character = characterFor(player ? game.config.playerCharacter : choices[index % 4].id, role);
+  const selected = game.config.role === role ? characterFor(game.config.playerCharacter, role) : null;
+  const free = choices.filter((entry) => !entry.price && entry !== selected);
+  const friendIndex = selected ? index - 1 : index;
+  const character = player ? selected : free[friendIndex % free.length];
   return {
     id: `${role}${index}`,
     role,

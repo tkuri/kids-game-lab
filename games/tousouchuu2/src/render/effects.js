@@ -1,3 +1,19 @@
+import { shade, rose, gold } from "./stage-paint.js";
+export function drift(c, w, h, time) {
+  c.save();
+  for (let i = 0; i < 32; i++) {
+    const x = ((i * 0.618 + w + time * 0.007) % 1) * w + Math.sin(time + i) * 18;
+    const y = ((i * 0.37513 + time * 0.043) % 1) * h;
+    c.globalAlpha = 0.54 + 0.24 * Math.sin(time * 1.6 + i);
+    if (i % 3 === 0) {
+      c.beginPath();
+      c.ellipse(x, y, 6, 3, time + i, 0, Math.PI * 2);
+      c.fillStyle = "#ffb5ce";
+      c.fill();
+    } else star(c, x, y, 4 + (i % 6), "#fffef6", 4);
+  }
+  c.restore();
+}
 import { heart, star, ellipse } from "./character-art.js";
 import { cloud } from "./stage-art.js";
 
@@ -45,13 +61,15 @@ export class Effects {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       const point = camera.project(p.x, p.y);
+      if (p.kind === "star") point.y -= 26 * Math.max(0, 1 - p.age / p.life);
       ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
-      if (p.kind === "heart") heart(ctx, point.x, point.y - 40, 20, "#ff5fa2");
+      if (p.kind === "heart")
+        heart(ctx, point.x, point.y - 40, 20, shade(ctx, point.x, point.y - 55, 5, 23, rose));
       else if (p.kind === "cloud") cloud(ctx, point.x, point.y - 42, 26, "#fff7ff");
       else if (p.kind === "bubble") {
         ctx.lineWidth = 3;
         ellipse(ctx, point.x, point.y - 40, 16, 16, "#bdeaff70", "#b879ed");
-      } else star(ctx, point.x, point.y - 40, 14, "#ffda4c", 5);
+      } else star(ctx, point.x, point.y - 40, 14, shade(ctx, point.x, point.y - 54, 4, 26, gold), 5);
     }
     ctx.globalAlpha = 1;
     this.particles = this.particles.filter((p) => p.age < p.life);

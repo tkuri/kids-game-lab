@@ -189,7 +189,7 @@ small {
 }
 .primary {
   background: #ff5fa2;
-  color: #fffdf6;
+  color: white;
   border: 2px solid #efbecd;
   box-shadow:
     0 5px 0 #bb748e,
@@ -201,7 +201,7 @@ small {
   white-space: nowrap;
 }
 .primary:hover {
-  background: #f44f9c;
+  background: #ae1858;
 }
 .play {
   font-size: 27px;
@@ -1869,17 +1869,18 @@ input[type="checkbox"] {
 /* Candy colors keep the white characters and the short labels easy to read. */
 button {
   border: 2px solid white;
-  box-shadow: 0 3px 0 #bca0d1;
+  box-shadow: inset 0 3px 0 #ffffff91, 0 3px 0 #bca0d1;
 }
 .primary {
-  background: linear-gradient(#ff85bb, #f64b9b);
+  background: linear-gradient(#ffa6cd, #f0579b 20%, #e23d86 52%, #d62f7a 54%, #e4458c 86%, #ff96c3);
   border: 3px solid white;
   box-shadow:
     0 5px 0 #b83686,
     0 8px 18px #8d43842b;
 }
 .sheet {
-  background: #fffafff5;
+  background: linear-gradient(165deg, #fffcfff9 60%, #efe4fffa);
+  box-shadow: inset 0 0 0 2px #e1c7fa, 0 5px 0 #b590da;
   border: 3px solid white;
 }
 .character-picker {
@@ -2060,7 +2061,7 @@ button {
 .action-button.is-caged {
   width: calc(122px * var(--button-size));
   height: calc(122px * var(--button-size));
-  background: #ffb2d5;
+  background: linear-gradient(#fff1fc, #ffb2d5 45%, #ff9dcc 46%, #ffc2de);
 }
 .danger {
   top: auto;
@@ -2330,8 +2331,8 @@ button {
   }
   .setup-options {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 12px;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 6px 8px;
     align-content: start;
     overflow: auto;
   }
@@ -2358,6 +2359,14 @@ button {
   }
   .setup-options .field-row {
     grid-column: auto;
+    gap: 6px;
+  }
+  .setup-options .field-row .chips {
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  .setup-options .field-row .chip {
+    min-width: 44px;
   }
   .setup-options .field-row .chip span {
     font-size: 10px;
@@ -2479,5 +2488,388 @@ button {
   .title-logo {
     width: 425px;
     height: 80px;
+  }
+}
+
+.name-field {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  grid-column: 1 / -1;
+}
+.name-field input {
+  min-width: 0;
+  width: 9em;
+  padding: 4px;
+  border-radius: 12px;
+  background: white;
+  color: inherit;
+  border: 2px solid #eac7d6;
+  font-size: 16px;
+  min-height: 44px;
+  user-select: text;
+}
+.name-field button {
+  padding: 4px;
+  min-height: 44px;
+  font-size: 11px;
+}
+.character-option small, .teammate small {
+  overflow-wrap: anywhere;
+  line-height: 1.12;
+}
+.teammate small {
+  display: inline-block;
+  font-size: 10px;
+}
+@media (max-width: 700px) {
+  .setup-sheet .character-picker .character-options {
+    margin: 8px 0 0;
+    justify-content: center;
+    overflow: visible;
+    gap: 3px;
+  }
+  .setup-sheet .character-picker .character-option {
+    width: 13%;
+  }
+  .setup-sheet #selected-preview img {
+    width: 68px;
+    height: 68px;
+  }
+  .setup-sheet #selected-preview {
+    top: 0;
+  }
+  .character-picker .name-field {
+    margin-top: 14px;
+  }
+  .wardrobe-preview .character-options {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 701px) and (min-height: 481px) {
+  .setup-sheet #selected-preview img {
+    width: 148px;
+    height: 148px;
+  }
+  .setup-sheet .character-options {
+    margin-top: 9px;
+  }
+}
+@media (max-height: 480px) and (min-width: 600px) {
+  .setup-sheet .setup-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .setup-sheet .character-picker {
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .character-picker > .eyebrow, .character-picker > strong {
+    display: none;
+  }
+  .setup-sheet #selected-preview img {
+    width: 54px;
+    height: 54px;
+  }
+  .setup-sheet .character-picker .character-options,
+  .wardrobe-preview .character-options {
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 3px;
+    gap: 3px;
+  }
+  .setup-sheet .character-picker:has(.choice-role) .character-options {
+    flex-wrap: wrap;
+  }
+  .name-field button {
+    white-space: normal;
+    flex: 0 0 50px;
+  }
+  .name-field {
+    flex-shrink: 0;
+  }
+  .character-picker:has(.custom-time:not([hidden])) #selected-preview {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 600px) {
+  .wardrobe-sheet .wardrobe-layout {
+    grid-template-columns: 342px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .wardrobe-preview {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    align-items: center;
+  }
+  .wardrobe-preview > img {
+    grid-row: 1 / 3;
+  }
+  .wardrobe-preview .name-field {
+    grid-column: 2;
+  }
+  .wardrobe-preview .character-options, .wardrobe-preview .quiet {
+    grid-column: 1 / -1;
+  }
+  .wardrobe-sheet .section-heading, .wardrobe-sheet > .tabs {
+    margin-bottom: 6px;
+  }
+}
+.teammate span {
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .wardrobe-preview > img {
+    grid-row: 1;
+    height: 112px;
+  }
+  .wardrobe-preview .character-options {
+    margin-inline: -10px;
+    gap: 2px;
+  }
+  .wardrobe-preview .character-option {
+    width: 13%;
+  }
+}
+@media (max-height: 480px) and (min-width: 701px) {
+  .character-picker .name-field label {
+    position: absolute;
+    transform: translate(-69px, -40px);
+  }
+  .character-picker .name-field input {
+    width: 142px;
+  }
+}
+
+@media (min-width: 701px) and (min-height: 481px) {
+  .wardrobe-preview .character-options {
+    gap: 3px;
+  }
+  .wardrobe-preview .character-option {
+    width: 13%;
+  }
+}
+
+/* タイトルのリボン */
+.plaza-title p {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(white, #fff1f9);
+  border: 2px solid #c596df;
+  box-shadow: 0 0 0 3px white, 0 5px 0 #a978be;
+  color: #882562;
+}
+.plaza-title p::before,
+.plaza-title p::after {
+  content: "★";
+  position: absolute;
+  top: 15%;
+  width: 2.4em;
+  line-height: 2em;
+  background: linear-gradient(#ffdcf0, #ff98c9);
+  color: #fff596;
+  text-shadow: 0 1px 2px #ad5b30;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 23% 50%);
+}
+.plaza-title p::before {
+  right: 99%;
+  transform: rotate(-9deg);
+}
+.plaza-title p::after {
+  left: 99%;
+  transform: scaleX(-1) rotate(-9deg);
+}
+
+.time-panel {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 7px;
+  padding-inline: 10px 17px;
+  background: linear-gradient(#ffa6cd, #f0579b 18%, #e23d86 48%, #d62f7a 50%, #e4458c 84%, #ff96c3);
+  border: 3px solid white;
+  border-radius: 60px;
+  box-shadow: inset 0 2px 0 #ffdae9, 0 0 0 2px #e45494, 0 5px 0 #ad3469;
+  text-shadow: 0 2px 1px #86114c;
+}
+.time-panel svg {
+  grid-row: span 2;
+  width: 43px;
+}
+.time-panel small,
+.time-panel b {
+  color: white;
+  line-height: 1.15;
+}
+.time-panel small {
+  font-size: 12px;
+}
+.mission {
+  background: linear-gradient(white, #fff9df);
+  border: 4px solid white;
+  border-radius: 26px;
+  box-shadow: inset 0 0 0 2px #d7b6ff, 0 4px 0 #b490d6;
+}
+.mission::after {
+  content: "★";
+  position: absolute;
+  right: 3px;
+  top: -13px;
+  color: #ffdf59;
+  font-size: 26px;
+  -webkit-text-stroke: 2px #ce7640;
+  paint-order: stroke fill;
+  transform: rotate(15deg);
+}
+.mission em {
+  color: #a22474;
+}
+.mission-icon {
+  background: conic-gradient(#9451ba var(--fill, 100%), #705389 0);
+  border-color: #f4e3ff;
+}
+.teammate {
+  background: linear-gradient(#f9f4ff, #e6d5ff);
+  border: 2px solid white;
+  box-shadow: 0 2px 0 #ac87cd;
+  gap: 3px;
+}
+.teammate small {
+  font-size: 12px;
+  color: #49205d;
+}
+.teammate span {
+  color: #63377b;
+  line-height: 1.2;
+}
+.pause-button {
+  color: #532465;
+  background: linear-gradient(white, #eadbff 48%, #d4bcf8 50%, #efdfff);
+  box-shadow: inset 0 0 0 2px #ceb0ef, 0 4px 0 #a27ac8;
+}
+#minimap {
+  opacity: 1;
+  border-color: white;
+  box-shadow: 0 0 0 2px #c798ed, 0 4px 0 #9876b8;
+}
+.action-button {
+  background: linear-gradient(#fff9, transparent 47%, #ffffff2b 48%, transparent),
+    conic-gradient(#c4abe9 var(--cooldown, 0%), #ffa5cd 0);
+  box-shadow: inset 0 4px 1px white, inset 0 -5px 2px #d6579666, 0 0 0 2px #ec79ae, 0 6px 0 #b55186;
+  gap: 2px;
+  padding: 4px;
+}
+.action-button span {
+  color: #681d71;
+  line-height: 1;
+}
+.action-button img {
+  display: block;
+  width: calc(clamp(32px, 9vh, 42px) * var(--button-size));
+}
+.item-card img {
+  display: block;
+  width: 45px;
+}
+.event-banner,
+.rescue-help,
+.moment-banner,
+#toast {
+  border: 3px solid white;
+  background: linear-gradient(white, #ffeaf6);
+  box-shadow: 0 0 0 2px #df87c4, 0 4px 0 #b18ace;
+  color: #712565;
+}
+.rescue-help::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  top: -10px;
+  width: 15px;
+  height: 15px;
+  background: white;
+  border: solid #df87c4;
+  border-width: 2px 0 0 2px;
+  transform: rotate(45deg);
+}
+#ui button:not(.primary),
+#ui .chip span,
+#ui .check-field,
+.portal-link {
+  min-height: 44px;
+  min-width: 44px;
+}
+@media (max-width: 780px), (max-height: 480px) {
+  .time-panel {
+    padding-inline: 6px 10px;
+    column-gap: 3px;
+  }
+  .time-panel svg {
+    width: 28px;
+  }
+  .time-panel small {
+    font-size: 10px;
+  }
+  .time-panel b {
+    font-size: 24px;
+  }
+  .teammate small {
+    font-size: 11px;
+  }
+}
+@media (max-height: 480px) and (min-width: 600px) {
+  .mission {
+    width: min(430px, calc(100vw - 296px));
+  }
+  .moment-banner {
+    top: 46%;
+  }
+}
+.action-button b {
+  font-size: clamp(12px, calc(14px * var(--button-size)), 16px);
+  line-height: 1.15;
+}
+.plaza-title .eyebrow,
+.plaza-title .tiny-note,
+.plaza-tap {
+  background: #fffaf3ed;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 3px 10px;
+  border-radius: 14px;
+  color: #58356b;
+}
+.portal-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 明るいピンクの上でも白文字がはっきり読めるように、濃い縁を付ける */
+.time-panel small,
+.time-panel b,
+.primary {
+  text-shadow: 0 0 2px #96134f, 0 1px 2px #96134f, 0 0 5px #b5205f;
+}
+.time-panel small {
+  font-weight: 800;
+}
+.wardrobe-preview .character-option small {
+  font-size: 10px;
+  letter-spacing: -0.08em;
+  margin-inline: -5px;
+}
+/* 高さの低い画面では、檻のアイコンが名前に重ならない大きさにする */
+@media (max-height: 480px) {
+  .teammate span svg {
+    width: 15px;
+    height: 15px;
+    vertical-align: -3px;
   }
 }

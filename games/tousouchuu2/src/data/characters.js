@@ -39,6 +39,14 @@ export const characters = [
     ribbon: "blue",
   },
   {
+    id: "muuchan",
+    role: "runner",
+    name: "むーちゃん",
+    ears: "stitched",
+    color: "#fafafa",
+    accent: "#aecbd7",
+  },
+  {
     id: "mint",
     role: "runner",
     name: "みんと",

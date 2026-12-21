@@ -1,5 +1,6 @@
+import { nameHTML } from "./names.js";
 import { portrait } from "../render/character-art.js";
-import { itemIcons } from "../render/stage-art.js";
+import { itemIcon } from "../render/stage-art.js";
 import { itemById } from "../data/items.js";
 import { visibleToTeam } from "../sim/game.js";
 import { placeBadge } from "./indicator-layout.js";
@@ -22,6 +23,12 @@ export class HUD {
   constructor(root, onPause, onAction) {
     this.root = root;
     root.innerHTML = /* HTML */ `<div class="time-panel hud-panel">
+        <svg viewBox="0 0 44 48" aria-hidden="true" fill="white" stroke="#932054" stroke-width="2.5">
+          <path d="M17 12V4Q22 0 27 4V12M8 19L3 13L8 8L14 13M30 13L36 8L41 13L36 19" fill="#ffe583"/>
+          <circle cx="22" cy="27" r="19"/>
+          <circle cx="22" cy="27" r="15" stroke="#ffa5c6"/>
+          <path d="M22 16V27L30 22" fill="none" stroke-linecap="round" stroke-width="3.5"/>
+        </svg>
         <small>のこりじかん</small><b id="time">3:00</b>
       </div>
       <div class="mission hud-panel" id="mission"></div>
@@ -110,8 +117,8 @@ export class HUD {
             /* HTML */ `<div class="teammate ${a.state === "caged" ? "caged" : ""}">
               <img
                 src="${portrait(a.character, progress.looks[a.character.id])}"
-                alt="${a.character.name}"
-              /><span
+                alt="${nameHTML(a.character, progress)}"
+              /><span><small>${nameHTML(a.character, progress)}</small><br
                 >${a.state === "caged" ? `${cageIcon} たすけて` : a.emote === "ハート" ? "♥ ありがとう" : player.role === "hunter" ? "おいかける" : "にげてる"}</span
               >
             </div>`,
@@ -123,8 +130,19 @@ export class HUD {
     const item = itemById[player.item];
     const cooldown = player.role === "hunter" ? player.dashCooldown / 6 : player.hopCooldown / 3;
     action.style.setProperty("--cooldown", `${Math.max(0, Math.min(100, cooldown * 100))}%`);
-    action.querySelector("span").textContent =
-      player.state === "caged" ? "♥" : item ? itemIcons[item.id] : player.role === "hunter" ? "➜" : "✦";
+    const slot = action.querySelector("span");
+    const held = player.state === "caged" ? null : item;
+    const symbol = player.state === "caged" ? "♥" : player.role === "hunter" ? "➜" : "✦";
+    const keyIcon = held?.id ?? symbol;
+    if (slot.dataset.icon !== keyIcon) {
+      slot.dataset.icon = keyIcon;
+      if (held) {
+        this.itemImage ??= new Image();
+        this.itemImage.alt = "";
+        this.itemImage.src = itemIcon(held.id, 96);
+        slot.replaceChildren(this.itemImage);
+      } else slot.textContent = symbol;
+    }
     const shortNames = {
       ball: "ボール",
       wand: "ステッキ",
@@ -189,8 +207,8 @@ export class HUD {
           (cage?.helpers.includes(a.id) || (a.aiState.task === "rescue" && a.aiState.targetId === cage?.id)),
       );
       help.innerHTML = helper
-        ? /* HTML */ `<img src="${portrait(helper.character)}" alt="" />${helper.character.name}が たすけに
-            きてるよ！`
+        ? /* HTML */ `<img src="${portrait(helper.character)}" alt="" />${nameHTML(helper.character, progress)}が
+            たすけに きてるよ！`
         : "たすけて！ボタンで よぼう";
     }
     const banner = root.querySelector("#moment-banner");

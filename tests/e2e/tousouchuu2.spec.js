@@ -50,6 +50,7 @@ test("portal → plaza → runner movement → pause / resume → hunter → rea
   await page.getByRole("button", { name: "あそぶ！" }).click();
   await page.locator('[data-mode="hunter"]').click();
   await page.getByRole("button", { name: "スタート！" }).click();
+  await expect(page.locator(".countdown")).toBeVisible();
   await expect(page.locator(".countdown")).toHaveCount(0, { timeout: 6000 });
   expect(await page.evaluate(() => window.__game.config.role)).toBe("hunter");
   await page.getByRole("button", { name: "ダッシュ", exact: true }).click();
@@ -180,6 +181,7 @@ test("custom setup and settings are remembered; party and free modes offer both 
   await page.getByRole("button", { name: "1ふん へらす" }).click();
   await page.getByRole("radio", { name: "☁ なし", exact: true }).check();
   await page.getByRole("button", { name: "スタート！" }).click();
+  await expect(page.locator(".countdown")).toBeVisible();
   expect(await page.evaluate(() => window.__game.config.durationSec)).toBe(60);
   await page.reload();
   await expect(page.getByRole("radio", { name: "じぶんで", exact: true })).toBeChecked();
@@ -198,6 +200,7 @@ test("custom setup and settings are remembered; party and free modes offer both 
     page.getByRole("group", { name: "にげる なかま", exact: true }).getByRole("radio", { name: "6にん" }),
   ).toBeChecked();
   await page.getByRole("button", { name: "スタート！" }).click();
+  await expect(page.locator(".countdown")).toBeVisible();
   expect(await page.evaluate(() => window.__game.config.mode)).toBe("party");
   expect(await page.evaluate(() => window.__game.config.role)).toBe("hunter");
   expect(await page.evaluate(() => window.__game.config.runnerCount)).toBe(6);
@@ -311,4 +314,18 @@ test("result dancers stay inside the canvas and reduced motion holds a still pos
   const still = await canvas.evaluate((element) => element.toDataURL());
   await page.waitForTimeout(350);
   expect((await canvas.evaluate((element) => element.toDataURL())) === still).toBe(true);
+});
+
+test("nickname stays plain text across Enter and reload", async ({ page }) => {
+  await page.goto("/games/tousouchuu2/?debug=1&screen=setup");
+  await page.locator('[data-character="muuchan"]').click();
+  const input = page.getByLabel("なまえ", { exact: true });
+  await input.fill("<b>むー");
+  await input.press("Enter");
+  await expect(input).not.toBeFocused();
+  await expect(page.locator("#setup-form")).toBeVisible();
+  await page.reload();
+  await expect(input).toHaveValue("<b>むー");
+  await expect(page.locator("[data-current-name]")).toHaveText("<b>むー");
+  await expect(page.locator("[data-current-name] b")).toHaveCount(0);
 });

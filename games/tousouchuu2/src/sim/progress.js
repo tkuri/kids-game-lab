@@ -31,6 +31,7 @@ export function defaultProgress() {
     achievements: [],
     totals: Object.fromEntries(counters.map((key) => [key, 0])),
     selected: { runner: "piko", hunter: "gurasan" },
+    names: {},
     looks: {},
     settings: {
       sound: true,
@@ -49,6 +50,13 @@ export function validateProgress(raw) {
   try {
     if (typeof raw === "string") raw = JSON.parse(raw);
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.version !== 1) return result;
+    if (raw.names && typeof raw.names === "object" && !Array.isArray(raw.names)) {
+      for (const { id } of characters) {
+        if (!Object.hasOwn(raw.names, id)) continue;
+        const name = cleanName(raw.names[id]);
+        if (name) result.names[id] = name;
+      }
+    }
     result.stars = cleanNumber(raw.stars);
     if (Array.isArray(raw.unlocked))
       result.unlocked = [
@@ -144,4 +152,22 @@ export function applyResult(raw, summary) {
     newUnlocks: next.unlocked.filter((id) => !progress.unlocked.includes(id)),
     newAchievements: next.achievements.filter((id) => !progress.achievements.includes(id)),
   };
+}
+
+const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ja") : null;
+
+export function cleanName(value, editing = false) {
+  if (typeof value !== "string") return "";
+  const text = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim().replace(/\s+/gu, " ");
+  let name = "";
+  let count = 0;
+  for (const unit of segmenter?.segment(text) ?? text) {
+    if (++count > 8) break;
+    name += unit.segment ?? unit;
+  }
+  return editing && value.endsWith(" ") && count < 8 && name ? name + " " : name.trimEnd();
+}
+
+export function displayName(character, progress) {
+  return progress.names?.[character.id] || character.name;
 }

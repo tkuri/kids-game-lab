@@ -1,6 +1,18 @@
+import { landscape } from "./stage-sky.js";
+import { drift } from "./effects.js";
 import { Camera } from "./camera.js";
 import { drawCharacter, ellipse, flower, heart, path, star } from "./character-art.js";
-import { makeGround, drawObject, drawCage, drawItem, rainbow, rainbowColors, cloud } from "./stage-art.js";
+import {
+  clearSprites,
+  margin,
+  makeGround,
+  drawObject,
+  drawCageBack,
+  drawCage,
+  drawItem,
+  rainbowColors,
+  cloud,
+} from "./stage-art.js";
 import { Effects } from "./effects.js";
 import { hidesCharacter, fadeScenery } from "./occlusion.js";
 
@@ -21,6 +33,9 @@ export class Renderer {
     const width = innerWidth;
     const height = innerHeight;
     if (this.canvas.width !== Math.round(width * dpr) || this.canvas.height !== Math.round(height * dpr)) {
+      clearSprites();
+      this.grounds.clear();
+      this.fieldView = null;
       this.canvas.width = Math.round(width * dpr);
       this.canvas.height = Math.round(height * dpr);
     }
@@ -29,61 +44,33 @@ export class Renderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  backdrop(time, candy = false) {
-    const ctx = this.ctx;
-    const w = this.width;
-    const h = this.height;
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, candy ? "#f8b8e7" : "#8ddafa");
-    sky.addColorStop(0.46, "#d9f6ff");
-    sky.addColorStop(1, candy ? "#ffb8df" : "#8bddaa");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    rainbow(ctx, w * 0.79, h * 0.4, Math.min(520, w * 0.6), h * 0.34);
-    cloud(ctx, w * 0.1, h * 0.18, w * 0.12, "#fffdf7b8");
-    cloud(ctx, w * 0.83, h * 0.13, w * 0.13, "#fffdf7bf");
-    for (let i = 0; i < 4; i++)
-      ellipse(
-        ctx,
-        w * (i * 0.35 - 0.05),
-        h * 0.94,
-        w * 0.4,
-        h * (0.35 + (i % 2) * 0.08),
-        i % 2 ? "#a1e5a1" : "#b5edb3",
+  backdrop(time, candy = false, plaza = false) {
+    const dpr = this.ctx.getTransform().a;
+    const key = [this.width, this.height, dpr, candy, plaza].join();
+    if (this.skyKey !== key) {
+      this.sky = landscape(this.width, this.height, dpr, candy, plaza);
+      this.skyKey = key;
+    }
+    this.ctx.drawImage(this.sky, 0, 0, this.width, this.height);
+    if (plaza) {
+      cloud(
+        this.ctx,
+        this.width * 0.19 + Math.sin(time * 0.16) * 16,
+        this.height * 0.19,
+        this.width * 0.07,
       );
+      drift(this.ctx, this.width, this.height, time);
+    }
   }
-
   plaza(actors, time, screen, progress, reduced) {
     this.resize();
-    this.backdrop(time);
+    this.backdrop(reduced ? 0 : time, false, true);
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
     const portrait = w < 600;
     const baseline = portrait ? h * 0.68 : h * 0.76;
     if (screen !== "plaza") return;
-    const scenicUnit = portrait ? 25 : h < 450 ? 23 : 39;
-    drawObject(ctx, { art: "flowerHouse", width: 4, height: 2.8 }, w * 0.07, baseline - 20, scenicUnit, time);
-    drawObject(
-      ctx,
-      { art: "tree", radius: 1.3, id: "tree3" },
-      w * 0.92,
-      baseline + 5,
-      scenicUnit * 1.4,
-      time,
-    );
-    drawObject(ctx, { art: "mushroom", radius: 0.7 }, w * 0.86, baseline + 32, scenicUnit * 0.8, time);
-    // A winding path gives the little park a clear foreground and depth.
-    ctx.lineWidth = portrait ? 84 : 125;
-    path(
-      ctx,
-      [
-        ["moveTo", w * 0.15, h],
-        ["bezierCurveTo", w * 0.13, baseline + 25, w * 0.75, baseline + 60, w * 0.8, baseline - 65],
-      ],
-      null,
-      "#ffe8a6",
-    );
     this.plazaHits = [];
     const size = portrait ? 75 : h < 450 ? 80 : 116;
     for (let i = 0; i < actors.length; i++) {
@@ -129,14 +116,56 @@ export class Renderer {
       if (actor.plazaHop > time) heart(ctx, x + 20, y - size * 1.1 - hop, 16);
       this.plazaHits.push({ actor, x: x + chaseX, y: y + wanderY - size * 0.45, radius: size * 0.6 });
     }
-    for (let i = 0; i < 26; i++)
-      flower(
-        ctx,
-        (i * 113 + 17) % w,
-        h * 0.81 + ((i * 37) % Math.max(1, h * 0.18)),
-        5 + (i % 4),
-        i % 2 ? "#ff7fb8" : "#fff6dc",
+  }
+  drawField(stage, corner, unit) {
+    const field = this.grounds.get(stage.id);
+    const dpr = this.ctx.getTransform().a;
+    const { width, height } = this.canvas;
+    const ratio = field.width / ((stage.width + margin * 2) * unit * dpr);
+    const x = Math.round((margin * unit - corner.x) * dpr);
+    const y = Math.round((margin * unit - corner.y) * dpr);
+    if (ratio === 1 || width > 3500 || height > 3500) {
+      this.ctx.drawImage(
+        field,
+        x * ratio,
+        y * ratio,
+        width * ratio,
+        height * ratio,
+        0,
+        0,
+        this.width,
+        this.height,
       );
+      return;
+    }
+    // Pan a native-resolution window. Scaling the entire map every frame is costly on software Canvas.
+    const pad = 224;
+    if (!this.fieldView || this.fieldView.field !== field) {
+      const tile = document.createElement("canvas");
+      tile.width = width + pad * 2;
+      tile.height = height + pad * 2;
+      this.fieldView = { tile, field, left: Infinity, top: Infinity };
+    }
+    const view = this.fieldView;
+    const { tile } = view;
+    if (Math.abs(x - view.left - pad) > pad || Math.abs(y - view.top - pad) > pad) {
+      view.left = x - pad;
+      view.top = y - pad;
+      const pen = tile.getContext("2d");
+      pen.clearRect(0, 0, tile.width, tile.height);
+      pen.drawImage(
+        field,
+        view.left * ratio,
+        view.top * ratio,
+        tile.width * ratio,
+        tile.height * ratio,
+        0,
+        0,
+        tile.width,
+        tile.height,
+      );
+    }
+    this.ctx.drawImage(tile, x - view.left, y - view.top, width, height, 0, 0, width / dpr, height / dpr);
   }
 
   game(game, time, dt, progress, reduced, immediate = false) {
@@ -155,19 +184,21 @@ export class Renderer {
       spring.value += spring.velocity * elapsed;
       if (spring.moving > 0.25 && actor.speed01 < 0.15) spring.squash = 0.09;
       spring.squash *= Math.exp(-9 * elapsed);
+      if (spring.air && !actor.jumpZ) spring.ring = 1;
+      spring.air = actor.jumpZ > 0;
+      spring.ring = Math.max(0, (spring.ring ?? 0) - elapsed * 2.6);
       spring.moving = actor.speed01;
       this.springs.set(actor.id, spring);
     }
-    this.backdrop(time, stage.id === "candy");
-    if (!this.grounds.has(stage.id)) this.grounds.set(stage.id, makeGround(stage));
-    const origin = camera.project(0, 0);
-    ctx.drawImage(
-      this.grounds.get(stage.id),
-      origin.x,
-      origin.y,
-      stage.width * camera.scale,
-      stage.height * camera.scale * 0.68,
-    );
+    const corner = camera.project(0, 0);
+    const end = camera.project(stage.width, stage.height);
+    if (corner.x > 0 || corner.y > 0 || end.x < this.width || end.y < this.height)
+      this.backdrop(time, stage.id === "candy");
+    if (!this.grounds.has(stage.id)) {
+      this.grounds.clear();
+      this.grounds.set(stage.id, makeGround(stage, camera.scale * ctx.getTransform().a));
+    }
+    this.drawField(stage, corner, camera.scale);
     const objects = stage.decorations.filter((o) => o.art !== "rainbowBridge" && o.art !== "softHill");
     const groundArts = [
       "pond",
@@ -177,14 +208,17 @@ export class Renderer {
       "donutPlaza",
       "flowerPatch",
     ];
-    for (const object of stage.decorations.filter(
-      (o) => groundArts.includes(o.art) || o.art === "softHill" || o.art === "rainbowBridge",
-    )) {
+    for (const object of stage.decorations
+      .filter((o) => groundArts.includes(o.art) || o.art === "softHill" || o.art === "rainbowBridge")
+      .sort((a, b) => Number(a.art !== "flowerPatch") - Number(b.art !== "flowerPatch"))) {
       const p = camera.project(object.x, object.y);
+      const reach = (object.width ?? 3) * camera.scale * 0.65;
+      if (p.x < -reach || p.x > this.width + reach || p.y < -180 || p.y > this.height + 190) continue;
       drawObject(ctx, object, p.x, p.y, camera.scale, reduced ? 0 : time, game.world);
     }
     for (const item of game.items) {
       const p = camera.project(item.x, item.y);
+      if (p.x < -60 || p.x > this.width + 60 || p.y < -60 || p.y > this.height + 75) continue;
       drawItem(ctx, item.kind, p.x, p.y, camera.scale * 0.5, reduced ? 0 : time);
     }
     const mission = game.runnerMission;
@@ -194,6 +228,11 @@ export class Renderer {
         ? (game.actors.find((a) => a.id === target.carrierId) ?? target)
         : target;
       const p = camera.project(source.x, source.y);
+      const beam = ctx.createLinearGradient(0, p.y - 128, 0, p.y);
+      beam.addColorStop(0, "#fff9ae00");
+      beam.addColorStop(1, "#fff7a397");
+      ctx.fillStyle = beam;
+      ctx.fillRect(p.x - 21, p.y - 128, 42, 128);
       ellipse(ctx, p.x, p.y, Math.max(28, target.radius * camera.scale), 15, "#fff2ab70");
       if (mission.id === "stars") {
         star(ctx, p.x, p.y - 23, 19, "#e1b86a");
@@ -236,7 +275,10 @@ export class Renderer {
         y: stage.missionPoints.bell[0].y,
         object: { ...stage.missionPoints.bell[0], art: "bell", radius: 0.8 },
       },
-      ...stage.missionPoints.switches.map((p) => ({ y: p.y, object: { ...p, art: "switch", radius: 0.6 } })),
+      ...stage.missionPoints.switches.map((p) => ({
+        y: p.y,
+        object: { ...p, art: "switch", radius: 0.6 },
+      })),
     ].sort((a, b) => a.y - b.y);
     for (const entry of billboards) {
       const source = entry.object ?? entry.actor ?? entry.cage;
@@ -255,6 +297,7 @@ export class Renderer {
         });
         ctx.restore();
       }
+      if (entry.actor?.state === "caged") drawCageBack(ctx, p.x, p.y, camera.scale * 1.1);
       if (entry.actor) this.actor(entry.actor, p, camera.scale, time, progress, reduced, game);
       if (entry.cage)
         drawCage(
@@ -271,48 +314,54 @@ export class Renderer {
     }
     const marker = camera.project(player.x, player.y);
     if (player.state !== "caged") {
-      const markerY = marker.y - camera.scale * 1.85;
-      ctx.fillStyle = "#fff8d9";
+      const markerY =
+        marker.y - camera.scale * (1.85 * (game.event?.scale ?? 1)) - (player.jumpZ ?? 0) * 25;
+      const custom = progress.names?.[player.character.id];
+      const name =
+        typeof custom === "string" && custom.trim()
+          ? Array.from(custom.trim()).slice(0, 8).join("")
+          : "じぶん";
+      const label = "▼ " + name;
+      ctx.save();
+      ctx.font = "900 13px system-ui,sans-serif";
+      const width = Math.min(124, ctx.measureText(label).width) + 18;
+      ctx.fillStyle = "#cc427f";
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(marker.x - 28, markerY - 10, 56, 20, 10);
+      ctx.roundRect(marker.x - width / 2, markerY - 12, width, 24, 12);
       ctx.fill();
-      ctx.fillStyle = "#ad873f";
-      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
-      ctx.fillText("▼ じぶん", marker.x, markerY + 4);
+      ctx.fillText(label, marker.x, markerY + 5, 124);
+      ctx.restore();
     }
     for (const projectile of game.projectiles) {
       const p = camera.project(projectile.x, projectile.y);
       if (projectile.kind === "decoy")
-        drawCharacter(ctx, { ...player, player: false }, p.x, p.y, camera.scale * 0.65, 0, { reduced: true });
+        drawCharacter(ctx, { ...player, player: false }, p.x, p.y, camera.scale * 0.65, 0, {
+          reduced: true,
+        });
       else drawItem(ctx, "ball", p.x, p.y - 20, camera.scale * 0.35);
     }
+    if (!reduced) drift(ctx, this.width, this.height, time);
     this.effects.draw(ctx, camera, game.paused ? 0 : dt, reduced);
     if (game.event) {
       ctx.fillStyle = "#f8c9ef13";
       ctx.fillRect(0, 0, this.width, this.height);
     }
-    // Clouds softly frame the boundary instead of a hard black edge.
-    for (let i = 0; i <= stage.width; i += 3) {
-      for (const edge of [-0.4, stage.height + 0.5]) {
-        const p = camera.project(i, edge);
-        cloud(ctx, p.x, p.y, camera.scale * 2, "#fff8eef0");
-      }
-    }
-    for (let i = 0; i < stage.height; i += 3) {
-      for (const edge of [-0.7, stage.width + 0.7]) {
-        const p = camera.project(edge, i);
-        cloud(ctx, p.x, p.y, camera.scale * 1.8, "#fff8eef0");
-      }
-    }
   }
-
   actor(actor, p, unit, time, progress, reduced, game) {
     if (actor.transformT > 0) {
       drawObject(this.ctx, { art: "hidingFlower", radius: 0.7 }, p.x, p.y, unit * 0.6, time);
       if (!actor.player) return;
     }
-    if (actor.speed01 > 0.2 && !reduced && (actor.boostT > 0 || progress.looks[actor.character.id]?.trail)) {
+    if (
+      actor.speed01 > 0.2 &&
+      !reduced &&
+      (actor.boostT > 0 || progress.looks[actor.character.id]?.trail)
+    ) {
       for (let i = 1; i <= 4; i++) {
         const x = p.x - Math.cos(actor.facing) * i * 10;
         const y = p.y - Math.sin(actor.facing) * i * 7;
@@ -326,6 +375,26 @@ export class Renderer {
     const floating = actor.state === "floating" && !reduced ? 13 + Math.sin(time * 3) * 4 : 0;
     p = { ...p, y: p.y - floating };
     const spring = this.springs.get(actor.id);
+    if (!reduced && spring?.ring) {
+      this.ctx.save();
+      this.ctx.globalAlpha = spring.ring;
+      this.ctx.lineWidth = 3;
+      const radius = unit * (1.1 - spring.ring * 0.65);
+      ellipse(this.ctx, p.x, p.y, radius, radius * 0.35, null, "#fff6bf");
+      this.ctx.restore();
+    }
+    if (!reduced && actor.speed01 > 0.45 && !actor.jumpZ) {
+      const phase = (time * 3 + String(actor.id).length * 0.14) % 1;
+      this.ctx.save();
+      this.ctx.globalAlpha = 0.65 * (1 - phase);
+      cloud(
+        this.ctx,
+        p.x - Math.cos(actor.facing) * unit * (0.35 + phase * 0.5),
+        p.y - Math.sin(actor.facing) * unit * 0.42,
+        unit * (0.12 + 0.15 * phase),
+      );
+      this.ctx.restore();
+    }
     if (actor.state === "floating") {
       cloud(this.ctx, p.x, p.y - size * 0.2, size * 0.7, "#fff6ffe8");
       star(this.ctx, p.x - size * 0.8, p.y - size * 0.8, 13, "#ffde62");
@@ -358,28 +427,8 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.scale(this.width / 640, this.height / 360);
-    const sky = ctx.createLinearGradient(0, 0, 0, 360);
-    sky.addColorStop(0, "#8edcff");
-    sky.addColorStop(0.55, "#c9efff");
-    sky.addColorStop(1, "#a1e5a1");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 640, 360);
-    rainbow(ctx, 486, 139, 290, 103);
-    cloud(ctx, 69, 74, 68, "#fff9ef");
-    cloud(ctx, 555, 82, 83, "#fff9ef");
-    ellipse(ctx, 320, 369, 460, 197, "#a1e5a1");
-    drawObject(ctx, { art: "flowerHouse", width: 4, height: 2 }, 66, 225, 25, 0);
-    drawObject(ctx, { art: "tree", radius: 1, id: "tree3" }, 585, 220, 31, 0);
-    ctx.lineWidth = 63;
-    path(
-      ctx,
-      [
-        ["moveTo", -20, 313],
-        ["bezierCurveTo", 190, 246, 365, 313, 670, 255],
-      ],
-      null,
-      "#ffe5a0",
-    );
+    if (!this.cover) this.cover = landscape(640, 360, 2, false, true, true);
+    ctx.drawImage(this.cover, 0, 0, 640, 360);
     const actors = game.actors;
     const piko = actors.find((a) => a.character.id === "piko") ?? actors[0];
     const hunter = actors.find((a) => a.role === "hunter");
@@ -402,8 +451,9 @@ export class Renderer {
       135,
       0.7,
     );
-    drawCharacter(ctx, { ...friend, player: false, state: "caged" }, 507, 286, 78, 0.4);
-    drawCage(ctx, { progress: 0 }, 507, 286, 82, 0);
+    drawCageBack(ctx, 507, 286, 69);
+    drawCharacter(ctx, { ...friend, player: false, state: "caged" }, 507, 286, 70, 0.4);
+    drawCage(ctx, { progress: 0 }, 507, 286, 69, 0);
     drawCharacter(ctx, { ...helper, player: false, facing: 0, speed01: 0.4 }, 431, 316, 83, 0.5);
     heart(ctx, 450, 229, 15);
     drawItem(ctx, "ball", 111, 300, 25);
@@ -415,9 +465,6 @@ export class Renderer {
     ctx.font = "1000 41px system-ui, sans-serif";
     ctx.strokeStyle = "#fff9ef";
     ctx.lineWidth = 9;
-    ctx.shadowColor = "#9d358750";
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 4;
     ctx.strokeText("とうそうちゅう", 385, 61);
     const logo = ctx.createLinearGradient(0, 18, 0, 65);
     logo.addColorStop(0, "#ff95cf");
@@ -431,8 +478,6 @@ export class Renderer {
     rainbowColors.forEach((color, i) => two.addColorStop(i / 5, color));
     ctx.fillStyle = two;
     ctx.fillText("2", 515, 66);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
     ctx.font = "bold 15px system-ui, sans-serif";
     ctx.fillStyle = "#633477";
     ctx.fillText("ふわふわワールドのおにごっこ", 415, 96);
