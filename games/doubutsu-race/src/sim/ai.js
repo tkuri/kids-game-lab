@@ -6,9 +6,10 @@ import { clamp, wrapAngle } from "./rng.js";
 import { animalOf } from "./animals.js";
 import { groundAt, bounds } from "./world.js";
 import { actionOf } from "./challenges.js";
+import { mirrorInput } from "./moves.js";
 import { dangerAt, spinnerAngle } from "./hazards.js";
 import { GRAVITY } from "./physics.js";
-import { mash, swimStrokes, ropeInput, weaveLane, duelPlan, snowSweep, snowDone, driveTurbo, seatX } from "./challenge-ai.js";
+import { mash, swimStrokes, ropeInput, weaveLane, duelPlan, snowSweep, snowDone, driveTurbo, seatX, flyInput, bounceTiming, hopAgainstBelt } from "./challenge-ai.js";
 
 const PERSONALITIES = [
   { id: "careful", shortcut: 0.2, aggressive: 0.4, patience: 1.3 },
@@ -65,7 +66,8 @@ export function aiInput(race, r, dt) {
   if (r.state !== "run" && r.state !== "launched") return IDLE;
   if (race.mode === "survival") return survival(race, r, dt, out);
   if (race.mode === "plaza") return wander(race, r, dt, out);
-  return racing(race, r, dt, out);
+  // Upside down the stick is mirrored for rivals too, so they push the other way.
+  return mirrorInput(race, r, racing(race, r, dt, out));
 }
 
 // --- Racing ---------------------------------------------------------------------
@@ -146,7 +148,12 @@ function racing(race, r, dt, out) {
   if (node.duel != null) ({ x: tx, z: tz } = duelPlan(race, r, node, out, dt));
   if (node.snowGate && !snowDone(race, r) && r.z > node.z - 4) ({ x: tx, z: tz } = snowSweep(race, r, node));
   if (r.swimming) swimStrokes(r, dt, out);
-  if (r.vehicle) driveTurbo(race, r, out);
+  const flying = r.move === "fly" && !r.vehicle;
+  if (flying) ({ x: tx, z: tz } = flyInput(race, r, landingSpot(race), dt, out));
+  if (r.vehicle === "bike") mash(ai, dt, out);
+  else if (r.vehicle) driveTurbo(race, r, out);
+  bounceTiming(race, r, out);
+  hopAgainstBelt(race, r, out);
   // Floor sweepers and logs: hop just before they arrive.
   if (node.jumpOver && node.hz != null && r.grounded) {
     const h = world.hazards[node.hz];
@@ -175,7 +182,7 @@ function racing(race, r, dt, out) {
   }
 
   // Generic gap and step jumps from what is visible ahead.
-  const onFoot = !r.vehicle && !r.swimming && !node.calm && node.duel == null;
+  const onFoot = !r.vehicle && !r.swimming && !flying && !node.calm && node.duel == null;
   if (!node.ride && !stop && onFoot) terrainJumps(race, r, animal, out, node);
   if (onFoot) airControl(race, r, animal, out, node);
 
@@ -194,6 +201,13 @@ function racing(race, r, dt, out) {
   checkStuck(race, r, dt, out);
   out.jumpHeld = out.jump || r.vy > 0 || r.gliding || (animal.glide && !r.grounded && ai.glideHold);
   return out;
+}
+
+// Where the flight ends: a spot above the landing island.
+function landingSpot(race) {
+  const zone = race.course.moves.find((m) => m.move === "fly");
+  const z = zone.z1 + 4;
+  return { x: 0, y: groundAt(race.world, 0, z).y + 1.5, z };
 }
 
 function pickSegment(race, r) {
@@ -260,7 +274,8 @@ function advanceNodes(race, r) {
     }
     if (n.ride) {
       const p = race.world.byId.get(n.ride);
-      if (p && r.grounded && r.groundId === p.index) {
+      // Standing on it, or already well past it (after choosing a new route in the middle).
+      if (p && r.grounded && (r.groundId === p.index || r.z > n.z + 3)) {
         ai.node++;
         continue;
       }

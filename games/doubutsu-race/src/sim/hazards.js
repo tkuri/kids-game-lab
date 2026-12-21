@@ -7,6 +7,7 @@ const BODY = 0.45;
 
 export function stepHazards(world, dt) {
   for (const h of world.hazards) {
+    if (h.down > 0) h.down -= dt;
     if (h.sleep > 0) {
       h.sleep -= dt;
       continue;
@@ -54,6 +55,28 @@ export function pusherOffset(h) {
   if (phase < 0.35) return h.ext;
   if (phase < 0.75) return h.ext * (1 - (phase - 0.35) / 0.4);
   return 0;
+}
+
+// Big mallets beside the road. The angle is 0 when the head lies on the floor.
+export const MALLET_UP = 1.35;
+
+export function malletPhase(h) {
+  return ((h.t / h.period + (h.offset || 0)) % 1 + 1) % 1;
+}
+
+export function malletAngle(h) {
+  const phase = malletPhase(h);
+  // Wait, lean back as a warning, slam, rest on the floor and rise again.
+  if (phase < 0.36) return MALLET_UP;
+  if (phase < 0.5) return MALLET_UP + 0.16 * Math.sin(((phase - 0.36) / 0.14) * Math.PI);
+  if (phase < 0.57) return MALLET_UP * (1 - ((phase - 0.5) / 0.07) ** 2);
+  if (phase < 0.72) return 0;
+  return MALLET_UP * Math.min(1, (phase - 0.72) / 0.22);
+}
+
+export function malletHead(h) {
+  const angle = malletAngle(h);
+  return { x: h.x + h.side * h.len * Math.cos(angle), y: h.y + h.len * Math.sin(angle), angle };
 }
 
 // Soft bumpers stand still or slide from side to side.
@@ -116,6 +139,22 @@ function hitOne(h, x, y, z) {
       if (out >= h.ext * 0.98) return { vx: h.side * 5, vy: 3, vz: 0 };
     }
     return null;
+  }
+  if (h.type === "mallet") {
+    const dz = Math.abs(z - h.z);
+    if (dz > h.r + BODY) return null;
+    const head = malletHead(h);
+    const underHead = Math.hypot(x - head.x, cy - head.y) < h.r + BODY;
+    // Distance to the handle, seen along the road.
+    const along = Math.max(0, Math.min(h.len, (x - h.x) * h.side * Math.cos(head.angle) + (cy - h.y) * Math.sin(head.angle)));
+    const hx = h.x + h.side * along * Math.cos(head.angle);
+    const hy = h.y + along * Math.sin(head.angle);
+    const underHandle = dz < 0.3 + BODY && Math.hypot(x - hx, cy - hy) < 0.3 + BODY;
+    if (!underHead && !underHandle) return null;
+    const phase = malletPhase(h);
+    // Slammed: a comic pancake. Touching it at rest is only a small bump back.
+    if (phase >= 0.5 && phase < 0.6) return { vx: h.side * 1.5, vy: 3, vz: -3.5, stun: 0.75, flat: 0.9 };
+    return { vx: 0, vy: 4, vz: z < h.z ? -4 : 3, stun: 0.3 };
   }
   if (h.type === "bumper") {
     if (y > h.y + h.hgt || y + 1 < h.y) return null;

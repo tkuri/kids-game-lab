@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Batch } from "./animal-parts.js";
-import { pendulumHead, spinnerAngle, pusherOffset } from "../sim/hazards.js";
+import { pendulumHead, spinnerAngle, pusherOffset, malletAngle, malletPhase } from "../sim/hazards.js";
 
 const gold = "#ffbf22";
 const red = "#f32c3d";
@@ -48,6 +48,18 @@ function coil(b, color, radius, height, thickness, turns, y = 0) {
   b.sweep(color, path, thickness, turns * 12, 6);
 }
 
+// The big paw drum shared by the swinging hammers and the mallets. Its axis is x.
+function hammerHead(b) {
+  const profile = [[0, -1], [.78, -1], [.93, -.86], [1, -.48], [1, .48], [.93, .86], [.78, 1], [0, 1]];
+  b.add(new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 24), red,
+    [0, 0, 0], [1, 1, 1], [0, 0, half]);
+  for (const side of sides) {
+    drum(b, gold, [side * .72, 0, 0], .993, .16, [0, 0, half]);
+    paw(b, "#ffdeb2", side, 0, 0, 1.06, "x");
+  }
+  paw(b, cream, 0, 0, 1, .68);
+}
+
 function pendulum(group, h, view) {
   const frame = new Batch();
   for (const side of sides) {
@@ -82,18 +94,43 @@ function pendulum(group, h, view) {
       b.sweep(cream, swirl, .098, 72, 7);
     }
   } else {
-    const profile = [[0, -1], [.78, -1], [.93, -.86], [1, -.48], [1, .48], [.93, .86], [.78, 1], [0, 1]];
-    b.add(new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 24), red,
-      [0, 0, 0], [1, 1, 1], [0, 0, half]);
-    for (const side of sides) {
-      drum(b, gold, [side * .72, 0, 0], .993, .16, [0, 0, half]);
-      paw(b, "#ffdeb2", side, 0, 0, 1.06, "x");
-    }
-    paw(b, cream, 0, 0, 1, .68);
+    hammerHead(b);
   }
   piece(arm, b, 0, -h.len, 0).scale.setScalar(h.r);
   view.hazards.push({ h, update() {
     arm.rotation.z = pendulumHead(h).angle;
+  } });
+}
+
+// A mallet beside the road: the handle turns on its stand and the head slams onto the floor.
+function mallet(group, h, view) {
+  const stand = new Batch();
+  drum(stand, "#8d5a3a", [0, .45, 0], .62, .9, undefined, .8);
+  drum(stand, gold, [0, h.y, 0], .42, 1.2, [half, 0, 0]);
+  piece(group, stand, h.x, 0, -h.z);
+  const arm = new THREE.Group();
+  arm.position.set(h.x, h.y, -h.z);
+  group.add(arm);
+  const b = new Batch();
+  drum(b, "#ffce6b", [0, h.len / 2, 0], .19, h.len);
+  for (const y of [.8, h.len - 1.35]) drum(b, red, [0, y, 0], .26, .4);
+  piece(arm, b, 0, 0, 0);
+  const head = new Batch();
+  hammerHead(head);
+  piece(arm, head, 0, h.len, 0).scale.setScalar(h.r);
+  // A red spot on the floor grows before the head comes down there.
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(h.r + .25, 28), new THREE.MeshBasicMaterial({
+    color: "#ff3b3b", transparent: true, opacity: 0, depthWrite: false,
+  }));
+  spot.rotation.x = -half;
+  spot.position.set(h.x + h.side * h.len, .035, -h.z);
+  group.add(spot);
+  view.hazards.push({ h, update() {
+    const phase = malletPhase(h);
+    arm.rotation.z = h.side * (malletAngle(h) - half);
+    const warn = phase < .57 ? Math.max(0, phase - .12) / .45 : 0;
+    spot.material.opacity = warn * .55;
+    spot.scale.setScalar(.5 + warn * .5);
   } });
 }
 
@@ -274,7 +311,7 @@ export function trampolines(group, solids) {
 }
 
 export function hazards(group, world, view) {
-  const builders = { pendulum, spinner, pusher, roller };
+  const builders = { pendulum, spinner, pusher, roller, mallet };
   for (const h of world.hazards) builders[h.type]?.(group, h, view);
 }
 

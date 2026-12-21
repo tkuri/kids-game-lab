@@ -6,31 +6,8 @@ import { bumperX } from "../sim/hazards.js";
 import { knightWarning } from "../sim/challenges.js";
 import { createVehicleModel } from "./vehicle-model.js";
 import { createFood } from "./food-model.js";
-
-const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
-const glow = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
-
-const GEO = {
-  ball: new THREE.SphereGeometry(1, 18, 12),
-  low: new THREE.SphereGeometry(1, 10, 8),
-  dome: new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-  box: new THREE.BoxGeometry(1, 1, 1),
-  tube: new THREE.CylinderGeometry(1, 1, 1, 16),
-  cone: new THREE.ConeGeometry(1, 1, 14),
-  gem: new THREE.OctahedronGeometry(1, 0),
-  torus: new THREE.TorusGeometry(1, 0.36, 10, 20),
-};
-
-// Adds a mesh; positions are in three.js space relative to the parent.
-function add(parent, geometry, material, [x, y, z], scale = 1, rotation = null) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(x, y, z);
-  if (typeof scale === "number") mesh.scale.setScalar(scale);
-  else mesh.scale.set(...scale);
-  if (rotation) mesh.rotation.set(...rotation);
-  parent.add(mesh);
-  return mesh;
-}
+import { add, lambert, glow, GEO } from "./event-parts.js";
+import { SKY_DECO, skyBalloon, bowlingPin } from "./sky-view.js";
 
 const dark = lambert("#2b2230");
 const white = lambert("#ffffff");
@@ -41,8 +18,9 @@ export function buildEventView(group, course, world, view) {
   view.stands = [];
   view.snowGate = null;
   for (const h of world.hazards) if (h.type === "bumper") bumper(group, h, view);
+  for (const h of world.hazards) if (h.type === "pin") bowlingPin(group, h, view);
   for (const k of world.knights) knight(group, k, view);
-  for (const d of course.decor) DECO[d.type]?.(group, d, view);
+  for (const d of course.decor) (DECO[d.type] ?? SKY_DECO[d.type])?.(group, d, view);
 }
 
 // --- Soft obstacles -----------------------------------------------------------------------
@@ -102,6 +80,7 @@ function face(parent, y, z, size = 1) {
 }
 
 const BUMPER_LOOKS = {
+  balloon: skyBalloon,
   cone(body) {
     add(body, GEO.cone, lambert("#ff7a2f"), [0, 0.8, 0], [0.6, 1.5, 0.6]);
     add(body, GEO.tube, white, [0, 0.75, 0], [0.36, 0.24, 0.36]);
@@ -155,7 +134,7 @@ function bumper(group, h, view) {
     add(body, GEO.tube, white, [0, 0.07, 0], [0.8, 0.14, 0.6]);
   }
   group.add(root);
-  const floats = h.look === "jelly" || h.look === "buoy";
+  const floats = ["jelly", "buoy", "balloon"].includes(h.look);
   const update = (time) => {
     root.position.x = bumperX(h);
     if (floats) body.position.y = Math.sin(time * 2 + h.z) * 0.1;

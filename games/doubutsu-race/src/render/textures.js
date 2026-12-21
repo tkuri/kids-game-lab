@@ -104,6 +104,24 @@ export function boostTexture() {
   });
 }
 
+// White arrows with a shaft, like the ones the child drew on the backward floor.
+export function arrowTexture() {
+  return cached("arrow", () => {
+    const [c, ctx] = canvas(128, 128);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 17;
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(64, 108);
+    ctx.lineTo(64, 24);
+    ctx.moveTo(28, 58);
+    ctx.lineTo(64, 22);
+    ctx.lineTo(100, 58);
+    ctx.stroke();
+    return texture(c, true);
+  });
+}
+
 export function signTexture(text, icon = "") {
   const [c, ctx] = canvas(512, 160);
   const wood = ctx.createLinearGradient(0, 0, 0, 160);

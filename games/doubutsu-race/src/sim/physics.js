@@ -5,6 +5,7 @@
 import { clamp, approach, wrapAngle } from "./rng.js";
 import { solidsNear, bounds, topAt, bottomOf, slopeOf, touchCrumble } from "./world.js";
 import { VEHICLES, SWIM, ROPE } from "./vehicles.js";
+import { FLY, ROLL, HANDSTAND } from "./moves.js";
 
 export const DT = 1 / 60;
 export const GRAVITY = 28;
@@ -48,7 +49,13 @@ export function stepBody(world, r, input, dt, animal) {
   if (r.dash > 0) top = 12.8;
   if (r.rolling) top *= 0.88;
   if (swimming) top = (r.stroke > 0 ? SWIM.stroke : SWIM.drift) * (animal.swim ?? 1);
-  if (ride) top = ride.top;
+  const flying = r.move === "fly" && !ride;
+  const rolling = r.move === "roll" && !ride;
+  const upsideDown = r.move === "handstand" && !ride;
+  if (flying) top = kind === "cloud" ? top * FLY.cloud : r.grounded ? top : FLY.top * r.speedScale;
+  if (rolling && r.dash <= 0) top = ROLL.top * (animal.roll ?? 1) * r.speedScale;
+  if (upsideDown && r.dash <= 0) top = HANDSTAND.top * (animal.handstand ?? 1) * r.speedScale;
+  if (ride) top = ride.top + (ride.pedal ?? 0) * r.pedal;
   if (r.boost > 0) top = Math.max(top, ride ? ride.turbo : swimming ? SWIM.boost : 12.5);
   if (r.star > 0) top *= 1.18;
   if (r.carry > 0) top *= 0.86;
@@ -58,6 +65,9 @@ export function stepBody(world, r, input, dt, animal) {
   if (kind === "ice") accel *= animal.id === "cat" ? 0.35 : 0.14;
   if (kind === "slide") accel *= 0.35;
   if (swimming) accel = SWIM.accel;
+  if (flying && !r.grounded) accel = FLY.accel;
+  if (rolling) accel = ROLL.accel;
+  if (upsideDown) accel = HANDSTAND.accel;
   if (ride) accel = ride.accel;
   let wantX = ix * top;
   let wantZ = iz * top;
@@ -117,7 +127,23 @@ export function stepBody(world, r, input, dt, animal) {
   r.jumped = false;
   r.airJumped = false;
   r.stroked = false;
-  if (swimming) {
+  r.flapped = false;
+  if (ride?.pedal) {
+    // The jump button is a pedal here (race.js counts the presses).
+    r.jumpBuffer = 0;
+  } else if (flying) {
+    // Wings: every press is one flap, on the ground as well as in the air.
+    if (r.state === "run" && r.jumpBuffer > 0 && r.flapWait <= 0) {
+      r.vy = Math.max(r.vy, FLY.flap);
+      r.flapWait = FLY.flapWait;
+      r.flap = 0.3;
+      r.jumpBuffer = 0;
+      r.grounded = false;
+      r.groundId = -1;
+      r.climbing = false;
+      r.flapped = true;
+    }
+  } else if (swimming) {
     // In the water the jump button is a crawl stroke.
     if (r.state === "run" && r.jumpBuffer > 0 && r.strokeWait <= 0) {
       r.stroke = SWIM.strokeTime;
@@ -127,7 +153,7 @@ export function stepBody(world, r, input, dt, animal) {
     }
   } else if (r.state === "run" && r.jumpBuffer > 0 && !r.onRope) {
     if (r.coyote > 0 || r.climbing) {
-      r.vy = ride ? ride.hop : animal.jump * (r.springJump ? 1.55 : 1);
+      r.vy = ride ? ride.hop : rolling ? ROLL.hop : upsideDown ? HANDSTAND.hop : animal.jump * (r.springJump ? 1.55 : 1);
       if (r.climbing) {
         // Hop off the wall backwards a little, then the cat can turn and land.
         r.vy = animal.jump * 0.9;
@@ -153,11 +179,12 @@ export function stepBody(world, r, input, dt, animal) {
     let g = GRAVITY;
     // Cannon flights follow a plain arc so they land exactly where aimed.
     if (r.state === "launched") g = GRAVITY;
+    else if (flying) g = FLY.gravity * (r.steady ? FLY.assistGravity : 1);
     else if (r.vy < 0) g *= 1.3;
     else if (!input.jumpHeld && r.state === "run" && !r.bounced) g *= 1.9;
     if (r.balloon > 0) g *= 0.25;
     r.vy -= g * dt;
-    let maxFall = MAX_FALL;
+    let maxFall = flying ? FLY.maxFall : MAX_FALL;
     if (animal.glide && input.jumpHeld && r.vy < 0 && r.state === "run") {
       maxFall = 2.4;
       r.gliding = true;
@@ -183,6 +210,10 @@ export function stepBody(world, r, input, dt, animal) {
   r.z += r.vz * dt;
   resolveAxis(world, r, "z", input);
   r.y += r.vy * dt;
+  if (flying && r.y > r.ceiling) {
+    r.y = r.ceiling;
+    r.vy = Math.min(0, r.vy);
+  }
   resolveVertical(world, r, prevY, prevGround);
 
   // Cats climb any climbable wall they push into.
@@ -339,7 +370,10 @@ function resolveVertical(world, r, prevY, prevGround) {
     r.climbing = false;
     r.lastImpact = impact;
     if (landSolid.surface === "bouncy") {
-      r.vy = landSolid.bounce || 17;
+      // On the trampoline row, pressing jump just before landing bounces higher.
+      r.bigBounced = Boolean(landSolid.bigBounce) && r.jumpBuffer > 0 && r.state === "run";
+      if (r.bigBounced) r.jumpBuffer = 0;
+      r.vy = r.bigBounced ? landSolid.bigBounce : landSolid.bounce || 17;
       r.grounded = false;
       r.groundId = -1;
       r.bounced = true;

@@ -1,8 +1,8 @@
 // Animal definitions. Stats drive the physics; the text and colors drive menus and models.
 // Every animal shares the same controls (move, jump, ability, item); the ability and a few
 // movement traits are what make each one play differently.
-// Small talents for the event course: swim (speed), bite (per press), snow (ball growth),
-// wobble (tightrope; smaller is steadier).
+// Small talents for the event courses: swim (speed), bite (per press), snow (ball growth),
+// wobble (tightrope; smaller is steadier), roll and handstand (speed).
 
 export const ANIMALS = {
   rabbit: {
@@ -96,6 +96,7 @@ export const ANIMALS = {
     mass: 1.1,
     swim: 1.12,
     snow: 1.3,
+    roll: 1.15,
   },
   cat: {
     id: "cat",
@@ -120,6 +121,7 @@ export const ANIMALS = {
     mass: 0.85,
     swim: 0.98,
     wobble: 0.65,
+    handstand: 1.3,
   },
   squirrel: {
     id: "squirrel",

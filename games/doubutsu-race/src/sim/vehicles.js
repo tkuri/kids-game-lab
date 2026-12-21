@@ -4,6 +4,8 @@
 export const VEHICLES = {
   car: { id: "car", name: "くるま", icon: "🚗", top: 12.5, turbo: 16.5, accel: 17, hop: 7.5, turn: 5 },
   boat: { id: "boat", name: "ふね", icon: "⛵", top: 10.5, turbo: 14, accel: 11, hop: 6, turn: 4 },
+  // `pedal` is the extra speed at full pedaling; without tapping it only rolls slowly.
+  bike: { id: "bike", name: "じてんしゃ", icon: "🚲", top: 6, pedal: 9.5, turbo: 16, accel: 16, hop: 0, turn: 5 },
 };
 export const TURBO_TIME = 1.2;
 export const TURBO_COOLDOWN = 5;

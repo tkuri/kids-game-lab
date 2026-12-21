@@ -7,6 +7,7 @@ const SONGS = {
   savanna: { tempo: 140, root: 62, scale: [0, 2, 4, 7, 9], wave: "sawtooth" },
   sweets: { tempo: 126, root: 65, scale: [0, 2, 4, 5, 7, 9, 11], wave: "square" },
   grand: { tempo: 138, root: 60, scale: [0, 2, 4, 5, 7, 9, 11], wave: "triangle" },
+  sky: { tempo: 144, root: 62, scale: [0, 2, 4, 7, 9, 11], wave: "triangle" },
   arena: { tempo: 150, root: 55, scale: [0, 3, 5, 7, 10], wave: "square" },
   plaza: { tempo: 108, root: 60, scale: [0, 2, 4, 7, 9], wave: "triangle" },
   menu: { tempo: 116, root: 64, scale: [0, 2, 4, 7, 9], wave: "triangle" },
@@ -164,6 +165,19 @@ export function createAudio(settings) {
     knightDown: (t) => tone(700, t, 0.5, { type: "triangle", vol: 0.16, slide: 0.3 }),
     stroke: (t) => noise(t, 0.18, 0.12, 700),
     bite: (t) => noise(t, 0.05, 0.14, 2600),
+    flap: (t) => {
+      noise(t, 0.1, 0.09, 900);
+      tone(360, t, 0.12, { type: "sine", vol: 0.1, slide: 1.5 });
+    },
+    ring: (t) => {
+      tone(midi(84), t, 0.1, { type: "triangle", vol: 0.1 });
+      tone(midi(91), t + 0.07, 0.2, { type: "triangle", vol: 0.1 });
+    },
+    pin: (t) => {
+      noise(t, 0.06, 0.15, 1500);
+      tone(880, t, 0.09, { type: "triangle", vol: 0.12, slide: 0.7 });
+    },
+    pedal: (t) => tone(240, t, 0.05, { type: "square", vol: 0.05, slide: 1.4 }),
     click: (t) => tone(midi(84), t, 0.05, { type: "square", vol: 0.06 }),
     coin: (t) => {
       tone(midi(88), t, 0.08, { type: "square", vol: 0.08 });

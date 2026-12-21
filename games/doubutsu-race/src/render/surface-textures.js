@@ -8,7 +8,7 @@ const surfaces = {
   bridge: "wood", pier: "wood", plank: "wood", climb: "wood", rail: "fence",
   trunk: "rings bark", log: "rings bark", stump: "rings bark",
   stone: "stone", castle: "stone", rockTile: "rock", rockClimb: "rock", rockPath: "rock",
-  cave: "rock", caveWall: "rock", road: "road", snow: "snow", geyser: "ice",
+  cave: "rock", caveWall: "rock", road: "road", snow: "snow", cloud: "snow", gym: "panel", backFloor: "panel", geyser: "ice",
   slide: "gloss", crystalSlide: "ice", belt: "back", beltFwd: "forward",
   bouncy: "paw", mushroom: "dots", mover: "panel", tile: "panel", tile2: "panel",
   block: "panel", block2: "panel", pudding: "caramel custard", biscuit: "cookie",

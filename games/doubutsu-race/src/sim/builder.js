@@ -16,6 +16,7 @@ export function createBuilder(theme, options = {}) {
     // Event-style challenges (see challenges.js); empty on the ordinary courses.
     stages: [],
     rides: [],
+    moves: [],
     duels: [],
     tasks: [],
     knights: [],
@@ -103,6 +104,7 @@ export function createBuilder(theme, options = {}) {
     signs: b.signs,
     stages: b.stages.sort((p, q) => p.z - q.z),
     rides: b.rides,
+    moves: b.moves,
     duels: b.duels,
     tasks: b.tasks,
     knights: b.knights,

@@ -5,6 +5,7 @@
 import { RADIUS } from "./physics.js";
 import { TURBO_TIME, TURBO_COOLDOWN } from "./vehicles.js";
 import { animalOf } from "./animals.js";
+import { stepMove } from "./moves.js";
 
 export const SWORD_WAIT = 0.34;
 const SWORD_REACH = 2.5;
@@ -47,6 +48,7 @@ export function createKnights(course) {
 // --- Which action does the ability button do right now? --------------------------------
 
 export function actionOf(r) {
+  if (r.vehicle === "bike") return "pedal";
   if (r.vehicle) return "turbo";
   if (r.duel >= 0) return "sword";
   return "ability";
@@ -191,6 +193,7 @@ export function stepChallenges(race, r, moved) {
   const course = race.course;
   stepStage(race, r, course);
   stepRide(race, r, course);
+  stepMove(race, r);
   stepDuelZone(race, r, course);
   r.rolling = false;
   for (const task of course.tasks) {

@@ -4,6 +4,7 @@
 import { createBuilder } from "./builder.js";
 import * as S from "./sections.js";
 import * as E from "./event-sections.js";
+import * as K from "./sky-sections.js";
 
 export const COURSES = {
   wakuwaku: {
@@ -148,10 +149,38 @@ export const COURSES = {
       return S.goal(b, z);
     },
   },
+  // Drawn by a child too: eight events from the start, with wings in the middle and a bicycle at the end.
+  tonde: {
+    id: "tonde",
+    name: "とんで こいで アスレチック",
+    short: "とんでこいで",
+    level: "ふつう",
+    blurb: "はねで とんで、でんぐりがえし、さかだち、さいごは じてんしゃ！",
+    theme: "sky",
+    wide: true,
+    best: ["lion", "cheetah"],
+    build(b, o) {
+      let z = S.start(b, 0);
+      b.stage(-99, "🚩", "スタート", "");
+      z = K.slidingFloors(b, z);
+      z = K.backwardFloor(b, z);
+      z = K.malletRoad(b, z);
+      z = S.straight(b, z, 14, { items: true });
+      if (o.changeGates) S.changeGates(b, z - 4);
+      z = K.skyFlight(b, z);
+      z = K.somersaultHill(b, z);
+      z = K.handstandWalk(b, z);
+      z = S.straight(b, z, 14, { items: true });
+      if (o.changeGates) S.changeGates(b, z - 4);
+      z = K.trampolineRow(b, z);
+      z = K.bikeRoad(b, z, 16.5);
+      return S.goal(b, z);
+    },
+  },
 };
 
-export const COURSE_ORDER = ["wakuwaku", "jungle", "savanna", "sweets", "zenbu"];
-// The grand prix keeps its original four races; the long event course is raced on its own.
+export const COURSE_ORDER = ["wakuwaku", "jungle", "savanna", "sweets", "zenbu", "tonde"];
+// The grand prix keeps its original four races; the drawn event courses are raced on their own.
 export const GP_ORDER = ["wakuwaku", "jungle", "savanna", "sweets"];
 
 const cache = new Map();

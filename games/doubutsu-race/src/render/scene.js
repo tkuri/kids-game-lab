@@ -37,6 +37,11 @@ const WORDS = {
   topple: ["わわっ！", "#ffffff"],
   taskDone: ["できた！", "#ffe14a"],
   board: ["のった！", "#7fd3ff"],
+  flat: ["ペチャッ！", "#ff9be0"],
+  wings: ["はねが はえた！", "#ffffff"],
+  ring: ["スイーッ！", "#ffe14a"],
+  pin: ["ポコーン！", "#ffd23f"],
+  bigBounce: ["びよーん！", "#ff9be0"],
 };
 
 export function createRenderer(canvas, settings) {
@@ -398,6 +403,23 @@ export function createRenderer(canvas, settings) {
         case "bounce":
           ringOf(x, y, z, 10, TILE.star, "#ff9be0", 4);
           break;
+        case "bigBounce":
+          ringOf(x, y, z, 14, TILE.star, "#ffe14a", 5);
+          word("bigBounce", r.x, r.y, r.z, e.id);
+          break;
+        case "flap":
+          puffs(x, y + 0.3, z, 4, "#ffffff", 0.9);
+          break;
+        case "ring":
+        case "pin":
+          ringOf(x, y + 0.6, z, reduced ? 3 : 8, TILE.star, "#ffe14a", 4);
+          word(e.type, r.x, r.y, r.z, e.id);
+          break;
+        case "move":
+          if (e.move !== "fly") break;
+          ringOf(x, y + 0.6, z, reduced ? 4 : 12, TILE.star, "#ffffff", 4);
+          word("wings", r.x, r.y, r.z, e.id);
+          break;
         case "dash":
           puffs(x, y, z, 10, "#bfe9ff", 1);
           word("dash", r.x, r.y, r.z, e.id);
@@ -432,7 +454,7 @@ export function createRenderer(canvas, settings) {
           break;
         case "hit":
           ringOf(x, y + 0.6, z, reduced ? 4 : 10, TILE.star, "#ffe14a", 4);
-          word("hit", r.x, r.y, r.z, e.id);
+          word(e.hazard === "mallet" ? "flat" : "hit", r.x, r.y, r.z, e.id);
           break;
         case "fall":
           ringOf(e.x, Math.max(e.y, -2.6), -e.z, reduced ? 5 : 18, TILE.drop, "#8ceaff", 3);
@@ -590,9 +612,11 @@ export function createRenderer(canvas, settings) {
     }
     if (r.state === "cannon") scale = 0.01;
     rv.group.scale.setScalar(scale);
+    // Pressed flat by a mallet for a moment, then springing back.
+    if (r.flat > 0) rv.group.scale.set(1.35, r.flat < 0.25 ? 1 - r.flat * 2.6 : 0.35, 1.35);
     const still = settings.reducedMotion && (view.camMode === "demo" || view.camMode === "front");
     animateAnimal(rv.model, r, still ? 0 : dt, still ? 0 : view.time, { landed, impact, jumped, dance: r.look?.dance });
-    updateGear(rv.gear, rv.model, r, view.race, view.time, dt);
+    updateGear(rv.gear, rv.model, r, view.race, view.time, dt, settings.reducedMotion);
     // Leaning on the tightrope.
     if (r.onRope) rv.group.rotation.z = -r.balance * 0.75;
     rv.bubble.visible = r.barrier || r.shield > 0.2;
@@ -627,7 +651,7 @@ export function createRenderer(canvas, settings) {
     const camDist = camera.position.distanceTo(rv.group.position);
     // Tiny facial details are fully occluded from directly behind a running animal.
     const back = view.camMode === "follow" && r.state === "run" && !r.vehicle
-      && !r.climbing && Math.cos(r.yaw) > .9 && Math.abs(camera.position.x - r.x) < camDist * .28
+      && !r.move && !r.climbing && Math.cos(r.yaw) > .9 && Math.abs(camera.position.x - r.x) < camDist * .28
       && camera.position.z + r.z > camDist * .8;
     rv.model.mouth.visible = !back;
     for (let i = 0; i < 2; i++) {
@@ -745,6 +769,10 @@ export function createRenderer(canvas, settings) {
       dist += 1.6;
       height += 0.7;
       ahead = 8;
+    }
+    if (r.move === "fly") {
+      dist += 1.2;
+      ahead = 7;
     }
     let k = 1 - Math.exp(-dt * 5);
     if (view.camMode === "intro") {
@@ -866,7 +894,7 @@ function createSky() {
     mesh,
     setColors(top, bottom, mood, id) {
       uniforms.daylight.value = 1 - mood;
-      uniforms.rainbow.value = ["meadow", "grand", "plaza", "sweets"].includes(id) ? 1 : 0;
+      uniforms.rainbow.value = ["meadow", "grand", "plaza", "sweets", "sky"].includes(id) ? 1 : 0;
       uniforms.top.value.set(top);
       uniforms.bottom.value.set(bottom);
     },

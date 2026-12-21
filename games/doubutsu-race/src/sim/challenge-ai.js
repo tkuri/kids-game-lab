@@ -2,7 +2,8 @@
 // and only what can be seen on screen: knights raising swords, obstacles ahead, their own balance.
 
 import { clamp } from "./rng.js";
-import { dangerAt } from "./hazards.js";
+import { dangerAt, bumperX } from "./hazards.js";
+import { groundAt } from "./world.js";
 import { knightWarning } from "./challenges.js";
 import { VEHICLES } from "./vehicles.js";
 
@@ -44,8 +45,10 @@ export function weaveLane(race, r, [x0, x1], fallback, dt) {
   if (ai.weaveThink > 0 && ai.weaveX != null && ai.weaveX >= x0 && ai.weaveX <= x1) return ai.weaveX;
   ai.weaveThink = 0.12 + (1 - ai.skill) * ai.rng.range(0.05, 0.45);
   const speed = Math.max(4, r.vz);
-  const look = r.vehicle ? 18 : 11;
+  const look = r.vehicle ? 18 : r.move === "roll" ? 15 : 11;
   const ahead = race.world.hazards.filter((h) => h.type === "bumper" && h.z > r.z - 0.6 && h.z < r.z + look);
+  // Bowling pins on the somersault hill are worth steering into.
+  const pins = r.move === "roll" ? race.world.hazards.filter((h) => h.type === "pin" && !(h.down > 0) && h.z > r.z && h.z < r.z + look) : [];
   let best = clamp(fallback, x0, x1);
   let bestCost = Infinity;
   for (let x = x0; x <= x1 + 1e-6; x += 0.7) {
@@ -58,7 +61,11 @@ export function weaveLane(race, r, [x0, x1], fallback, dt) {
       for (const dx of [-0.45, 0, 0.45]) {
         if (dangerAt(h, x + dx, h.y, h.z, t)) cost += 3 / (0.35 + t);
       }
+      // Rolling and walking upside down turn slowly: do not cut across right in front of an obstacle.
+      const hx = bumperX(h);
+      if (r.move && h.z - r.z < 5 && (hx - r.x) * (hx - x) < 0) cost += 6;
     }
+    for (const pin of pins) if (Math.abs(pin.x - x) < 0.8) cost -= 0.4;
     for (const t of race.world.triggers) {
       if (t.type === "boost" && t.z0 > r.z && t.z0 < r.z + look && x > t.x0 && x < t.x1) cost -= 1.2;
     }
@@ -115,4 +122,50 @@ export function driveTurbo(race, r, out) {
 // Seats at the long table are picked by lane so everyone gets elbow room.
 export function seatX(r, spread) {
   return clamp(((r.index % 8) / 7) * 2 - 1, -1, 1) * spread;
+}
+
+// Wings: aim for the next hoop, step around balloons, and flap whenever the racer sinks too low.
+export function flyInput(race, r, landing, dt, out) {
+  const ai = r.ai;
+  const world = race.world;
+  const hoop = world.triggers.find((t) => t.type === "ring" && t.z1 > r.z + 0.6 && t.z0 < landing.z);
+  const target = hoop ? { x: (hoop.x0 + hoop.x1) / 2, y: hoop.y0 + 1.9, z: hoop.z1 } : landing;
+  ai.flyThink = (ai.flyThink ?? 0) - dt;
+  if (ai.flyThink <= 0) {
+    ai.flyThink = 0.5;
+    // Weaker rivals misjudge the height and sometimes miss the hoop.
+    ai.flyError = ai.rng.range(-1, 1) * (1.15 - ai.skill) * 2;
+  }
+  let x = target.x;
+  for (const h of world.hazards) {
+    if (h.type !== "bumper" || h.z < r.z - 0.5 || h.z > r.z + 6) continue;
+    const hx = bumperX(h);
+    const level = Math.abs(h.y + 0.9 - r.y) < 2.2;
+    if (level && Math.abs(hx - r.x) < 1.8) x = hx + (r.x >= hx ? 2.6 : -2.6);
+  }
+  const height = target.y + ai.flyError - 0.4;
+  if (r.flapWait <= 0 && r.y + r.vy * 0.22 < height && r.vy < 3) {
+    ai.flapIn = (ai.flapIn ?? 0) - dt;
+    if (ai.flapIn <= 0) {
+      out.jump = true;
+      ai.flapIn = (1 - ai.skill) * ai.rng.range(0.05, 0.35);
+    }
+  }
+  return { x, z: Math.max(target.z, r.z + 4) };
+}
+
+// Trampoline row: press jump just before touching down for the big bounce.
+export function bounceTiming(race, r, out) {
+  if (r.grounded || r.vy > -4) return;
+  const under = groundAt(race.world, r.x, r.z, r.y + 0.2);
+  if (!under.solid?.bigBounce) return;
+  const near = r.y - under.y < -r.vy * 0.1;
+  if (near && r.ai.rng.next() < r.ai.skill * 0.18) out.jump = true;
+}
+
+// Hopping on a floor that runs backward keeps more speed.
+export function hopAgainstBelt(race, r, out) {
+  if (!r.grounded || r.groundId < 0) return;
+  const floor = race.world.solids[r.groundId];
+  if (floor.hopHelps && floor.z1 - r.z > 4 && r.ai.rng.next() < r.ai.skill * 0.035) out.jump = true;
 }

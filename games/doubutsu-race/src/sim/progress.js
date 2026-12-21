@@ -51,6 +51,8 @@ export const ACHIEVEMENTS = [
   { id: "knight", name: "ふわふわソードで ナイトを たおした", icon: "🗡️" },
   { id: "snowman", name: "ゆきだるまを つくった", icon: "⛄" },
   { id: "allEvents", name: "ぜんぶいり アスレチックを かんそう", icon: "🎪" },
+  { id: "skyGoal", name: "とんで こいで アスレチックを かんそう", icon: "🚲" },
+  { id: "bowling", name: "でんぐりがえしで ピンを 10ぽん", icon: "🎳" },
   { id: "recordTA", name: "タイムアタックで じこベスト", icon: "⏱️" },
 ];
 
@@ -209,6 +211,8 @@ export function applyResult(progress, summary) {
   if (stats.knights > 0) award("knight");
   if (stats.snowmen > 0) award("snowman");
   if (summary.finished && summary.course === "zenbu") award("allEvents");
+  if (summary.finished && summary.course === "tonde") award("skyGoal");
+  if (stats.pins >= 10) award("bowling");
   if (progress.stats.eats >= 5) award("lion5");
   if (summary.animal === "dog" && summary.racers >= 4 && stats.maxSleepAtOnce >= summary.racers - 1) award("dogAll");
   if (STARTER_ANIMALS.every((a) => progress.stats.winsBy[a])) award("allWin");

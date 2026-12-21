@@ -12,6 +12,7 @@ import { stepHazards, hazardHit, sleepHazards, eatBall } from "./hazards.js";
 import { rollItem } from "./items.js";
 import { createAi, aiInput } from "./ai.js";
 import { challengeFields, stepChallenges, stepKnights, stepEating, swingSword, startTurbo, actionOf } from "./challenges.js";
+import { moveFields, mirrorInput, coast, pushPedal, passRing } from "./moves.js";
 
 export { DT };
 
@@ -178,7 +179,8 @@ export function createRacer(index, animal, spot, isPlayer) {
     changeCooldown: 0,
     dance: 0,
     ...challengeFields(),
-    stats: { knights: 0, snowmen: 0, falls: 0, abilities: 0, eats: 0, eaten: 0, sleeps: 0, slept: 0, items: 0, shortcuts: [], shortcutAnimals: [], bigJumps: 0, maxSleepAtOnce: 0, worstRank: 1, hits: 0 },
+    ...moveFields(),
+    stats: { pins: 0, rings: 0, knights: 0, snowmen: 0, falls: 0, abilities: 0, eats: 0, eaten: 0, sleeps: 0, slept: 0, items: 0, shortcuts: [], shortcutAnimals: [], bigJumps: 0, maxSleepAtOnce: 0, worstRank: 1, hits: 0 },
   };
 }
 
@@ -214,9 +216,10 @@ export function stepRace(race, playerInput = NO_INPUT) {
 // Race helpers handed to the event challenges (challenges.js).
 const RULES = { knock, fall, canBeHit, blockedByBarrier };
 
-// The ability button: turbo while driving, a sword in the duel ring, otherwise the animal's own ability.
+// The ability button: pedals on the bicycle, turbo while driving, a sword in the duel ring, otherwise the animal's own ability.
 export function useAction(race, r) {
   const action = actionOf(r);
+  if (action === "pedal") return pushPedal(race, r);
   if (action === "turbo") return startTurbo(race, r);
   if (action === "sword") return swingSword(race, r, RULES);
   return useAbility(race, r);
@@ -262,7 +265,7 @@ function stepRacer(race, r, input, dt) {
   }
 
   const controlled = r.state === "run";
-  const move = controlled ? input : NO_INPUT;
+  const move = controlled ? mirrorInput(race, r, input) : NO_INPUT;
   if (controlled && input.ability) useAction(race, r);
   if (controlled && input.item && r.item) useItem(race, r);
   if (controlled && input.retry && r.isPlayer && race.mode !== "survival") {
@@ -281,6 +284,10 @@ function stepRacer(race, r, input, dt) {
   const fromX = r.x;
   const fromZ = r.z;
   r.steady = race.assist && r.isPlayer;
+  if (r.vehicle === "bike") {
+    coast(race, r, dt);
+    if (move.jump) pushPedal(race, r);
+  }
   stepBody(race.world, r, move, dt, animal);
   if (r.stroked) race.events.push({ type: "stroke", id: r.index });
   if (r.toppled) {
@@ -289,6 +296,7 @@ function stepRacer(race, r, input, dt) {
   }
   if (r.grounded || r.vy <= 0) r.bounced = false;
   if (r.jumped) race.events.push({ type: "jump", id: r.index });
+  if (r.flapped) race.events.push({ type: "flap", id: r.index });
   if (r.airJumped) race.events.push({ type: "airJump", id: r.index });
   if (r.landed) {
     race.events.push({ type: "land", id: r.index, impact: r.lastImpact || 0 });
@@ -303,7 +311,8 @@ function stepRacer(race, r, input, dt) {
     r.climbedTo = 0;
   }
   // Only the moment a trampoline throws us up (not every frame of the flight).
-  if (r.bounced && !wasBounced) race.events.push({ type: "bounce", id: r.index });
+  if (r.bounced && !wasBounced) race.events.push({ type: r.bigBounced ? "bigBounce" : "bounce", id: r.index });
+  r.bigBounced = false;
   if (r.grounded) trackSafeGround(race, r);
 
   // Lion lunge, cat pounce: short pushes after the ability.
@@ -373,7 +382,7 @@ function tickTimers(race, r, dt) {
   const down = (key) => {
     if (r[key] > 0) r[key] = Math.max(0, r[key] - dt);
   };
-  ["stun", "sleep", "dash", "boost", "star", "balloon", "slow", "pounce", "shield", "climbBoost", "chomp", "changeCooldown", "turboWait", "stroke", "strokeWait", "swordWait", "swing", "biteWait"].forEach(down);
+  ["stun", "sleep", "dash", "boost", "star", "balloon", "slow", "pounce", "shield", "climbBoost", "chomp", "changeCooldown", "turboWait", "stroke", "strokeWait", "swordWait", "swing", "biteWait", "flapWait", "flap", "pedalWait", "flat"].forEach(down);
   if (r.carry > 0) {
     r.carry -= dt;
     if (r.carry <= 0 && r.victim != null) spit(race, r);
@@ -717,6 +726,7 @@ function hazardsAndPickups(race, r, dt) {
     if (hit && r.star <= 0 && r.shield <= 0.05) {
       if (!blockedByBarrier(race, r)) {
         knock(race, r, hit, hit.stun ?? 0.65);
+        if (hit.flat) r.flat = hit.flat;
         race.events[race.events.length - 1].hazard = hit.hazard.type;
         r.shield = 0.9;
       }
@@ -762,6 +772,8 @@ function triggers(race, r) {
       if (r.boost <= 0.2) race.events.push({ type: "boost", id: r.index });
       r.boost = Math.max(r.boost, 1.1);
       r.vz = Math.max(r.vz, 11);
+    } else if (t.type === "ring") {
+      passRing(race, r);
     } else if (t.type === "cannon" && r.state === "run") {
       r.state = "cannon";
       r.stateTime = 0;
@@ -823,8 +835,13 @@ function trackSafeGround(race, r) {
 function updateCheckpoint(race, r) {
   if (!r.grounded) return;
   const cps = race.course.checkpoints;
-  while (r.cp + 1 < cps.length && r.z >= cps[r.cp + 1].z && r.y > cps[r.cp + 1].y - 1.5) {
-    r.cp++;
+  // The farthest one counts: a long flight may pass a high checkpoint without touching down there.
+  let reached = r.cp;
+  for (let i = r.cp + 1; i < cps.length && r.z >= cps[i].z; i++) {
+    if (r.y > cps[i].y - 1.5) reached = i;
+  }
+  if (reached > r.cp) {
+    r.cp = reached;
     if (r.isPlayer) race.events.push({ type: "checkpoint", id: r.index, cp: r.cp });
   }
   if (r.z > r.maxZ) r.maxZ = r.z;
@@ -838,6 +855,7 @@ export function fall(race, r, reason = "fall") {
   r.climbing = false;
   r.dash = 0;
   r.vehicle = null;
+  r.move = null;
   if (reason === "fall") r.stats.falls++;
   if (race.mode === "survival") {
     r.out = true;
@@ -939,6 +957,7 @@ function finishRacer(race, r) {
   r.stateTime = 0;
   r.dash = 0;
   r.vehicle = null;
+  r.move = null;
   r.place = race.finishOrder.length + 1;
   race.finishOrder.push(r.index);
   race.events.push({ type: "finish", id: r.index, place: r.place, time: r.finishTime });

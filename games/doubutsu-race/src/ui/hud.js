@@ -9,7 +9,14 @@ const $ = (id) => document.getElementById(id);
 // While driving or dueling the ability button does something else, and says so.
 const EVENT_ACTIONS = {
   turbo: { icon: "💨", name: "ターボ", accent: "#ff7a2f", wait: (p) => p.turboWait / TURBO_COOLDOWN },
+  pedal: { icon: "🚲", name: "こぐ", accent: "#2fb36a", wait: () => 0 },
   sword: { icon: "🗡️", name: "けん", accent: "#2f8cff", wait: (p) => p.swordWait / SWORD_WAIT },
+};
+// The jump button also changes its job while flying and cycling.
+const JUMP_ACTIONS = {
+  jump: ["⬆", "ジャンプ"],
+  fly: ["🕊️", "パタパタ"],
+  bike: ["🚲", "こぐ"],
 };
 const STAGE_HINT_SECONDS = 4.5;
 
@@ -124,7 +131,18 @@ export function createHud(audio) {
     lastAbilityReady = ready;
   }
 
-  // A small meter for the current event: bites left, snowball size, hearts or balance.
+  function updateJump(p) {
+    const button = $("jump-button");
+    const action = p.vehicle === "bike" ? "bike" : p.move === "fly" && !p.vehicle ? "fly" : "jump";
+    if (button.dataset.action === action) return;
+    button.dataset.action = action;
+    const [icon, name] = JUMP_ACTIONS[action];
+    $("jump-icon").textContent = icon;
+    $("jump-name").textContent = name;
+    button.setAttribute("aria-label", name);
+  }
+
+  // A small meter for the current event: bites left, snowball size, hearts, balance or pedal speed.
   function updateMeter(p) {
     const meter = $("event-meter");
     const info = meterInfo(p);
@@ -140,6 +158,8 @@ export function createHud(audio) {
       const side = p.balance > 0.25 ? "← ひだりへ！" : p.balance < -0.25 ? "みぎへ！ →" : "いいバランス！";
       return { kind: Math.abs(p.balance) > 0.6 ? "balance danger" : "balance", label: side, fill: 0.5 + p.balance * 0.45 };
     }
+    if (p.vehicle === "bike") return { kind: p.pedal > 0.8 ? "fast" : "", label: p.pedal > 0.8 ? "🚲 さいこうそく！" : "🚲 れんだで こごう！", fill: p.pedal };
+    if (p.move === "handstand" && !p.steady) return { kind: "label-only", label: "🙃 ← と → が はんたい！", fill: 0 };
     if (p.state === "eating") return { label: "🍩 もぐもぐ！", fill: p.tasks[p.taskId]?.amount ?? 0 };
     const snow = race.course.tasks.find((t) => t.type === "snow");
     const ball = snow && p.tasks[snow.id];
@@ -210,6 +230,7 @@ export function createHud(audio) {
     }
     // Buttons.
     updateAbility(p);
+    updateJump(p);
     const itemSpan = $("item-icon");
     const itemName = p.itemSpin > 0 ? Object.keys(ITEMS)[Math.floor(p.itemSpin * 20) % 10] : p.item;
     itemSpan.textContent = itemName ? ITEMS[itemName].icon : "・";
@@ -219,6 +240,8 @@ export function createHud(audio) {
     const help = $("status-help");
     updateMeter(p);
     let text = stageHint(p, dt);
+    // Walking on the clouds means the wings are not in use yet.
+    if (p.move === "fly" && p.grounded && !p.vehicle) text = "🕊️ ジャンプを ポンポン タップすると とべるよ！";
     if (p.state === "sleep") text = "💤 すやすや… ジャンプを れんだで はやく おきよう！";
     else if (p.state === "eaten") text = "🦁 もぐもぐ… ジャンプを れんだで ぬけだそう！";
     else if (p.state === "respawn") text = "チェックポイントから もういちど！";

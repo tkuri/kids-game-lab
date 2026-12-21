@@ -295,6 +295,7 @@ const SOUND_FOR = {
   change: "change", bomb: "bomb", slip: "slip", barrier: "barrier", updraft: "superJump",
   turbo: "boost", board: "board", swing: "swing", clang: "clang", swordHit: "clang", knightDown: "knightDown",
   dropout: "knightDown", stroke: "stroke", bite: "bite", taskDone: "shortcut", snowBody: "checkpoint", topple: "slip",
+  flap: "flap", ring: "ring", pin: "pin", pedal: "pedal", bigBounce: "superJump",
 };
 
 function onRaceEvents(race, events) {
@@ -303,7 +304,7 @@ function onRaceEvents(race, events) {
     const r = race.racers[e.id];
     const mine = e.id === 0;
     const near = r && Math.hypot(r.x - player.x, r.z - player.z) < 22;
-    if (SOUND_FOR[e.type] && (mine || (near && e.type !== "jump"))) audio.play(SOUND_FOR[e.type]);
+    if (SOUND_FOR[e.type] && (mine || (near && !["jump", "flap", "pedal"].includes(e.type)))) audio.play(SOUND_FOR[e.type]);
     if (e.type === "land" && mine && (e.impact || 0) < -10) audio.play("land");
     if (!mine) {
       if (e.type === "chomp" && e.victim === 0) hud.banner(`${r.name}の ライオンに ぱっくん された！`, "bad");

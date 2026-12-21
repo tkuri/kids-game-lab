@@ -135,3 +135,42 @@ test("動物レース: ぜんぶいり アスレチック swaps the action butto
   await expect(page.locator(".big-place")).toBeVisible({ timeout: 40_000 });
   expect(errors).toEqual([]);
 });
+
+test("動物レース: とんで こいで アスレチック turns the jump button into wings and pedals", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  await page.goto("/games/doubutsu-race/?debug=1");
+  await page.locator('[data-act="pickMode:race"]').click();
+  await page.locator('[data-act="animalNext"]').click();
+  await page.locator('[data-act="selectCourse:tonde"]').click();
+  await expect(page.locator(".course-card.on")).toContainText("とんで こいで");
+  await expect(page.locator("#jump-name")).toHaveText("ジャンプ");
+
+  // A person flies: put the player on the clouds and tap the space key.
+  await page.goto("/games/doubutsu-race/?debug=1&start=race&mode=free&course=tonde&animal=dog&skip=1");
+  await expect.poll(() => game(page, () => window.__game.app.race.phase), { timeout: 8_000 }).toBe("go");
+  const place = (move) => page.evaluate((name) => {
+    const { race } = window.__game.app;
+    const course = race.course;
+    const z = name === "bike" ? course.rides[0].z0 + 1 : course.moves.find((m) => m.move === name).z0 + 9;
+    Object.assign(race.racers[0], { x: 0, y: 0, z, vx: 0, vy: 0, vz: 0 });
+  }, move);
+  await place("fly");
+  await expect(page.locator("#jump-name")).toHaveText("パタパタ");
+  await expect(page.locator("#status-help")).toContainText("ポンポン タップ");
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Space", { delay: 60 });
+    await page.waitForTimeout(140);
+  }
+  expect(await game(page, () => window.__game.app.race.racers[0].y)).toBeGreaterThan(0.5);
+  await place("bike");
+  await expect(page.locator("#jump-name")).toHaveText("こぐ");
+  await expect(page.locator("#ability-name")).toHaveText("こぐ");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Space", { delay: 40 });
+  expect(await game(page, () => window.__game.app.race.racers[0].pedal)).toBeGreaterThan(0.2);
+
+  // The AI drives the last part to the goal.
+  await page.goto("/games/doubutsu-race/?debug=1&start=race&course=tonde&animal=dog&ai=1&seed=3&skip=68");
+  await expect(page.locator(".big-place")).toBeVisible({ timeout: 40_000 });
+  expect(errors).toEqual([]);
+});

@@ -24,7 +24,7 @@ export function buildScenery(group, course, theme, quality) {
   const dry = course.theme === "savanna";
   const jungle = course.theme === "jungle";
   const sweet = course.theme === "sweets";
-  const grand = course.theme === "grand";
+  const grand = course.theme === "grand" || course.theme === "sky";
   const arena = course.theme === "arena";
   const ball = new THREE.SphereGeometry(1, low ? 6 : 10, low ? 4 : 7);
   const small = new THREE.SphereGeometry(1, 6, 4);

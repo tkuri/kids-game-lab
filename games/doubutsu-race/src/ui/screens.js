@@ -18,6 +18,7 @@ const COURSE_PICS = {
   savanna: ["🦒", "linear-gradient(#ffd27a, #e8a24a)"],
   sweets: ["🍩", "linear-gradient(#ffc2e2, #ff8fc7)"],
   zenbu: ["🚗🗡️⛰️⛵⛄", "linear-gradient(100deg, #9be15d, #ffd27a 35%, #6bb8ff 65%, #eaf5ff)"],
+  tonde: ["🔨🕊️🤸🙃🚲", "linear-gradient(100deg, #8fb8ff, #ffd0e6 50%, #8be0a0)"],
 };
 
 export const MODE_INFO = {
@@ -484,6 +485,7 @@ export function showHelp(target, actions) {
           <div class="help-card"><b>🏁 ルール</b><br>アスレチックを こえて ゴールを めざそう。おちても チェックポイントから すぐ もどれるよ。ジャンプは ながく おすと たかく とぶ。<br>みちが わかれる ところは かんばんを みてね。どうぶつごとに とくいな みちが あるよ！</div>
           <div class="help-card"><b>🐾 とくぎ</b><br>🐰 うさぎ：くうちゅうで もう1かい ジャンプ。Zで ちょうジャンプ<br>🦁 ライオン：Zで まえの ライバルを ぱっくん！ ボールも たべる<br>🐆 チーター：Zで ちょうこうそくダッシュ<br>🐶 いぬ：Zで ねむねむウェーブ。しかけも ねむる。ためると コースじゅう<br>🐱 ねこ：🐾の かべに むかって すすむと のぼれる。Zで とびつき</div>
           <div class="help-card"><b>🎪 ぜんぶいり アスレチック</b><br>🗡️ けん：Z（とくぎボタン）で ナイトを たおすと とびらが ひらく<br>🚗⛵ くるま・ふね：Zで ターボ　🍩 たべもの：ジャンプを れんだ<br>🏊 およぐ：ジャンプを リズムよく　🎪 つなわたり：かたむいたら はんたいへ ←→<br>⛄ ゆきだるま：ふわふわの ゆきを とおると はやく おおきくなる</div>
+          <div class="help-card"><b>🕊️ とんで こいで アスレチック</b><br>🕊️ はね：ジャンプを ポンポン タップして とぶ（タップしないと とべない）<br>🤸 でんぐりがえし：ピンに あたると スピードアップ<br>🙃 さかだち：← と → が はんたい（あんしん モードなら そのまま）<br>⏫ トランポリン：おりる ときに ジャンプで もっと たかく<br>🚲 じてんしゃ：ジャンプを れんだすると はやい</div>
           <div class="help-card"><b>🎁 アイテム</b><br>${items}</div>
         </div>
         <div class="row end" style="margin-top:12px"><button class="btn go" data-act="closeHelp" autofocus>わかった！</button></div>
