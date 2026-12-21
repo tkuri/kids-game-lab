@@ -209,6 +209,21 @@ export function findSpot(base, def, f, x0, x1) {
 
 // ---------- rooms and walls ----------
 
+export const ROOM_NAME_MAX = 12;
+
+// Room names are typed by the player. An empty name means "decide from the furniture".
+export function cleanRoomName(name) {
+  if (typeof name !== 'string') return '';
+  return [...name.replace(/\s+/g, ' ').trim()].slice(0, ROOM_NAME_MAX).join('').trim();
+}
+
+export function renameRoom(base, id, name) {
+  const room = base?.rooms[id];
+  if (!room) return { ok: false, reason: 'へやが みつからないよ' };
+  room.name = cleanRoomName(name);
+  return { ok: true, name: room.name };
+}
+
 export function makeRoom(base, f, b) {
   if (base.grid[f]?.[b] !== TUNNEL) return { ok: false, reason: 'トンネルを へやに できるよ' };
   const left = roomIdAt(base, f, b - 1);
@@ -255,6 +270,8 @@ export function mergeRooms(base, f, b) {
   const r = roomIdAt(base, f, b);
   if (!l || !r || l === r) return { ok: false, reason: 'となりの へやと つなげられるよ' };
   for (let x = b; x < colsOf(base) && base.grid[f][x] === r; x++) base.grid[f][x] = l;
+  // The left room survives, but a name given to the right one must not vanish.
+  if (!base.rooms[l].name) base.rooms[l].name = base.rooms[r].name;
   if (!roomBlocks(base, r).length) delete base.rooms[r];
   const door = base.secretDoors.findIndex((d) => d.f === f && d.b === b);
   let refund = false;

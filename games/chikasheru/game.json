@@ -6,7 +6,7 @@
   "age": { "minGrade": 2, "note": "ひらがなを たくさん よむよ" },
   "author": "原案: こどもチーム",
   "status": "playable",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "themeColor": "#c98d58",
   "entry": "index.html",
   "thumbnail": "assets/thumbnail.webp",

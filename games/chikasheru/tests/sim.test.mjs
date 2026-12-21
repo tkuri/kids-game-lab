@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createState } from '../src/sim/state.js';
 import {
-  canDig, dig, contentAt, cavePlacements, makeRoom, splitRoom, mergeRooms, wallState, placeItem, moveItem,
+  canDig, dig, contentAt, cavePlacements, makeRoom, renameRoom, splitRoom, mergeRooms, wallState, placeItem, moveItem,
   removeItem, canPlace, placeConnector, findPath, segments, roomIdAt, hintAt, digHits,
 } from '../src/sim/base.js';
 import {
   buyFurniture, giveFind, finishJob, jobPay, sleep, checkMissions, buildRoom, buyTool, talk, hearts,
   requestFor, completeRequest, cook, craft, plant, harvest, sellTreasure, inviteFriend,
 } from '../src/sim/progress.js';
-import { roomStats, baseLevel, roomPurpose } from '../src/sim/score.js';
+import { roomStats, baseLevel, roomName, roomPurpose } from '../src/sim/score.js';
 import { repairState, exportText, importText, loadSlot, writeSlot, slotKey } from '../src/sim/save.js';
 import { FURNITURE } from '../src/data/catalog.js';
 import { START_BLOCKS, CAVES } from '../src/data/world.js';
@@ -26,6 +26,34 @@ test('はじめの へや: 原案の家具が すべて おける場所にある
   for (const id of ['bed_small', 'table', 'chair', 'lamp_table', 'chest']) assert.ok(ids.includes(id), id);
   const again = repairState(JSON.parse(JSON.stringify(s)));
   assert.equal(again.base.items.length, s.base.items.length, '保存しなおしても家具が減らない');
+});
+
+test('へやの なまえ: つける・おまかせに もどす・保存しても のこる', () => {
+  const s = createState('normal', 42);
+  assert.equal(roomName(s, 1), 'しんしつ', 'なまえが ないときは かぐから きまる');
+  assert.equal(renameRoom(s.base, 1, '  ミミの   おしろ ').name, 'ミミの おしろ');
+  assert.equal(roomName(s, 1), 'ミミの おしろ');
+  assert.equal(roomName(repairState(JSON.parse(JSON.stringify(s))), 1), 'ミミの おしろ');
+  assert.equal(renameRoom(s.base, 1, '🐰'.repeat(20)).name, '🐰'.repeat(12), '12もじで きれて 絵文字は こわれない');
+  renameRoom(s.base, 1, '　');
+  assert.equal(roomName(s, 1), 'しんしつ');
+  assert.equal(renameRoom(s.base, 999, 'なし').ok, false);
+  const broken = JSON.parse(JSON.stringify(s));
+  broken.base.rooms[1].name = 123;
+  assert.equal(roomName(repairState(broken), 1), 'しんしつ', 'こわれた なまえは おまかせに もどす');
+});
+
+test('へやの なまえ: つなげても きえず、どうくつを おまかせに しても からに ならない', () => {
+  const s = createState('normal', 42);
+  const wall = START_BLOCKS[1];
+  const right = splitRoom(s.base, 0, wall).room;
+  renameRoom(s.base, right, 'おやつべや');
+  assert.ok(mergeRooms(s.base, 0, wall).ok);
+  assert.equal(roomName(s, 1), 'おやつべや');
+  s.base.items = [];
+  s.base.rooms[1].cave = CAVES[0].id;
+  renameRoom(s.base, 1, '');
+  assert.equal(roomName(s, 1), CAVES[0].name);
 });
 
 test('ほる: となりからしか ほれず、道具の かたさが ある', () => {

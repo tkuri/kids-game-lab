@@ -12,12 +12,13 @@ import { roomName } from '../sim/score.js';
 import { addToCollection, ownedCount } from '../sim/state.js';
 import {
   drawBase, tileFromWorld, SURF, PITCH, worldWidth, SKY_WORLD_H, groundOfSky, ROOM_H, roomTop, floorY, BLOCK_W,
+  roomPlateAt,
 } from '../render/base-view.js';
 import { TILE } from '../render/paint.js';
 import { sfx } from '../audio.js';
 import { $, el, toast, openPanel, closePanel, button, itemThumb, panelOpen } from '../ui.js';
 import { useItem, PLAY_LABEL, flyHouse, noticeSky } from './activities.js';
-import { openRoomStyle } from '../panels/room.js';
+import { openRoomName, openRoomStyle } from '../panels/room.js';
 import { openPetPanel } from '../panels/pets.js';
 import { snapshotPhoto } from '../panels/menu.js';
 
@@ -592,7 +593,10 @@ export function baseScene(app, place = 'base') {
       const span = roomSpan(B(), selectedRoom);
       if (!span) return hideFloat();
       const p = toScreen((span.x0 + span.x1) / 2 * TILE, roomTop(span.f) + 10);
-      box.replaceChildren(el('button', { type: 'button', onclick: () => openStyle(selectedRoom), 'data-tool': 'room' }, el('b', {}, '🖌'), `${roomName(s, selectedRoom)}の スタイル`));
+      box.replaceChildren(
+        el('button', { type: 'button', onclick: () => openName(selectedRoom), 'data-tool': 'room-name' }, el('b', {}, '✏️'), 'なまえ'),
+        el('button', { type: 'button', onclick: () => openStyle(selectedRoom), 'data-tool': 'room' }, el('b', {}, '🖌'), `${roomName(s, selectedRoom)}の スタイル`),
+      );
       box.hidden = false;
       box.style.left = `${Math.max(120, Math.min(app.w - 120, p.x))}px`;
       box.style.top = `${Math.max(150, p.y + 40)}px`;
@@ -684,12 +688,24 @@ export function baseScene(app, place = 'base') {
         b('✔', 'おわり', () => setMode('play'), 'on', 'done'),
         b('↶', 'もどす', () => doUndo(), '', 'undo'),
         b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
-        mode === 'edit' ? b('🖌', 'へやの いろ', () => {
-          const id = roomAtTile(B(), Math.max(0, player.f), Math.floor(player.x)) || roomIds(B())[0];
-          openStyle(id);
-        }, '', 'room-style') : b('🔐', 'ひみつのとびら', () => toast('へやと へやの あいだの ✕ を タップして つけられるよ'), '', 'secret'),
+        ...(mode === 'edit' ? [
+          b('🖌', 'へやの いろ', () => openStyle(currentRoom()), '', 'room-style'),
+          b('✏️', 'へやの なまえ', () => openName(currentRoom()), '', 'room-name'),
+        ] : [b('🔐', 'ひみつのとびら', () => toast('へやと へやの あいだの ✕ を タップして つけられるよ'), '', 'secret')]),
       );
     }
+  }
+
+  // The room picked in edit mode, or else the one the player stands in.
+  function currentRoom() {
+    return selectedRoom || roomAtTile(B(), Math.max(0, player.f), Math.floor(player.x)) || roomIds(B())[0];
+  }
+
+  function openName(id) {
+    openRoomName(app, id, () => {
+      app.after();
+      if (mode === 'edit') showFloat();
+    }, pushUndo);
   }
 
   function openStyle(id) {
@@ -720,6 +736,11 @@ export function baseScene(app, place = 'base') {
   function tapPlay(w) {
     const s = S();
     const { f, tx, ty, inRoom } = tileFromWorld(w.x, w.y);
+    const named = roomPlateAt(s, B(), w.x, w.y);
+    if (named) {
+      openName(named);
+      return;
+    }
     // Surface: back to town.
     if (sky ? w.y > floorY(B().grid.length - 1) + 10 : w.y < SURF) {
       walkOut();
@@ -966,6 +987,11 @@ export function baseScene(app, place = 'base') {
       refreshTray();
       return;
     }
+    const named = roomPlateAt(S(), B(), w.x, w.y);
+    if (named) {
+      openName(named);
+      return;
+    }
     if (!inRoom || f < 0) {
       selected = null;
       selectedRoom = null;
@@ -1157,7 +1183,6 @@ export function baseScene(app, place = 'base') {
         t: app.t,
         night: isNight(s),
         reduced: app.settings.reduced,
-        labels: sky || overview || mode !== 'play' || cam.z < 0.8,
         mode,
         selected: mode === 'edit' ? selected : null,
         ghost: drag?.ghost || null,

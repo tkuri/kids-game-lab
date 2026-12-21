@@ -443,6 +443,37 @@ function drawRoomBack(ctx, base, run, f, t, opts) {
   }
 }
 
+// The name plate above a room, in world pixels. Drawing and tapping share this shape.
+export function roomPlate(state, run, f) {
+  const x0 = run.b0 * BLOCK_W;
+  const x1 = (run.b1 + 1) * BLOCK_W;
+  const name = roomName(state, run.v);
+  const w = Math.min(x1 - x0 - 12, name.length * 15 + 44);
+  return { id: run.v, name, x: (x0 + x1) / 2 - w / 2, y: roomTop(f) - 29, w, h: 27 };
+}
+
+export function roomPlateAt(state, base, wx, wy) {
+  const pad = 6;
+  for (let f = 0; f < base.grid.length; f++) {
+    for (const run of roomRuns(base, f)) {
+      if (run.v <= 0) continue;
+      const p = roomPlate(state, run, f);
+      if (wx >= p.x - pad && wx <= p.x + p.w + pad && wy >= p.y - pad && wy <= p.y + p.h + pad) return p.id;
+    }
+  }
+  return null;
+}
+
+function drawPencil(ctx, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI / 4);
+  box(ctx, -2.5, -8, 5, 3, 1, '#ff8fb5', null);
+  box(ctx, -2.5, -5, 5, 8, 0, '#ffb93d', null);
+  poly(ctx, [[-2.5, 3], [2.5, 3], [0, 8]], '#6b4335', null);
+  ctx.restore();
+}
+
 function drawRoomFront(ctx, state, base, run, f, t, opts) {
   const x0 = run.b0 * BLOCK_W;
   const x1 = (run.b1 + 1) * BLOCK_W;
@@ -460,16 +491,17 @@ function drawRoomFront(ctx, state, base, run, f, t, opts) {
       ctx.globalAlpha = 1;
     }
   }
-  // Room label
-  if (opts.labels) {
-    const name = roomName(state, run.v);
-    const w = Math.min(x1 - x0 - 12, name.length * 15 + 26);
-    const center = (x0 + x1) / 2;
-    const edge = { neon: '#9044ee', blue: '#2777d8', pink: '#ee508d', stars: '#7053ca' }[room.light] || '#b7662a';
-    box(ctx, center - w / 2 - 2, top - 29, w + 4, 27, 14, '#fff5df', '#572b39', 2);
-    box(ctx, center - w / 2, top - 27, w, 23, 12, '#fff9eb', edge, 3);
-    text(ctx, name, center, top - 15, { size: Math.min(15, (w - 10) / name.length), color: '#452235', weight: 900 });
-  }
+  drawRoomPlate(ctx, roomPlate(state, run, f), room);
+}
+
+function drawRoomPlate(ctx, plate, room) {
+  const { name, x, y, w } = plate;
+  const edge = { neon: '#9044ee', blue: '#2777d8', pink: '#ee508d', stars: '#7053ca' }[room.light] || '#b7662a';
+  box(ctx, x - 2, y, w + 4, 27, 14, '#fff5df', '#572b39', 2);
+  box(ctx, x, y + 2, w, 23, 12, '#fff9eb', edge, 3);
+  // The pencil tells the player that the plate can be tapped to rename the room.
+  text(ctx, name, x + (w - 14) / 2, y + 14, { size: Math.min(15, (w - 28) / name.length), color: '#452235', weight: 900 });
+  drawPencil(ctx, x + w - 14, y + 13);
 }
 
 function drawWallsAndDoors(ctx, base, f, opts) {
@@ -690,7 +722,7 @@ function drawSkySection(ctx, state, base, { night, view }) {
 // ---------- the whole scene ----------
 
 /**
- * opts: t, night, reduced, labels, mode ('play'|'edit'|'build'), selected (uid), ghost {def,f,x,y,ok,color},
+ * opts: t, night, reduced, mode ('play'|'edit'|'build'), selected (uid), ghost {def,f,x,y,ok,color},
  * actors [{kind:'person'|'pet', ...}], trail, ride, digTarget, hoverBlock
  */
 function visible(view, x, y, w, h) {

@@ -3,7 +3,7 @@ import { FURNITURE, CONNECTORS } from '../data/catalog.js';
 import { BLOCK_TILES, PETS } from '../data/world.js';
 import { createState, SAVE_VERSION } from './state.js';
 import { extendLadders } from './sky.js';
-import { colsOf, canPlace, canPlaceConnector, segmentAt } from './base.js';
+import { cleanRoomName, colsOf, canPlace, canPlaceConnector, segmentAt } from './base.js';
 import { carById, CAR_COLORS } from '../data/cars.js';
 import { clampTownX } from './town.js';
 import { FLIGHT_HEIGHT } from './flight.js';
@@ -35,6 +35,7 @@ function repairBase(base, fresh, inv) {
   if (!Array.isArray(grid) || grid.length !== fresh.grid.length || grid.some((row) => !Array.isArray(row) || row.length !== colsOf(fresh))) throw new Error('bad grid');
   for (const row of grid) for (let b = 0; b < colsOf(fresh); b++) row[b] = Number.isInteger(row[b]) ? row[b] : 0;
   for (const row of grid) for (let b = 0; b < colsOf(fresh); b++) if (row[b] > 0 && !isObj(base.rooms[row[b]])) base.rooms[row[b]] = { wall: 'cream', floor: 'wood', light: 'warm', name: '' };
+  for (const room of Object.values(base.rooms).filter(isObj)) room.name = cleanRoomName(room.name);
   const maxId = Math.max(1, ...grid.flat());
   base.nextRoom = Math.max(Number(base.nextRoom) || fresh.nextRoom, maxId + 1);
   // Re-place items one by one; anything that no longer fits goes back to storage.

@@ -1,6 +1,6 @@
 // Room ratings and base growth. Ratings only ever add; nothing is "wrong" to place.
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, STAT_KEYS, THEME_AXIS, THEMES } from '../data/catalog.js';
-import { BASE_LEVELS } from '../data/world.js';
+import { BASE_LEVELS, CAVES } from '../data/world.js';
 import { roomIds, roomSpan, roomBlocks, deepestFloor } from './base.js';
 import { baseOfRoom, createSkyBase } from './sky.js';
 
@@ -47,7 +47,7 @@ export function roomPurpose(state, id) {
   if ((themes.magic || 0) >= 3 && bestCount < 2) return { id: 'magic', name: 'まほうのへや' };
   if (best) return { id: best, name: PURPOSES.find((p) => p[0] === best)[1] };
   const room = baseOfRoom(state, id)?.rooms[id];
-  if (room?.cave) return { id: 'cave', name: room.name };
+  if (room?.cave) return { id: 'cave', name: CAVES.find((c) => c.id === room.cave)?.name || 'どうくつ' };
   if (items.some((it) => ['sofa', 'table', 'sofa_heart', 'ice_sofa'].includes(it.id))) return { id: 'living', name: 'リビング' };
   return { id: 'room', name: 'へや' };
 }

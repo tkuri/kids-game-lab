@@ -286,3 +286,50 @@ test("ちかしぇる: buy a car, drive faster than walking and keep it after di
   expect(await app(page, () => window.__chika.state.garage.current)).toBe("wagon");
   expect(errors).toEqual([]);
 });
+
+test("ちかしぇる: name a room from its plate, change it while decorating, undo and keep it after reload", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  const action = (name) => page.locator('#bar [data-action="' + name + '"]');
+  const screenshot = (name) => page.screenshot({ path: testInfo.outputPath(name + ".png") });
+  const name = () => app(page, () => window.__chika.state.base.rooms[1].name);
+  // The start room spans blocks 4-6; its plate sits just above the ceiling.
+  const plate = () => app(page, () => window.__chika.scenes.base.debug.toScreen(5.5 * 144, 246 - 15));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/games/chikasheru/?seed=11&mute=1&reduced=1");
+  await action("はじめから").click();
+  await page.waitForTimeout(700);
+  await screenshot("plate-default");
+
+  await page.locator("#world").click({ position: await plate() });
+  await expect(page.locator("#panel-title")).toHaveText("へやの なまえ");
+  await screenshot("name-panel");
+  await page.locator("#room-name").fill("ミミの おしろ");
+  await page.locator("#room-name").press("Enter");
+  await expect(page.locator("#panel")).toBeHidden();
+  expect(await name()).toBe("ミミの おしろ");
+  await screenshot("plate-named");
+
+  await action("edit").click();
+  await screenshot("edit-bar");
+  await action("room-name").click();
+  await page.getByRole("button", { name: "ないしょの へや" }).click();
+  await expect(page.locator("#panel")).toBeHidden();
+  expect(await name()).toBe("ないしょの へや");
+  await action("undo").click();
+  expect(await name()).toBe("ミミの おしろ");
+
+  await app(page, () => window.__chika.save(true));
+  await page.reload();
+  await action("つづきから").click();
+  await expect.poll(name).toBe("ミミの おしろ");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(700);
+  await screenshot("plate-desktop");
+  await action("overview").click();
+  await page.waitForTimeout(700);
+  await screenshot("plate-overview");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(500);
+  await screenshot("plate-landscape");
+  expect(errors).toEqual([]);
+});
