@@ -109,7 +109,7 @@ export const COURSES = {
       return S.goal(b, z);
     },
   },
-  // Drawn by a child as one long snake of events (design/stage-note-athletic.jpg), in the same order.
+  // Drawn by a child as one long snake of events, in the same order.
   zenbu: {
     id: "zenbu",
     name: "ぜんぶいり アスレチック",
