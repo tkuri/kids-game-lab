@@ -1,155 +1,43 @@
 // Characters: the heroine (ponytail + big smile from the child's drawing), shopkeepers with hats,
 // town friends and pets. Everything is drawn from shapes so outfits and colours can change.
-import { OUT, gradient, shade, circ, ell, box, line, poly, heart, star, sparkle, glow, paint } from './paint.js';
+import { OUT, gradient, shade, shape, circ, ell, box, line, poly, heart, star, sparkle, glow, paint } from './paint.js';
+import { drawBackHair, drawFrontHair, drawHairOverBody } from './hair.js';
+import { garmentOf, garmentColor } from './outfits.js';
 
 const SKIN = '#ffe0c8';
+const SHOE_COLORS = { sneakers: '#f26d7d', loafers: '#6b3f2e', boots: '#8a5a3c', ribbon: '#f6a5c0', rocket: '#8cc8f2' };
 
 function legs(ctx, pose, look) {
   const swing = pose.action === 'walk' ? Math.sin(pose.phase) * 7 : 0;
-  const shoe = { sneakers: '#f26d7d', boots: '#8a5a3c', ribbon: '#f6a5c0', rocket: '#8cc8f2' }[look.shoes] || '#f26d7d';
-  const sock = look.outfit === 'swim' ? SKIN : '#fff8ee';
+  const shoe = SHOE_COLORS[look.shoes] || SHOE_COLORS.sneakers;
+  const wear = garmentOf(look).legs?.(garmentColor(look));
+  const sock = wear === 'skin' ? look.skin || SKIN : wear || '#fff8ee';
   for (const [dx, sw] of [[-7, swing], [7, -swing]]) {
     box(ctx, dx - 4 + sw * 0.4, -20, 8, 16, 3, sock);
     const x = dx + sw * 0.6;
-    if (look.shoes === 'boots') box(ctx, x - 5, -12, 10, 10, 3, shoe);
+    if (look.shoes === 'boots') {
+      box(ctx, x - 5, -14, 10, 11, 3, shoe);
+      line(ctx, x - 4, -11, x + 4, -11, '#ffe6bf', 1.8);
+    }
     box(ctx, x - 6, -7, 14, 8, 4, shoe);
-    line(ctx, x - 4, -1, x + 5, -1, '#fff5d9', 1.6);
+    line(ctx, x - 4, -1, x + 5, -1, look.shoes === 'loafers' ? '#3f2218' : '#fff5d9', 1.6);
     line(ctx, x + 1, -5, x + 3, -5, '#ffffffbb', 1.5);
-    if (look.shoes === 'ribbon') heart(ctx, dx + sw * 0.6, -5, 2.4, '#fff', null);
-    if (look.shoes === 'rocket') glow(ctx, dx + sw * 0.6, 2, 8, '#8cf6ff', 0.6);
-  }
-}
-
-// Only constant paths are cached. Pose and colour stay independent.
-const silhouettes = new Map();
-
-function shape(ctx, d, fill, stroke = OUT, width = 1.8) {
-  if (!silhouettes.has(d)) silhouettes.set(d, new Path2D(d));
-  const path = silhouettes.get(d);
-  ctx.fillStyle = fill;
-  ctx.fill(path);
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = width;
-    ctx.stroke(path);
-  }
-}
-
-// Keep the hue and deepen saturation in the shadow of pastel hair.
-function hairShadow(color) {
-  const rgb = color.slice(1).match(/../g).map(v => parseInt(v, 16));
-  const low = Math.min(...rgb);
-  const high = Math.max(...rgb);
-  const offset = Math.min(low * 0.38, (high - low) * 0.45);
-  return 'rgb(' + rgb.map(v => Math.round(v * 0.92 - offset)).join(',') + ')';
-}
-
-function hairPaint(ctx, c) {
-  return gradient(ctx, 0, -98, 0, 52, shade(c, 0.16), c, hairShadow(c));
-}
-
-function backHair(ctx, look, pose) {
-  const c = look.hairColor;
-  const fill = hairPaint(ctx, c);
-  const twin = look.hair === 'twin';
-  if (twin || look.hair === 'pony' || look.hair === 'side') {
-    const sway = Math.sin(pose.t * 3 + (pose.action === 'walk' ? pose.phase : 0)) * 0.09;
-    for (const side of twin ? [-1, 1] : [look.hair === 'side' ? -1 : 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      ctx.translate(-16, twin ? -80 : -87);
-      ctx.rotate(sway * side);
-      if (twin) ctx.scale(0.79, 0.78);
-      shape(ctx, 'M5 4 C-4 -18 -32 -8 -29 19 C-27 31 -14 37 -25 48 Q-30 52 -34 47 Q-31 60 -18 53 Q-20 60 -28 61 C-9 68 -4 47 -10 32 Q-19 8 5 4Z',
-        gradient(ctx, -29, 2, 15, 44, shade(c, 0.18), c, hairShadow(c)));
-      shape(ctx, 'M-28 18 Q-30 -7 -10 -5 Q-22 -2 -24 15Z', '#ffcf9e88', null);
-      shape(ctx, 'M-22 23 Q-4 42 -20 51 Q-11 42 -22 23', '#ffffff40', null);
-      ell(ctx, -2, 0, 5, 7, look.acc === 'ribbon' ? '#f26d9a' : '#ffcd54');
-      ctx.restore();
+    if (look.shoes === 'loafers') line(ctx, x - 1, -4, x + 5, -4, '#ffd35a', 1.6);
+    if (look.shoes === 'ribbon') heart(ctx, x + 1, -5, 3, '#fff', null);
+    if (look.shoes === 'rocket') {
+      line(ctx, x - 5, -4, x + 6, -4, '#ff9f43', 2);
+      glow(ctx, x, 2, 8, '#8cf6ff', 0.6);
     }
-  }
-  if (look.hair === 'long') {
-    shape(ctx, 'M-27 -70 Q0 -112 27 -70 Q26 -40 34 -28 Q24 -20 19 -26 Q0 -17 -19 -26 Q-31 -21 -34 -30 Q-27 -36 -27 -70Z', fill);
-  }
-  if (look.hair === 'bun') {
-    ell(ctx, -5, -96, 14, 12, hairPaint(ctx, c));
-    shape(ctx, 'M-16 -98 Q-13 -108 -1 -106 Q-11 -102 -16 -98', '#ffdeb57a', null);
-  }
-  if (look.hair !== 'bald') ell(ctx, -1, -70, 28, 27, fill);
-}
-
-function outfitBody(ctx, look, pose) {
-  const col = look.outfitColor || '#fff4e6';
-  const dark = shade(col, -0.18);
-  const o = look.outfit;
-  if (o === 'dress' || o === 'gown') {
-    const wide = o === 'gown' ? 30 : 22;
-    poly(ctx, [[-12, -44], [12, -44], [wide, -14], [-wide, -14]], col);
-    if (o === 'gown') {
-      for (let i = -2; i <= 2; i++) circ(ctx, i * 12, -14, 6, shade(col, 0.3), OUT, 1.2);
-      star(ctx, 0, -38, 4, '#ffe27a', OUT, 1);
-    } else {
-      line(ctx, -18, -20, 18, -20, '#fff', 3);
-      heart(ctx, 0, -36, 3.5, '#fff', null);
-    }
-    return;
-  }
-  if (o === 'swim') {
-    box(ctx, -13, -42, 26, 24, 8, col);
-    for (let i = -1; i <= 1; i++) circ(ctx, i * 8, -30, 2.2, '#fff', null);
-    return;
-  }
-  // Tops with pants or shorts.
-  const pants = { overall: col, explorer: '#a0855b', future: '#2c3048', pajama: col, jacket: '#3c4a6b' }[o] || '#7d6aa8';
-  for (const x of [-14, 0]) {
-    box(ctx, x, -25, 14, 12, 3, pants);
-    line(ctx, x + 2, -16, x + 12, -16, shade(pants, 0.3), 1.5);
-  }
-  if (o === 'hoodie') {
-    box(ctx, -15, -46, 30, 26, 9, col);
-    box(ctx, -14, -24, 28, 5, 2, '#ffd164', OUT, 1.3);
-    shape(ctx, 'M-8 -31 H8 L11 -25 H-11Z', dark, OUT, 1);
-    star(ctx, -9, -34, 4.5, '#ffd84a', OUT, 1);
-    for (const x of [-3, 3]) line(ctx, x, -39, x + Math.sign(x), -31, OUT, 1.4);
-  } else if (o === 'overall') {
-    box(ctx, -14, -46, 28, 26, 8, '#fff8ee');
-    box(ctx, -11, -38, 22, 18, 4, col);
-    line(ctx, -9, -46, -8, -38, OUT, 2.5);
-    line(ctx, 9, -46, 8, -38, OUT, 2.5);
-    circ(ctx, -7, -36, 1.8, '#ffd84a', null);
-    circ(ctx, 7, -36, 1.8, '#ffd84a', null);
-  } else if (o === 'pajama') {
-    box(ctx, -15, -46, 30, 26, 10, col);
-    for (const [sx, sy] of [[-7, -38], [6, -30], [-2, -26]]) star(ctx, sx, sy, 3, '#fff7b0', null);
-  } else if (o === 'explorer') {
-    box(ctx, -15, -46, 30, 26, 7, '#e9dcc0');
-    box(ctx, -13, -44, 26, 20, 5, col === '#fff4e6' ? '#b48a55' : col);
-    box(ctx, -10, -36, 7, 6, 2, shade('#b48a55', -0.2), OUT, 1);
-    box(ctx, 3, -36, 7, 6, 2, shade('#b48a55', -0.2), OUT, 1);
-    line(ctx, -14, -24, 14, -24, '#6b4a2b', 3);
-  } else if (o === 'future') {
-    box(ctx, -15, -46, 30, 26, 9, col === '#fff4e6' ? '#e8eef8' : col);
-    line(ctx, -10, -40, 0, -30, '#5ef0ff', 2.5);
-    line(ctx, 0, -30, 10, -40, '#5ef0ff', 2.5);
-    circ(ctx, 0, -36, 3, '#5ef0ff', OUT, 1);
-  } else if (o === 'jacket') {
-    box(ctx, -15, -46, 30, 26, 8, '#fff8ee');
-    poly(ctx, [[-15, -44], [-3, -44], [-6, -20], [-15, -20]], col);
-    poly(ctx, [[15, -44], [3, -44], [6, -20], [15, -20]], col);
-  } else {
-    // Shop uniforms and the keepers' aprons share one shape with a star badge (from the concept art).
-    const shirt = o === 'apron' ? '#fff8ee' : '#fffdf6';
-    box(ctx, -15, -46, 30, 26, 8, shirt);
-    const apron = look.apron || col;
-    box(ctx, -11, -40, 22, 26, 5, apron);
-    line(ctx, -8, -46, -6, -40, apron, 3);
-    line(ctx, 8, -46, 6, -40, apron, 3);
-    star(ctx, -4, -33, 3.5, '#ffd84a', OUT, 1);
   }
 }
 
 function arms(ctx, look, pose) {
-  const sleeve = ['swim', 'dress'].includes(look.outfit) ? SKIN : look.outfit === 'apron' ? '#fff8ee' : look.outfitColor || '#fff4e6';
+  const garment = garmentOf(look);
+  const color = garmentColor(look);
+  const skin = look.skin || SKIN;
+  const bare = garment.sleeve === 'skin';
+  const sleeve = bare ? skin : garment.sleeve?.(color) || color;
+  const cuff = garment.cuff ? garment.cuff(color) : bare ? null : shade(sleeve, -0.09);
   const swing = pose.action === 'walk' ? Math.sin(pose.phase) * 0.6 : 0;
   let left = 0.35 + swing;
   let right = -0.35 - swing;
@@ -174,11 +62,13 @@ function arms(ctx, look, pose) {
     ctx.save();
     ctx.translate(sx, -42);
     ctx.rotate(a);
-    box(ctx, -4.5, 0, 9, 18, 4.5, sleeve === SKIN ? look.skin || SKIN : sleeve);
-    const skin = look.skin || SKIN;
+    if (garment.wide) shape(ctx, 'M-5 0 L5 0 L10 16 L-9 16Z', sleeve);
+    else box(ctx, garment.round ? -5.5 : -4.5, 0, garment.round ? 11 : 9, 18, 4.5, sleeve);
+    if (garment.cap) box(ctx, -6, -1, 12, 9, 4, color, OUT, 1.5);
+    if (garment.stripes) for (const y of [5, 10]) line(ctx, -3.6, y, 3.6, y, color, 2.4);
     circ(ctx, 0, 20, 5.4, skin, OUT, 1.6);
     circ(ctx, sx < 0 ? 4 : -4, 19, 2.3, skin, null);
-    if (sleeve !== SKIN) box(ctx, -5.5, 12, 11, 5, 2, look.outfit === 'hoodie' ? '#ffcf62' : shade(sleeve, -0.09), OUT, 1.4);
+    if (cuff && !garment.wide) box(ctx, -5.5, 12, 11, 5, 2, cuff, OUT, 1.4);
     if (pose.action === 'dig' && sx > 0) {
       // A little shovel that swings with the arm.
       line(ctx, 0, 18, 0, 40, '#8a5a3c', 3);
@@ -220,28 +110,6 @@ function face(ctx, look, pose) {
   } else {
     shape(ctx, 'M-5 -56 Q4 -58 13 -56 C12 -41 -3 -39 -5 -56Z', '#ad394e', OUT, 1.5);
     shape(ctx, 'M-2.7 -51 Q4 -54 10.7 -51 C8 -44 1 -43 -2.7 -51', '#ff9296', null);
-  }
-}
-
-function frontHair(ctx, look) {
-  const c = look.hairColor;
-  if (look.hair === 'bald') {
-    for (const x of [-25, 25]) ell(ctx, x, -70, 4, 7, c);
-    return;
-  }
-  const fill = hairPaint(ctx, c);
-  const fringe = 'M-27 -64 C-34 -106 28 -111 28 -67 Q24 -70 20 -80 L21 -74 Q16 -73 11 -74 L9 -83 L8 -74 Q2 -73 -4 -74 L-3 -82 L-7 -74 Q-11 -74 -15 -76 L-21 -62Z';
-  ctx.save();
-  ctx.translate(0, 2.3);
-  shape(ctx, fringe, '#bf593642', null);
-  ctx.restore();
-  shape(ctx, fringe, fill);
-  shape(ctx, 'M-23 -79 Q-13 -91 4 -90 L1 -86 L-9 -84 L-8 -87 L-13 -82Z M6 -90 L15 -87 L17 -84 L5 -86Z', '#ffcea65e', null);
-  shape(ctx, 'M-24 -80 Q-14 -97 4 -95 Q-14 -93 -24 -80', '#ffeacd96', null);
-  if (look.hair === 'short') {
-    shape(ctx, 'M-23 -79 Q-24 -69 -17 -60 Q-12 -69 -14 -82', fill, null);
-  } else {
-    shape(ctx, 'M-16 -81 C-14 -64 -26 -52 -14 -45 C-22 -56 -10 -63 -16 -81', fill, OUT, 1);
   }
 }
 
@@ -297,6 +165,41 @@ function accessory(ctx, look, pose) {
     poly(ctx, [[22, -84], [16, -104], [6, -90]], look.hairColor);
     poly(ctx, [[-18, -88], [-16, -98], [-11, -90]], '#f6a5c0', null);
     poly(ctx, [[18, -88], [16, -98], [11, -90]], '#f6a5c0', null);
+  }
+  if (a === 'rabbit_ears') {
+    const flop = Math.sin(pose.t * 2.4) * 0.05;
+    for (const d of [-1, 1]) {
+      ctx.save();
+      ctx.translate(d * 12, -92);
+      ctx.rotate(d * 0.2 + flop);
+      ell(ctx, 0, -17, 6.5, 18, '#fffaf5');
+      ell(ctx, 0, -15, 3, 12, '#f8b4c8', null);
+      ctx.restore();
+    }
+    shape(ctx, 'M-26 -76 Q0 -110 27 -76', null, OUT, 5.4);
+    shape(ctx, 'M-26 -76 Q0 -110 27 -76', null, '#ff9cc0', 2.8);
+  }
+  if (a === 'bear_ears' || (garmentOf(look).ears && (!a || a === 'none'))) {
+    const fur = a === 'bear_ears' ? '#c08a58' : garmentColor(look);
+    for (const d of [-1, 1]) {
+      circ(ctx, d * 19, -96, 9, fur);
+      circ(ctx, d * 19, -95, 4.6, '#ffd9b0', null);
+    }
+  }
+  if (a === 'star_clip') {
+    star(ctx, 17, -85, 8, '#ffd84a', OUT, 1.6);
+    star(ctx, 8, -92, 4.6, '#ff9cc0', OUT, 1.2);
+  }
+  if (a === 'beret') keeperHat(ctx, 'beret', '#e5586e');
+  if (a === 'straw') keeperHat(ctx, 'straw', '#f0d48a');
+  if (a === 'witch_hat') keeperHat(ctx, 'wizard', '#5a3f9c');
+  if (a === 'pirate_hat') {
+    shape(ctx, 'M-33 -84 Q-30 -101 -14 -101 Q0 -116 14 -101 Q30 -101 33 -84 Q0 -94 -33 -84Z', '#33344f');
+    shape(ctx, 'M-30 -87 Q0 -97 30 -87', null, '#ffd35a', 2);
+    circ(ctx, 0, -101, 4.6, '#fffaf0', OUT, 1.2);
+    for (const d of [-1, 1]) circ(ctx, d * 1.8, -101.6, 1, OUT, null);
+    line(ctx, -6, -94.6, 6, -97, '#fffaf0', 1.8);
+    line(ctx, 6, -94.6, -6, -97, '#fffaf0', 1.8);
   }
   if (a === 'flower') {
     for (let i = 0; i < 5; i++) circ(ctx, 18 + Math.cos(i * 1.26) * 5, -88 + Math.sin(i * 1.26) * 5, 4, '#ffb3c9', OUT, 1);
@@ -419,26 +322,29 @@ export function drawPerson(ctx, x, y, s, look, pose = {}) {
   }
   ctx.translate(0, bounce);
   if (p.action === 'sit') ctx.translate(0, 10);
-  backHair(ctx, look, p);
+  const garment = garmentOf(look);
+  const cloth = garmentColor(look);
+  drawBackHair(ctx, look, p);
+  garment.back?.(ctx, cloth, p);
   if (p.action !== 'swim' && p.action !== 'sit') legs(ctx, p, look);
   if (p.action === 'sit') {
     box(ctx, -14, -22, 12, 10, 4, '#fff8ee');
     box(ctx, 2, -22, 12, 10, 4, '#fff8ee');
   }
-  outfitBody(ctx, look, p);
+  garment.body(ctx, cloth, p, look);
   arms(ctx, look, p);
   box(ctx, -6, -48, 12, 10, 4, look.skin || SKIN, OUT, 1.5);
   if (look.outfit === 'hoodie') {
-    const cloth = look.outfitColor || '#fff4e6';
     shape(ctx, 'M0 -38 Q-17 -55 -20 -44 Q-20 -39 -1 -36 Q19 -39 19 -44 Q18 -54 0 -38Z', cloth);
-  } else if (look.outfit !== 'swim') {
+  } else if (garment.collar) {
     for (const d of [-1, 1]) {
       poly(ctx, [[0, -39], [d * 10, -45], [d * 6, -36]], '#fff8ee', OUT, 1.1);
     }
   }
   ell(ctx, 1, -42, 14, 4, '#92362738', null);
   face(ctx, look, p);
-  frontHair(ctx, look);
+  drawFrontHair(ctx, look);
+  drawHairOverBody(ctx, look);
   if (look.hat) keeperHat(ctx, look.hat, look.hatColor || '#fff');
   else accessory(ctx, look, p);
   ctx.restore();

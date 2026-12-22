@@ -5,7 +5,7 @@ import {
   BLOCK_TILES, COLS, FLOORS_DEEP, ROOM_TILES_H, START_BLOCKS, ENTRANCE_X,
   ROCKS, TREASURES, CAVES, BLUEPRINT_ORDER,
 } from '../data/world.js';
-import { rngFor, randInt } from './rng.js';
+import { rngFor, randInt, shuffle } from './rng.js';
 
 export const SOLID = 0;
 export const TUNNEL = -1;
@@ -112,6 +112,52 @@ export function contentAt(seed, f, b) {
   return { type: 'dirt' };
 }
 
+// ---------- rainbow veins ----------
+// The rainbow drill needs にじのかけら, yet the random finds above it often held none at all.
+// So every base has a few veins just above the rainbow rock, and they shine through the soil.
+export const VEIN_FLOORS = [4, 5];
+export const VEIN_COUNT = 4;
+
+// Picks solid, cave-free blocks, sharing them between the floors. Works on old, half-dug bases too.
+export function placeVeins(seed, base) {
+  const perFloor = VEIN_FLOORS.map((f) => {
+    const blocks = [];
+    for (let b = 0; b < colsOf(base); b++) if (!isOpen(base, f, b) && !caveAt(seed, f, b)) blocks.push(`${f},${b}`);
+    return shuffle(rngFor(seed, f, 733), blocks);
+  });
+  const veins = [];
+  while (veins.length < VEIN_COUNT && perFloor.some((list) => list.length)) {
+    for (const list of perFloor) if (list.length && veins.length < VEIN_COUNT) veins.push(list.pop());
+  }
+  return veins;
+}
+
+export function isVein(state, f, b) {
+  return !!state.dig?.veins?.includes(`${f},${b}`) && !isOpen(state.base, f, b);
+}
+
+// Veins that are still in the ground.
+export function veinSpots(state) {
+  return (state.dig?.veins || []).map((key) => key.split(',').map(Number))
+    .filter(([f, b]) => isVein(state, f, b))
+    .map(([f, b]) => ({ f, b }));
+}
+
+// The vein that needs the least digging, and the open block to start digging from.
+export function nearestVein(state) {
+  const open = [];
+  state.base.grid.forEach((row, f) => row.forEach((v, b) => { if (v !== SOLID) open.push({ f, b }); }));
+  return veinSpots(state).map((spot) => {
+    const steps = ({ f, b }) => Math.abs(f - spot.f) + Math.abs(b - spot.b);
+    const from = open.reduce((best, block) => (steps(block) < steps(best) ? block : best));
+    return { ...spot, from, steps: steps(from) };
+  }).sort((x, y) => x.steps - y.steps || x.f - y.f || x.b - y.b)[0] || null;
+}
+
+function contentIn(state, f, b) {
+  return isVein(state, f, b) ? { type: 'treasure', id: 'rainbow_shard' } : contentAt(state.seed, f, b);
+}
+
 export function rockAt(f) {
   return ROCKS[Math.min(f, ROCKS.length - 1)];
 }
@@ -132,7 +178,7 @@ export function hintAt(state, f, b) {
   if (isOpen(base, f, b)) return null;
   const visible = adjacentOpen(base, f, b) || base.radar.includes(`${f},${b}`);
   if (!visible) return null;
-  const c = contentAt(state.seed, f, b);
+  const c = contentIn(state, f, b);
   if (c.type === 'treasure') return { kind: TREASURES[c.id].kind, color: TREASURES[c.id].color };
   if (c.type === 'chest') return { kind: 'chest' };
   if (c.type === 'blueprint') return { kind: 'blueprint' };
@@ -167,7 +213,7 @@ export function dig(state, f, b) {
   const check = canDig(state, f, b);
   if (!check.ok) return { ok: false, reason: check.reason };
   const base = state.base;
-  const content = contentAt(state.seed, f, b);
+  const content = contentIn(state, f, b);
   if (content.type === 'cave') {
     const cave = cavePlacements(state.seed).find((c) => c.id === content.cave);
     revealCave(state, cave);

@@ -1,16 +1,15 @@
 // Pets: follow me / stay home, rename, give a treat. Pets never get sick or leave.
-import { PETS } from '../data/world.js';
 import { roomIds, roomSpan } from '../sim/base.js';
 import { allBases, baseOfRoom } from '../sim/sky.js';
 import { roomName } from '../sim/score.js';
 import { sfx } from '../audio.js';
-import { el, openPanel, refreshPanel, toast, button, petThumb, heartsText } from '../ui.js';
+import { el, openPanel, refreshPanel, button, petThumb, heartRow } from '../ui.js';
 
 export function openPetPanel(app, onChange) {
   const s = app.state;
   const render = (body) => {
     if (!s.pets.length) {
-      body.append(el('p', { class: 'say' }, 'まだ ペットが いないよ。まちの ペットやで であえるよ。ちかの どうくつにも ふしぎな いきものが ねむっているかも…？'));
+      body.append(el('p', { class: 'say' }, 'まちの 🐾ペットやで あえるよ！'));
       return;
     }
     const list = el('div', { class: 'list' });
@@ -29,8 +28,8 @@ export function openPetPanel(app, onChange) {
       list.append(el('div', { class: 'item' },
         petThumb(p.kind, 70, 56, { egg: p.egg }),
         el('div', { class: 'grow' },
-          el('div', {}, `${p.name}（${PETS[p.kind].name}）`),
-          el('div', { class: 'hearts' }, heartsText(p.hearts || 0)),
+          el('div', {}, p.name),
+          heartRow(p.hearts || 0),
           p.egg ? el('div', { class: 'note' }, 'ねむると うまれるよ…') : null),
         el('div', { class: 'row', style: 'margin:0' },
           button(p.follow ? 'ついてきてる' : 'ついてきて', () => {
@@ -50,8 +49,7 @@ export function openPetPanel(app, onChange) {
             }
           }, 'btn small'))));
     }
-    body.append(list, el('p', { class: 'note' }, 'ペットを タップすると なでなで できるよ。'));
+    body.append(list);
   };
-  openPanel('ペット', render);
-  void toast;
+  openPanel('ペット', render, { icon: 'pet' });
 }

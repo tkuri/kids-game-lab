@@ -1,15 +1,15 @@
 import { drawCloud } from '../render/scenery.js';
-
 import { FURNITURE } from '../data/catalog.js';
 import { ISLANDS, visitIsland, collectPuffs, FLIGHT_HEIGHT, FLIGHT_SPEED, skyPuffs, stepFlight, townNews } from '../sim/flight.js';
 import { isNight, shopOpen } from '../sim/progress.js';
+import { JOBS } from '../data/world.js';
 import { TOWN_W, clampTownX, placeAt, stepTownPeople, townPeople, townSparkles } from '../sim/town.js';
-import { drawAltitude, drawIslands, drawUpperSky } from '../render/flight-view.js';
+import { drawAltitude, drawIslands, drawPuffArrow, drawUpperSky } from '../render/flight-view.js';
 import { drawSkyHouse } from '../render/sky-house.js';
 import { drawTownFar, drawTownGround, drawTownSky } from '../render/town-view.js';
 import { circ, ell, glow, star, sparkle, text } from '../render/paint.js';
 import { sfx } from '../audio.js';
-import { $, button, closePanel, el, openPanel, panelOpen, toast } from '../ui.js';
+import { $, barButton, button, closePanel, el, icon, openPanel, panelOpen, tile, toast } from '../ui.js';
 
 const MIN_FLIGHT = 65;
 const LAND_TIME = 0.65;
@@ -65,7 +65,7 @@ export function flightScene(app) {
   const screenY = (y, v) => v.low - y * v.vertical;
 
   function updateCounter() {
-    counter.textContent = '☁ かけら ' + S().sky.puffs + 'こ ／ きょう あと ' + puffs.length + 'こ';
+    counter.replaceChildren(icon('puff', 22), S().sky.puffs + 'こ', el('small', {}, 'きょう あと ' + puffs.length + 'こ'));
   }
 
   function groundInfo(p, v) {
@@ -113,25 +113,34 @@ export function flightScene(app) {
     if (landing || leaving) return;
     pointer = null;
     bubble.hidden = true;
+    const s = S();
     openPanel('まちの ようす', (body) => {
-      body.append(el('p', {}, 'みたい ところを えらぶと、うえまで とんでいくよ。'));
-      body.append(el('h3', {}, 'そらの しま'));
-      let list = el('ul', { class: 'flight-news' });
-      let inIslands = true;
-      for (const row of townNews(S(), people, sparkles)) {
-        if (inIslands && row.kind !== 'island') {
-          body.append(list, el('h3', {}, 'まち'));
-          list = el('ul', { class: 'flight-news' });
-          inIslands = false;
-        }
-        list.append(el('li', {}, button(row.icon + ' ' + row.text, () => {
-          craft.target = { x: row.x, y: row.y ?? 30 };
-          closePanel();
-          $('#bar [data-action="news"]').focus();
-        })));
+      const flyTo = (row) => () => {
+        craft.target = { x: row.x, y: row.y ?? 30 };
+        closePanel();
+        $('#bar [data-action="news"]').focus();
+      };
+      const news = townNews(s, people, sparkles);
+      const islands = news.filter((row) => row.kind === 'island');
+      const shops = news.filter((row) => row.kind === 'shop');
+      const requests = news.filter((row) => row.kind === 'request');
+      const shining = news.filter((row) => !['island', 'shop', 'request'].includes(row.kind));
+      body.append(el('div', { class: 'tiles' }, ...islands.map((row, i) => {
+        const island = ISLANDS[i];
+        const known = s.sky.islands.includes(island.id);
+        const waiting = !s.daily.islands.includes(island.id);
+        // The rainbow island is the other place to get a にじのかけら, so its present is no secret.
+        const badge = waiting ? island.shards ? 'shard' : 'gift' : null;
+        return tile(known ? island.id : 'mystery', known ? island.name : '？？？の しま', flyTo(row), { aria: row.text, badge });
+      })));
+      if (requests.length) {
+        body.append(el('ul', { class: 'flight-news' }, ...requests.map((row) => el('li', {}, button(row.icon + ' ' + row.text, flyTo(row))))));
       }
-      body.append(list);
-    }, { onClose: () => $('#bar [data-action="news"]')?.focus() });
+      body.append(el('div', { class: 'tiles small' }, ...shining.map((row) => tile(row.kind === 'map' ? 'chest' : 'sparkle', row.kind === 'map' ? 'たからばこ' : 'キラキラ', flyTo(row), { aria: row.text, size: 36 })), ...shops.map((row) => {
+        const { shop } = placeAt(row.x);
+        return tile(`shop:${shop.id}`, shop.name, flyTo(row), { aria: row.text, badge: JOBS[shop.id] ? 'work' : null, size: 36 });
+      })));
+    }, { icon: 'look', onClose: () => $('#bar [data-action="news"]')?.focus() });
   }
 
   function readInput(dt, v) {
@@ -151,15 +160,16 @@ export function flightScene(app) {
   }
 
   return {
-    enter() {
+    enter(params = {}) {
       const s = S();
       s.player.where = 'sky';
+      s.garage.riding = false;
       s.sky.arrived = true;
       const spot = pilotSpot(s);
       s.sky.f = spot.f;
       s.sky.playerX = spot.x;
       s.daily.puffOrigin ??= s.sky.x;
-      craft = { x: clampTownX(s.sky.x), y: s.sky.y, vx: 0, vy: 0, target: null };
+      craft = { x: clampTownX(s.sky.x), y: s.sky.y, vx: 0, vy: 0, target: params.target || null };
       launch = { x: craft.x, y: craft.y };
       people = townPeople(s);
       sparkles = townSparkles(s);
@@ -171,12 +181,10 @@ export function flightScene(app) {
       effects = [];
       saveAt = app.t + 1.2;
       const bar = $('#bar');
-      const control = (action, icon, label, fn, cls = '') =>
-        button([el('span', { class: 'ico', 'aria-hidden': 'true' }, icon), label], fn, cls, { 'data-action': action });
       bar.replaceChildren(
-        control('land', '🪜', 'ここに おりる', land, 'main'),
-        control('news', '👀', 'まちの ようす', openNews),
-        control('inside', '🏠', 'へやに もどる', returnInside),
+        barButton('land', 'おりる', land, 'main', 'land'),
+        barButton('look', 'まちの ようす', openNews, '', 'news'),
+        barButton('sky', 'へやへ', returnInside, '', 'inside'),
       );
       counter = $('#where');
       updateCounter();
@@ -186,7 +194,7 @@ export function flightScene(app) {
       bar.before(bubble);
       if (!s.sky.flightHint) {
         s.sky.flightHint = true;
-        toast('🧭 やじるしキーか、いきたい ほうを おして とぼう！', 'pink');
+        toast('🧭 いきたい ほうを おして とぼう！', 'pink');
       }
       app.save();
     },
@@ -240,8 +248,9 @@ export function flightScene(app) {
       const gift = visitIsland(s, craft.x, craft.y);
       if (gift) {
         const { island, first } = gift;
-        const prize = island.coins ? island.coins + 'えん' : 'かけら ' + island.puffs + 'こ';
-        toast(island.name + (first ? ' はっけん！' : ' から ') + ' 🎁 ' + prize, 'good');
+        const prize = island.shards ? 'にじのかけら' : '☁ ' + island.puffs + 'こ';
+        toast('🎁 ' + island.name + (first ? ' はっけん！ ' : ' から ') + prize, 'good');
+        if (island.shards) app.after();
         updateCounter();
         sfx('find');
         app.save();
@@ -304,6 +313,13 @@ export function flightScene(app) {
         angle: craft.vx / FLIGHT_SPEED * 0.095, night, t, reduced,
       });
       drawAltitude(ctx, craft.y, airTop, v.height - barHeight);
+      // When no puff is in sight, an arrow at the edge shows the way to the nearest one.
+      const seen = puffs.map((p) => ({ x: screenX(p.x, v), y: screenY(p.y, v) }));
+      const area = { left: 44, right: v.width - 44, top: airTop + 34, bottom: v.height - barHeight - 40 };
+      if (!landing && !seen.some((p) => p.x > 0 && p.x < v.width && p.y > airTop && p.y < area.bottom)) {
+        const near = seen.sort((a, b) => Math.hypot(a.x - houseX, a.y - houseY) - Math.hypot(b.x - houseX, b.y - houseY))[0];
+        if (near) drawPuffArrow(ctx, near, { x: houseX, y: houseY }, area, reduced ? 0 : t);
+      }
       for (const fx of effects) {
         const age = t - fx.time;
         const x = screenX(fx.x, v);

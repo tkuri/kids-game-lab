@@ -1,10 +1,11 @@
 // App core: canvas, loop, scenes, input, saving, HUD.
 import { createState } from './sim/state.js';
-import { loadSlot, writeSlot, SETTINGS_KEY } from './sim/save.js';
+import { loadSlot, writeSlot, listSlots, freeSlot, SETTINGS_KEY } from './sim/save.js';
 import { checkMissions, checkAchievements, isNight } from './sim/progress.js';
 import { baseLevel } from './sim/score.js';
 import { initAudio, setMuted, setMusic, sfx, setTune } from './audio.js';
-import { $, toast, closePanel, panelOpen, yen } from './ui.js';
+import { $, toast, closePanel, panelOpen, icon } from './ui.js';
+import { openSavesFull } from './panels/saves.js';
 import { titleScene } from './scenes/title.js';
 import { baseScene } from './scenes/base.js';
 import { townScene } from './scenes/town.js';
@@ -36,6 +37,8 @@ const app = {
   dpr: 1,
   t: 0,
   state: null,
+  slot: 1, // which save of the current mode is being played
+  shardGoal: null, // the rainbow vein being looked for, as 'floor,block'
   scene: null,
   scenes: {},
   storage: safeStorage(),
@@ -76,7 +79,8 @@ app.save = (now = false) => {
   if (!app.state || app.params.get('nosave') === '1') return;
   clearTimeout(saveTimer);
   const run = () => {
-    const ok = writeSlot(app.storage, app.state);
+    app.state.savedAt = Date.now();
+    const ok = writeSlot(app.storage, app.state, app.slot);
     if (!ok && app.saveOk) toast('このたんまつに ほぞんできないよ。メニューの「ファイルに ほぞん」で のこせるよ。');
     app.saveOk = ok;
   };
@@ -88,22 +92,39 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) app.save(true);
 });
 
-app.startGame = (mode, { fresh = false, instant = false } = {}) => {
+// Continues a save, or starts a new one. A new game always goes to an empty slot: old bases are never covered.
+app.startGame = (mode, { fresh = false, instant = false, slot = null } = {}) => {
   let state = null;
+  let target = slot;
   if (!fresh) {
-    const loaded = loadSlot(app.storage, mode);
+    target ??= listSlots(app.storage, mode)[0]?.slot ?? 1;
+    const loaded = loadSlot(app.storage, mode, target);
     state = loaded.state;
     if (loaded.status === 'restored') toast('セーブを バックアップから もどしたよ', 'pink');
     if (loaded.status === 'broken') toast('セーブが よめなかったので、あたらしく はじめるよ（もとの データは のこしてあるよ）', 'pink');
   }
   if (!state) {
+    target = freeSlot(app.storage, mode);
+    if (target === null) {
+      openSavesFull(app, mode);
+      return;
+    }
     const seed = Number(params.get('seed')) || (Date.now() % 1000000007);
     state = createState(mode, seed);
   }
   app.state = state;
+  app.slot = target;
+  app.shardGoal = null;
   app.save(true);
   const where = ['town', 'sky'].includes(state.player.where) ? state.player.where : 'base';
   app.go(where, { arrive: true, instant });
+};
+
+// Points at a block underground, coming home first if necessary.
+app.showBlock = ({ f, b }) => {
+  app.shardGoal = `${f},${b}`;
+  if (app.scene === app.scenes.base) app.scenes.base.showGoal();
+  else app.go('base', { showGoal: true });
 };
 
 // Called after any action that may change progress.
@@ -111,13 +132,13 @@ app.after = () => {
   if (!app.state) return;
   const before = baseLevel(app.state).lv;
   for (const m of checkMissions(app.state)) {
-    toast(`🎯 ミッション たっせい！「${m.text}」`, 'good');
+    toast(`🎯 クリア！「${m.text}」`, 'good');
     sfx('good');
   }
   for (const a of checkAchievements(app.state)) toast(`🏅 じっせき「${a.text}」`, 'good');
   const lv = baseLevel(app.state);
   if (lv.lv > before) {
-    toast(`✨ きちレベル ${lv.lv}「${lv.name}」に なった！ あたらしい ものが かえるよ`, 'good');
+    toast(`✨ きちレベル ${lv.lv}「${lv.name}」！`, 'good');
     sfx('great');
   }
   app.hud();
@@ -130,12 +151,15 @@ app.hud = () => {
   const hud = $('#hud');
   hud.hidden = !s || app.scene === app.scenes.title || app.scene?.fullscreen;
   if (!s) return;
-  $('#money').textContent = s.mode === 'creator' ? 'じゆう' : yen(s.money);
+  $('#money').replaceChildren(icon(s.mode === 'creator' ? 'free' : 'coin', 24), s.mode === 'creator' ? 'じゆう' : `${s.money.toLocaleString('ja-JP')}えん`);
   const h = s.hour;
-  $('#clock').textContent = `${s.day}にちめ ${isNight(s) ? '🌙' : '☀️'} ${h}じ`;
+  $('#clock').replaceChildren(icon(isNight(s) ? 'moon' : 'sun', 24), `${s.day}にちめ ${h}じ`);
   const lv = baseLevel(s);
-  $('#level').replaceChildren(`⭐ Lv.${lv.lv}`, Object.assign(document.createElement('span'), { className: 'lvname', textContent: ` ${lv.name}` }));
+  $('#level').replaceChildren(icon('star', 24), `Lv.${lv.lv}`);
 };
+for (const [id, name] of [['#to-portal', 'back'], ['#missions-btn', 'target'], ['#menu-btn', 'menu'], ['#panel-close', 'close']]) {
+  $(id).replaceChildren(icon(name, 26));
+}
 $('#level').addEventListener('click', () => openRatings(app));
 $('#menu-btn').addEventListener('click', () => openMenu(app));
 $('#missions-btn').addEventListener('click', () => openMissions(app));
@@ -285,8 +309,9 @@ if (debug) {
   const scene = params.get('scene');
   if (scene) {
     app.startGame(mode, { fresh: params.get('fresh') === '1', instant: true });
-    if (params.get('money')) app.state.money = Number(params.get('money'));
-    if (scene.startsWith('job:') || scene.startsWith('play:')) app.go('game', { id: scene.split(':')[1], kind: scene.split(':')[0], instant: true });
+    if (params.get('money') && app.state) app.state.money = Number(params.get('money'));
+    if (!app.state) app.go('title', { instant: true });
+    else if (scene.startsWith('job:') || scene.startsWith('play:')) app.go('game', { id: scene.split(':')[1], kind: scene.split(':')[0], instant: true });
     else app.go(scene, { instant: true });
   }
 }

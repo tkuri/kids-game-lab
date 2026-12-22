@@ -13,7 +13,8 @@ import { noticeSky } from './activities.js';
 import { drawTown } from '../render/town-view.js';
 import { driveStep, PLACES, TOWN_W, clampTownX, placeAt, doorX, townPeople, townSparkles, stepTownPeople } from '../sim/town.js';
 import { sfx } from '../audio.js';
-import { $, el, toast, panelOpen, openPanel, closePanel, button } from '../ui.js';
+import { $, el, toast, panelOpen, openPanel, closePanel, barButton, tile } from '../ui.js';
+import { openBag } from '../panels/menu.js';
 import { openShop, openTalk } from '../panels/shop.js';
 
 export { PLACES, TOWN_W } from '../sim/town.js';
@@ -99,7 +100,7 @@ export function townScene(app) {
     }
     if (p.kind === 'shop') {
       if (!shopOpen(S(), p.shop.id)) {
-        toast(`「${p.shop.name}」は きちレベル${p.shop.lv}で ひらくよ…なにか ふしぎな けはい`);
+        toast(`🔒 きちレベル${p.shop.lv}で ひらくよ`);
         return;
       }
       sfx('door');
@@ -201,7 +202,7 @@ export function townScene(app) {
     player.then = null;
     buildBar();
     app.after();
-    if (id) toast('くるまを タップか Hで プップー♪');
+    if (id) toast('🚗 くるまを タップで プップー♪');
   }
 
   function buildBar() {
@@ -209,18 +210,17 @@ export function townScene(app) {
     const { cars, current, riding } = s.garage;
     carCount = cars.length;
     const bar = $('#bar');
-    const b = (ico, label, fn, cls = '', action = label) => el('button', { type: 'button', class: cls, onclick: fn, 'data-action': action }, el('span', { class: 'ico' }, ico), label);
     bar.replaceChildren(
-      b('🏠', 'きちへ', () => walkTo(doorX(PLACES[0]), () => enterPlace(PLACES[0])), 'main', 'home'),
-      ...(s.sky.arrived ? [b('☁', 'そらへ', callSkyHouse, '', 'sky')] : []),
+      barButton('underground', 'きちへ', () => walkTo(doorX(PLACES[0]), () => enterPlace(PLACES[0])), 'main', 'home'),
+      ...(s.sky.arrived ? [barButton('sky', 'そらへ', callSkyHouse, '', 'sky')] : []),
       carCount
-        ? b(riding ? '🚶' : '🚗', riding ? 'おりる' : 'くるまに のる', () => ride(riding ? null : current), '', 'car')
-        : b('🚗', 'くるまや', () => travel(PLACES.find((p) => p.shop?.id === 'kuruma')), '', 'car'),
-      ...(carCount > 1 ? [b('🔁', 'のりかえ', () => openPanel('のりかえ', (body) => {
+        ? barButton(riding ? 'walk' : 'car', riding ? 'おりる' : 'のる', () => ride(riding ? null : current), '', 'car')
+        : barButton('car', 'くるまや', () => travel(PLACES.find((p) => p.shop?.id === 'kuruma')), '', 'car'),
+      ...(carCount > 1 ? [barButton('swap', 'のりかえ', () => openPanel('のりかえ', (body) => {
         body.append(carList(app, ride, true));
-      }), '', 'switch-car')] : []),
-      b('🗺', 'まちの ちず', () => openMap(), '', 'map'),
-      b('🎒', 'もちもの', () => import('../panels/menu.js').then((m) => m.openBag(app)), '', 'bag'),
+      }, { icon: 'car' }), '', 'switch-car')] : []),
+      barButton('map', 'ちず', () => openMap(), '', 'map'),
+      barButton('bag', 'もちもの', () => openBag(app), '', 'bag'),
     );
   }
 
@@ -265,7 +265,6 @@ export function townScene(app) {
       makeSparkles();
       player.velocity = 0;
       buildBar();
-      $('#where').textContent = s.mode === 'creator' ? '🏙 まち（じゆうモード）' : '🏙 まち';
       app.after();
     },
     exit() {
@@ -312,11 +311,6 @@ export function townScene(app) {
         camX = Math.max(player.x - lead, Math.min(player.x + lead, camX));
       } else camX += (player.x - camX) * k;
       camX = Math.max(app.w / 2 / scale, Math.min(TOWN_W - app.w / 2 / scale, camX));
-      const near = placeAt(player.x);
-      if (near?.kind === 'shop') $('#where').textContent = `${near.shop.icon} ${near.shop.name}の まえ`;
-      else if (near?.kind === 'park') $('#where').textContent = '🌳 こうえん';
-      else if (near?.kind === 'hatch') $('#where').textContent = '🏠 ひみつきちの いりぐち';
-      else $('#where').textContent = '🏙 まち';
       s.player.townX = Math.round(player.x);
     },
     draw(ctx) {
@@ -390,25 +384,28 @@ export function townScene(app) {
   }
 
   function openMap() {
+    const s = S();
+    const go = (action) => () => {
+      closePanel();
+      action();
+    };
     openPanel('まちの ちず', (body) => {
-      body.append(el('p', {}, 'いきたい ところを えらぶと すぐ いけるよ。'));
-      const grid = el('div', { class: 'grid' });
-      if (S().sky.arrived) {
-        grid.append(button('☁ そらの ひみつきち', () => {
-          closePanel();
-          callSkyHouse();
-        }, 'btn'));
-      }
+      const tiles = el('div', { class: 'tiles' });
+      if (s.sky.arrived) tiles.append(tile('sky', 'そらの きち', go(callSkyHouse)));
       for (const p of PLACES) {
         if (p.kind === 'end') continue;
-        const label = p.kind === 'shop' ? `${p.shop.icon} ${p.shop.name}` : p.kind === 'park' ? '🌳 こうえん' : '🏠 ひみつきち';
-        const job = p.kind === 'shop' && JOBS[p.shop.id] ? '（おしごと）' : '';
-        grid.append(button(`${label}${job}`, () => {
-          closePanel();
-          travel(p);
-        }, 'btn'));
+        if (p.kind !== 'shop') {
+          tiles.append(p.kind === 'park' ? tile('park', 'こうえん', go(() => travel(p))) : tile('underground', 'ひみつきち', go(() => travel(p))));
+          continue;
+        }
+        const { id, name } = p.shop;
+        const open = shopOpen(s, id);
+        const job = JOBS[id] && open;
+        tiles.append(tile(`shop:${id}`, name, go(() => travel(p)), {
+          badge: open ? job && 'work' : 'lock', cls: open ? '' : 'locked', aria: job ? `${name}（おしごと）` : name,
+        }));
       }
-      body.append(grid);
-    });
+      body.append(tiles, el('p', { class: 'note center' }, '💼 は おしごとが できる おみせ'));
+    }, { icon: 'map' });
   }
 }

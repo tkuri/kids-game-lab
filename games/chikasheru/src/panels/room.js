@@ -1,10 +1,10 @@
 // Room style (wallpaper, floor, light) and room name. Owned styles can be used in any room for free.
-import { WALLS, FLOORS, LIGHTS, STAT_KEYS, STAT_LABELS, STAT_ICONS } from '../data/catalog.js';
+import { WALLS, FLOORS, LIGHTS, STAT_KEYS, STAT_LABELS } from '../data/catalog.js';
 import { roomStats, roomName, roomPurpose } from '../sim/score.js';
 import { baseOfRoom } from '../sim/sky.js';
 import { ROOM_NAME_MAX, renameRoom } from '../sim/base.js';
 import { sfx } from '../audio.js';
-import { el, openPanel, closePanel, refreshPanel, toast, button } from '../ui.js';
+import { el, icon, openPanel, closePanel, refreshPanel, toast, button } from '../ui.js';
 
 const WALL_SWATCH = {
   cream: '#fff3df', pink_heart: '#ffd9e6', stripe_mint: '#b8ecd9', dot_lavender: '#ebe3ff', wood_panel: '#e7c49a', brick: '#e8a183',
@@ -45,10 +45,9 @@ export function openRoomName(app, roomId, onChange, beforeChange) {
   }, input, el('button', { type: 'submit', class: 'btn main' }, 'きめる'));
   openPanel('へやの なまえ', (body) => {
     body.append(
-      el('p', { class: 'say' }, `いまは「${roomName(s, roomId)}」。どんな なまえに する？`),
+      el('p', { class: 'say' }, `いまは「${roomName(s, roomId)}」`),
       form,
-      el('p', { class: 'note' }, `${ROOM_NAME_MAX}もじまで。からっぽで きめると おまかせに なるよ。`),
-      el('h3', { style: 'margin:12px 0 6px' }, 'ここから えらぶ'),
+      el('p', { class: 'note' }, `${ROOM_NAME_MAX}もじまで`),
       el('div', { class: 'row' }, ...['', ...NAMES].map((name) => button(
         name || `おまかせ（${roomPurpose(s, roomId).name}）`,
         () => choose(name),
@@ -94,11 +93,11 @@ export function openRoomStyle(app, roomId, onChange, beforeChange) {
     };
     body.append(
       el('p', { class: 'say' }, `「${roomName(s, roomId)}」 ${bonuses.length ? `✨${bonuses.join('・')}` : ''}`),
-      el('div', { class: 'row' }, ...STAT_KEYS.map((k) => el('span', { class: 'chip', style: 'min-height:34px;font-size:14px' }, `${STAT_ICONS[k]} ${STAT_LABELS[k]} ${stats[k]}`))),
+      el('div', { class: 'row' }, ...STAT_KEYS.map((k) => el('span', { class: 'fact', title: STAT_LABELS[k] }, icon(k, 22), stats[k]))),
       section('かべがみ', WALLS, s.inv.walls, 'wall', WALL_SWATCH),
       section('ゆか', FLOORS, s.inv.floors, 'floor', FLOOR_SWATCH),
       section('ライト・てんじょう', LIGHTS, s.inv.lights, 'light', {}),
     );
   };
-  openPanel('へやの スタイル', render);
+  openPanel('へやの スタイル', render, { icon: 'paint' });
 }

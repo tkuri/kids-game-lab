@@ -1,11 +1,12 @@
 // Title screen: the logo, a peek into a finished secret base, and big buttons.
 import { FURNITURE } from '../data/catalog.js';
-import { hasSlot } from '../sim/save.js';
+import { listSlots } from '../sim/save.js';
 import { drawItem } from '../render/furniture.js';
 import { drawPerson, drawPet } from '../render/character.js';
 import { drawLandscape, drawVine, drawRock, drawCrystalCluster, drawLantern, drawBush } from '../render/scenery.js';
 import { gradient, rr, ell, poly, box, circ, line, text, glow, sparkle, heart, star, shade } from '../render/paint.js';
-import { $, el, openPanel, button } from '../ui.js';
+import { $, barButton } from '../ui.js';
+import { continueGame, openNewGame } from '../panels/saves.js';
 import { openSettings, openAlbum, openCollection } from '../panels/menu.js';
 import { defaultLook } from '../sim/state.js';
 
@@ -196,27 +197,17 @@ export function titleScene(app) {
 
   return {
     enter() {
-      const bar = $('#bar');
-      const hasNormal = hasSlot(app.storage, 'normal');
-      const hasCreator = hasSlot(app.storage, 'creator');
+      // Leaving for the title ends the game here, once the last scene has finished with its state.
+      app.state = null;
+      const played = listSlots(app.storage, 'normal').length > 0;
       const items = [];
-      if (hasNormal) items.push(['▶', 'つづきから', 'main', () => app.startGame('normal')]);
-      items.push(['🌱', 'はじめから', hasNormal ? '' : 'main', () => {
-        if (!hasNormal) return app.startGame('normal', { fresh: true });
-        openPanel('はじめから あそぶ？', (body) => {
-          body.append(
-            el('p', {}, 'いまの ひみつきちは きえちゃうよ。さきに メニューの「ファイルに ほぞん」で のこすことも できるよ。'),
-            el('div', { class: 'row' },
-              button('やめる', () => app.scenes.title.enter()),
-              button('あたらしく はじめる', () => app.startGame('normal', { fresh: true }), 'btn pink')),
-          );
-        });
-      }]);
-      items.push(['🎨', hasCreator ? 'じゆうに つくる' : 'じゆうに つくる', 'pink', () => app.startGame('creator')]);
-      items.push(['📷', 'アルバム', '', () => openAlbum(app, 'normal')]);
-      items.push(['📖', 'ずかん', '', () => openCollection(app, hasNormal ? 'normal' : null)]);
-      items.push(['⚙', 'せってい', '', () => openSettings(app)]);
-      bar.replaceChildren(...items.map(([ico, label, cls, fn]) => el('button', { class: cls, type: 'button', onclick: fn, 'data-action': label }, el('span', { class: 'ico' }, ico), label)));
+      if (played) items.push(['play', 'つづきから', 'main', () => continueGame(app, 'normal')]);
+      items.push(['new', 'はじめから', played ? '' : 'main', () => openNewGame(app)]);
+      items.push(['free', 'じゆう', 'pink', () => continueGame(app, 'creator'), 'じゆうに つくる']);
+      items.push(['photo', 'アルバム', '', () => openAlbum(app)]);
+      items.push(['book', 'ずかん', '', () => openCollection(app)]);
+      items.push(['gear', 'せってい', '', () => openSettings(app)]);
+      $('#bar').replaceChildren(...items.map(([name, label, cls, fn, action]) => barButton(name, label, fn, cls, action, action)));
     },
     update(dt) {
       if (!app.settings.reduced) t += dt;

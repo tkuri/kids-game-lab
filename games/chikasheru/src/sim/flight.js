@@ -2,6 +2,7 @@
 import { JOBS } from '../data/world.js';
 import { requestFor, shopOpen } from './progress.js';
 import { rngFor } from './rng.js';
+import { addToCollection } from './state.js';
 import { PLACES, TOWN_W, clampTownX, doorX, townPeople, townSparkles } from './town.js';
 
 export const FLIGHT_HEIGHT = 1000;
@@ -9,7 +10,7 @@ export const FLIGHT_SPEED = 460;
 const CLIMB_SPEED = 265;
 
 export const ISLANDS = [
-  { id: 'rainbow', icon: '🌈', name: 'にじの しま', x: 1120, y: 235, coins: 150, puffs: 0 },
+  { id: 'rainbow', icon: '🌈', name: 'にじの しま', x: 1120, y: 235, coins: 0, puffs: 0, shards: 1 },
   { id: 'whale', icon: '🐳', name: 'くもくじらの しま', x: 4250, y: 530, coins: 0, puffs: 2 },
   { id: 'star', icon: '⭐', name: 'ほしの しま', x: 2680, y: 910, coins: 0, puffs: 3 },
 ];
@@ -24,6 +25,10 @@ export function visitIsland(state, x, y) {
   state.daily.islands.push(island.id);
   state.sky.puffs += island.puffs;
   state.money += island.coins;
+  if (island.shards) {
+    state.inv.treasures.rainbow_shard = (state.inv.treasures.rainbow_shard || 0) + island.shards;
+    addToCollection(state, 'treasures', 'rainbow_shard');
+  }
   return { island, first };
 }
 

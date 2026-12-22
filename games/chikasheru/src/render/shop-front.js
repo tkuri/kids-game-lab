@@ -5,7 +5,7 @@ import { drawItem } from './furniture.js';
 import { drawBush, drawLantern, drawVine } from './scenery.js';
 import { OUT, gradient, shade, box, circ, ell, line, poly, star, sparkle, text, glow } from './paint.js';
 
-function emblem(c, id, x, y, scale = 1) {
+export function shopEmblem(c, id, x, y, scale = 1) {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
@@ -163,7 +163,7 @@ function sign(c, shop, night) {
   for (const x of [60, 240]) circ(c, x, -168, 3, '#ffbf49', rim, 1);
   const size = Math.min(24, 124 / shop.name.length);
   const left = 150 - (shop.name.length * size + 40) / 2;
-  emblem(c, shop.id, left + 17, -168);
+  shopEmblem(c, shop.id, left + 17, -168);
   text(c, shop.name, left + 40, -166, { align: 'left', size, color: '#633119' });
 }
 
@@ -206,10 +206,10 @@ function merchandise(c, id) {
           for (const d of [-6, 0, 6]) line(c, x + d, y - 16, x + d + 3, y - 10, '#ffe6a5', 2);
         } else if (id === 'hana') {
           drawBush(c, x, y - 11, 11);
-          emblem(c, id, x, y - 18, 0.59);
+          shopEmblem(c, id, x, y - 18, 0.59);
           box(c, x - 8, y - 9, 16, 9, 3, '#ffd082', OUT, 1);
         } else {
-          emblem(c, id, x, y - 12, 0.65 + 0.12 * (i % 2));
+          shopEmblem(c, id, x, y - 12, 0.65 + 0.12 * (i % 2));
         }
       }
     }
@@ -257,18 +257,18 @@ export function drawFront(c, shop, night, locked) {
   if (shop.id === 'hana') {
     for (const x of [46, 80, 118, 149]) {
       drawBush(c, x, -16, 15);
-      for (const dx of [-8, 0, 8]) emblem(c, 'hana', x + dx, dx ? -26 : -34, 0.48);
+      for (const dx of [-8, 0, 8]) shopEmblem(c, 'hana', x + dx, dx ? -26 : -34, 0.48);
       box(c, x - 13, -15, 26, 14, 3, '#d69457');
     }
   }
   if (['hana', 'cafe', 'pet'].includes(shop.id)) drawVine(c, 21, -230, 8);
   box(c, 5, -24, 33, 23, 5, '#c66d43');
   drawBush(c, 21, -33, 17);
-  for (const x of [11, 21, 31]) emblem(c, 'hana', x, x === 21 ? -51 : -42, 0.39);
+  for (const x of [11, 21, 31]) shopEmblem(c, 'hana', x, x === 21 ? -51 : -42, 0.39);
   if (['cafe', 'ice', 'pan'].includes(shop.id)) {
     line(c, 177, -42, 186, 0, OUT, 5);
     box(c, 150, -47, 34, 43, 3, '#38443f', '#ba753c', 4);
-    emblem(c, shop.id, 167, -32, 0.57);
+    shopEmblem(c, shop.id, 167, -32, 0.57);
     for (const y of [-19, -14]) line(c, 157, y, 176, y, '#fff4d9', 1.5);
   }
   if (night && !locked) {

@@ -266,7 +266,7 @@ test("ちかしぇる: buy a car, drive faster than walking and keep it after di
   const wagon = page.locator('[data-car="wagon"]');
   await wagon.getByRole("button", { name: "かう" }).click();
   await wagon.getByRole("button", { name: "のってみる！" }).click();
-  await expect(action("car")).toContainText("おりる");
+  await expect(action("car")).toHaveText("おりる");
   const position = () => app(page, () => {
     const game = window.__chika;
     return { t: game.t, x: game.scenes.town.debug.player.x };
@@ -279,10 +279,10 @@ test("ちかしぇる: buy a car, drive faster than walking and keep it after di
   await page.keyboard.up("ArrowLeft");
   expect((start.x - end.x) / (end.t - start.t)).toBeGreaterThan(320);
   await action("car").click();
-  await expect(action("car")).toContainText("くるまに のる");
+  await expect(action("car")).toHaveText("のる");
   await page.reload();
   await action("つづきから").click();
-  await expect(action("car")).toContainText("くるまに のる");
+  await expect(action("car")).toHaveText("のる");
   expect(await app(page, () => window.__chika.state.garage.current)).toBe("wagon");
   expect(errors).toEqual([]);
 });
@@ -331,5 +331,87 @@ test("ちかしぇる: name a room from its plate, change it while decorating, u
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(500);
   await screenshot("plate-landscape");
+  expect(errors).toEqual([]);
+});
+
+test("ちかしぇる: starting again keeps the old base, and both can be continued", async ({ page }) => {
+  const errors = watchErrors(page);
+  const action = (name) => page.locator('#bar [data-action="' + name + '"]');
+  const money = () => app(page, () => window.__chika.state?.money);
+  const menuItem = (name) => page.locator("#panel-body .tile").filter({ hasText: name });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/games/chikasheru/?mute=1&reduced=1");
+  await action("はじめから").click();
+  await app(page, () => {
+    window.__chika.state.money = 4321;
+    window.__chika.save(true);
+  });
+  const first = await page.evaluate(() => localStorage.getItem("kids-game-lab:chikasheru:normal:v1"));
+  await action("photo").click();
+  await action("photo").click();
+  await page.locator("#menu-btn").click();
+  await menuItem("アルバム").click();
+  await expect(page.locator("#panel-body img")).toHaveCount(2);
+  await page.locator("#panel-close").click();
+
+  await page.locator("#menu-btn").click();
+  await menuItem("タイトルへ").click();
+  await action("はじめから").click();
+  await expect(page.locator("#panel-body")).toContainText("きえないよ");
+  await page.locator('[data-action="new-game"]').click();
+  await expect.poll(money).toBe(1000);
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("kids-game-lab:chikasheru:normal:v1"))).seed).toBe(JSON.parse(first).seed);
+
+  await page.reload();
+  await action("つづきから").click();
+  await expect(page.locator(".save-card")).toHaveCount(2);
+  await page.locator('.save-card[data-slot="1"]').click();
+  await expect.poll(money).toBeGreaterThanOrEqual(4321);
+
+  // Loading a file adds a third save instead of replacing the one being played.
+  await page.locator("#menu-btn").click();
+  await menuItem("せってい").click();
+  await page.locator('#panel-body input[type="file"]').setInputFiles({ name: "save.json", mimeType: "application/json", buffer: Buffer.from(first) });
+  await expect.poll(money).toBe(4321);
+  expect(await app(page, () => window.__chika.slot)).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test("ちかしぇる: the shard guide points at a vein, and new clothes can be bought and worn", async ({ page }) => {
+  const errors = watchErrors(page);
+  const menuItem = (name) => page.locator("#panel-body .tile").filter({ hasText: name });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/games/chikasheru/?seed=5&mute=1&reduced=1");
+  await page.locator('[data-action="はじめから"]').click();
+  await page.locator("#menu-btn").click();
+  await menuItem("にじのかけら").click();
+  await page.locator('[data-action="show-shard"]').click();
+  await expect(page.locator("#panel")).toBeHidden();
+  // The vein named by the goal is on the screen, clear of the buttons.
+  await expect.poll(() => app(page, () => {
+    const [f, b] = window.__chika.shardGoal.split(",").map(Number);
+    return window.__chika.scenes.base.debug.toScreen((b + 0.5) * 144, 210 + f * 180 + 108);
+  }).then(({ x, y }) => x > 0 && x < 390 && y > 60 && y < 760)).toBe(true);
+
+  await page.locator("#menu-btn").click();
+  await menuItem("きがえ").click();
+  await page.locator('[data-tab="hair"]').click();
+  await expect(page.locator("[data-choice]")).toHaveCount(21);
+  await page.locator('[data-choice="hime"]').click();
+  expect(await app(page, () => window.__chika.state.player.look.hair)).toBe("hime");
+  await page.locator("#panel-close").click();
+
+  await page.locator('[data-action="town"]').click();
+  await expect.poll(() => app(page, () => window.__chika.scene === window.__chika.scenes.town)).toBe(true);
+  await app(page, () => {
+    const t = window.__chika.scenes.town.debug;
+    t.enterPlace(t.places.find((p) => p.shop?.id === "fuku"));
+  });
+  await page.locator('[data-tab="buy"]').click();
+  const tee = page.locator('[data-goods="outfit:tee"]');
+  await tee.getByRole("button", { name: "300えん" }).click();
+  await tee.getByRole("button", { name: "きる" }).click();
+  await expect(tee).toContainText("きてるよ");
+  expect(await app(page, () => window.__chika.state.player.look.outfit)).toBe("tee");
   expect(errors).toEqual([]);
 });

@@ -1,14 +1,13 @@
 // The secret base: walk around, play with furniture, redecorate, dig and build.
-import { FURNITURE, CONNECTORS, STAT_ICONS } from '../data/catalog.js';
+import { FURNITURE, CONNECTORS } from '../data/catalog.js';
 import { BLOCK_TILES, ENTRANCE_X, RESIDENTS } from '../data/world.js';
 import {
   isOpen, blockOf, roomAtTile, segmentAt, findPath, canPlace, placeItem, moveItem, removeItem, itemAtPoint,
   canDig, wallState, placeConnector, canPlaceConnector, removeConnector, roomSpan, deepestFloor, splitRoom, mergeRooms,
-  setSecretDoor, roomIds, exitFloor,
+  setSecretDoor, roomIds, exitFloor, isVein, nearestVein,
 } from '../sim/base.js';
 import { expandSky, placeBase, baseOfRoom, SKY_LADDERS } from '../sim/sky.js';
 import { buildRoom, visitorComment, addFriend, isNight } from '../sim/progress.js';
-import { roomName } from '../sim/score.js';
 import { addToCollection, ownedCount } from '../sim/state.js';
 import {
   drawBase, tileFromWorld, SURF, PITCH, worldWidth, SKY_WORLD_H, groundOfSky, ROOM_H, roomTop, floorY, BLOCK_W,
@@ -16,10 +15,10 @@ import {
 } from '../render/base-view.js';
 import { TILE } from '../render/paint.js';
 import { sfx } from '../audio.js';
-import { $, el, toast, openPanel, closePanel, button, itemThumb, panelOpen } from '../ui.js';
+import { $, el, toast, openPanel, closePanel, button, itemThumb, panelOpen, icon, barButton } from '../ui.js';
 import { useItem, PLAY_LABEL, flyHouse, noticeSky } from './activities.js';
 import { openRoomName, openRoomStyle } from '../panels/room.js';
-import { openPetPanel } from '../panels/pets.js';
+import { openShardGuide } from '../panels/shard.js';
 import { snapshotPhoto } from '../panels/menu.js';
 
 const TABS = [
@@ -77,18 +76,45 @@ export function baseScene(app, place = 'base') {
     clampCam();
   }
 
+  // The camera may go down to the vein being looked for, even before anything there is dug.
+  const goalFloor = () => (app.shardGoal ? Number(app.shardGoal.split(',')[0]) : 0);
+
   function clampCam() {
     const halfW = app.w / 2 / cam.z;
     const halfH = app.h / 2 / cam.z;
-    const maxY = sky ? SKY_WORLD_H : SURF + (Math.min(B().grid.length - 1, deepestFloor(B()) + 1) + 1) * PITCH + 40;
+    const maxY = sky ? SKY_WORLD_H : SURF + (Math.min(B().grid.length - 1, Math.max(deepestFloor(B()) + 1, goalFloor())) + 1) * PITCH + 40;
     cam.x = worldWidth(B()) < halfW * 2 ? worldWidth(B()) / 2 : Math.max(halfW, Math.min(worldWidth(B()) - halfW, cam.x));
-    cam.y = buildY ?? (maxY < halfH * 2 ? maxY / 2 : Math.max(halfH - 60 / cam.z, Math.min(maxY - halfH + 80 / cam.z, cam.y)));
+    // A vein at the bottom of the view needs extra room, or the buttons would cover it.
+    const below = (app.shardGoal ? 150 : 80) / cam.z;
+    cam.y = buildY ?? (maxY < halfH * 2 && !app.shardGoal ? maxY / 2 : Math.max(halfH - 60 / cam.z, Math.min(maxY - halfH + below, cam.y)));
   }
 
   function playerWorld() {
     if (player.ride) return { x: player.ride.x, y: player.ride.y };
     if (player.f < 0) return { x: ENTRANCE_X * TILE + TILE / 2, y: SURF - 30 };
     return { x: player.x * TILE, y: actorY(player.f) };
+  }
+
+  // Shows the nearest rainbow vein together with the place to start digging from.
+  function showGoal() {
+    const goal = nearestVein(S());
+    if (!goal) return;
+    if (mode !== 'play') setMode('play');
+    buildY = null;
+    overview = false;
+    const { from } = goal;
+    const across = (Math.abs(goal.b - from.b) + 2) * BLOCK_W;
+    const down = (Math.abs(goal.f - from.f) + 1.6) * PITCH;
+    // Fit both ends between the top buttons and the bottom bar.
+    buildBar();
+    const top = 64;
+    const bottom = $('#bar').getBoundingClientRect().top;
+    cam.z = Math.max(minZoom() * 0.6, Math.min(walkZoom(), app.w / across, (bottom - top) / down));
+    cam.x = ((goal.b + from.b) / 2 + 0.5) * BLOCK_W;
+    cam.y = (floorY(goal.f) + roomTop(from.f)) / 2 + (app.h - top - bottom) / (2 * cam.z);
+    cam.free = true;
+    clampCam();
+    sfx('find');
   }
 
   function setOverview(on) {
@@ -401,12 +427,12 @@ export function baseScene(app, place = 'base') {
         const n = creator() ? '∞' : s.inv.connectors[type];
         const node = el('button', { class: `thing ${pendingConnector === type ? 'picked' : ''}`, type: 'button', onclick: () => {
           pendingConnector = pendingConnector === type ? null : type;
-          toast(pendingConnector ? `${CONNECTORS[type].name}: つなぎたい ばしょの うえの かいを タップしてね` : 'やめたよ');
+          if (pendingConnector) toast('つなぎたい ばしょの うえを タップ！');
           refreshTray();
-        } }, el('span', { style: 'font-size:30px' }, { ladder: '🪜', pole: '🧯', slide: '🛝', elevator: '🛗', magic_elevator: '✨' }[type]), el('span', { class: 'nm' }, CONNECTORS[type].name), el('span', { class: 'count' }, n));
+        } }, icon(type, 46), el('span', { class: 'nm' }, CONNECTORS[type].name), el('span', { class: 'count' }, n));
         return node;
       });
-      if (!things.length) things.push(el('div', { class: 'thing empty' }, el('span', { style: 'font-size:28px' }, '🪜'), el('span', { class: 'nm' }, 'どうぐやで かえるよ')));
+      if (!things.length) things.push(el('div', { class: 'thing empty' }, icon('ladder', 40), el('span', { class: 'nm' }, 'どうぐやで かえるよ')));
       tray.replaceChildren(el('div', { class: 'items' }, ...things));
       return;
     }
@@ -422,13 +448,13 @@ export function baseScene(app, place = 'base') {
       node.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           picked = { id, color: def.colors[0] };
-          toast(`「${def.name}」を おきたい ばしょを タップしてね`);
+          toast('おきたい ばしょを タップ！');
           refreshTray();
         }
       });
       return node;
     });
-    if (!things.length) things.push(el('div', { class: 'thing empty' }, el('span', { style: 'font-size:28px' }, '🛍'), el('span', { class: 'nm' }, 'まちで かおう')));
+    if (!things.length) things.push(el('div', { class: 'thing empty' }, icon('buy', 40), el('span', { class: 'nm' }, 'まちで かおう')));
     tray.replaceChildren(tabs, el('div', { class: 'items' }, ...things));
   }
 
@@ -452,7 +478,7 @@ export function baseScene(app, place = 'base') {
         dropGhost();
       } else {
         picked = picked?.id === id ? null : { id, color: def.colors[0] };
-        if (picked) toast(`「${def.name}」を おきたい ばしょを タップしてね`);
+        if (picked) toast('おきたい ばしょを タップ！');
         sfx('pick');
         refreshTray();
       }
@@ -553,20 +579,20 @@ export function baseScene(app, place = 'base') {
       const def = FURNITURE[it.id];
       const p = toScreen((it.x + def.w / 2) * TILE, floorY(it.f) - (it.y + def.h) * TILE - 8);
       const tools = [
-        ['🎨', 'いろ', () => {
+        ['color', 'いろ', () => {
           pushUndo();
           const i = def.colors.indexOf(it.color);
           it.color = def.colors[(i + 1) % def.colors.length];
           sfx('pick');
           app.after();
         }],
-        ['↔', 'むき', () => {
+        ['flip', 'むき', () => {
           pushUndo();
           it.flip = !it.flip;
           sfx('pick');
           app.after();
         }],
-        ['📦', 'しまう', () => {
+        ['store', 'しまう', () => {
           pushUndo();
           const gone = removeItem(B(), it.uid);
           if (!creator()) for (const id of gone) s.inv.furniture[id] = (s.inv.furniture[id] || 0) + 1;
@@ -579,11 +605,11 @@ export function baseScene(app, place = 'base') {
           app.after();
         }],
       ];
-      if (def.play) tools.push(['▶', 'つかう', () => {
+      if (def.play) tools.push(['play', 'つかう', () => {
         setMode('play');
         useOrWalk(it);
       }]);
-      box.replaceChildren(...tools.map(([ico, label, fn]) => el('button', { type: 'button', onclick: fn, 'data-tool': label }, el('b', {}, ico), label)));
+      box.replaceChildren(...tools.map(([ico, label, fn]) => el('button', { type: 'button', onclick: fn, 'data-tool': label }, icon(ico, 26), label)));
       box.hidden = false;
       box.style.left = `${Math.max(120, Math.min(app.w - 120, p.x))}px`;
       box.style.top = `${Math.max(120, p.y)}px`;
@@ -594,8 +620,8 @@ export function baseScene(app, place = 'base') {
       if (!span) return hideFloat();
       const p = toScreen((span.x0 + span.x1) / 2 * TILE, roomTop(span.f) + 10);
       box.replaceChildren(
-        el('button', { type: 'button', onclick: () => openName(selectedRoom), 'data-tool': 'room-name' }, el('b', {}, '✏️'), 'なまえ'),
-        el('button', { type: 'button', onclick: () => openStyle(selectedRoom), 'data-tool': 'room' }, el('b', {}, '🖌'), `${roomName(s, selectedRoom)}の スタイル`),
+        el('button', { type: 'button', onclick: () => openName(selectedRoom), 'data-tool': 'room-name' }, icon('pencil', 26), 'なまえ'),
+        el('button', { type: 'button', onclick: () => openStyle(selectedRoom), 'data-tool': 'room' }, icon('paint', 26), 'かべ・ゆか'),
       );
       box.hidden = false;
       box.style.left = `${Math.max(120, Math.min(app.w - 120, p.x))}px`;
@@ -621,9 +647,9 @@ export function baseScene(app, place = 'base') {
         showFloat();
       };
       box.replaceChildren(
-        el('button', { type: 'button', onclick: () => tryChange(c.top - 1, c.bottom) }, el('b', {}, '⬆'), 'うえへ'),
-        el('button', { type: 'button', onclick: () => tryChange(c.top, c.bottom + 1) }, el('b', {}, '⬇'), 'したへ'),
-        el('button', { type: 'button', onclick: () => (c.bottom - c.top > 1 ? tryChange(c.top, c.bottom - 1) : null) }, el('b', {}, '↕'), 'みじかく'),
+        el('button', { type: 'button', onclick: () => tryChange(c.top - 1, c.bottom) }, icon('up', 26), 'うえへ'),
+        el('button', { type: 'button', onclick: () => tryChange(c.top, c.bottom + 1) }, icon('down', 26), 'したへ'),
+        el('button', { type: 'button', onclick: () => (c.bottom - c.top > 1 ? tryChange(c.top, c.bottom - 1) : null) }, icon('shorter', 26), 'みじかく'),
         el('button', { type: 'button', onclick: () => {
           pushUndo();
           const gone = removeConnector(B(), c.uid);
@@ -632,7 +658,7 @@ export function baseScene(app, place = 'base') {
           hideFloat();
           refreshTray();
           app.after();
-        } }, el('b', {}, '📦'), 'しまう'),
+        } }, icon('store', 26), 'しまう'),
       );
       box.hidden = false;
       box.style.left = `${Math.max(150, Math.min(app.w - 150, p.x))}px`;
@@ -664,36 +690,35 @@ export function baseScene(app, place = 'base') {
     refreshTray();
     buildBar();
     if (sky && m === 'build') fitSkyBuild();
-    if (m === 'edit') toast('したの かぐを ドラッグして おこう。おいた かぐは タップで いろ・むき・しまう！');
-    if (m === 'build') toast(sky ? 'しろい わくの くもを ひろげよう！' : 'しろい わくを タップで ほる！ トンネルは へやに できるよ');
+    if (m === 'edit') toast('かぐを えらんで、へやを タップ！');
+    if (m === 'build') toast('しろい わくを タップ！');
   }
 
   function buildBar() {
     const bar = $('#bar');
-    const b = (ico, label, fn, cls = '', action = label) => el('button', { type: 'button', class: cls, onclick: fn, 'data-action': action }, el('span', { class: 'ico' }, ico), label);
+    const look = barButton(overview ? 'closer' : 'overview', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview');
     if (mode === 'play') {
       bar.replaceChildren(
-        b('🏙', 'まちへ', () => walkOut(), 'main', 'town'),
-        ...(sky ? [b('🧭', 'そうじゅう', () => flyHouse(app), '', 'fly')]
-          : S().sky.arrived ? [b('☁', 'そらへ', () => walkOut(true), '', 'sky')] : []),
-        b('🛋', 'もようがえ', () => setMode('edit'), 'pink', 'edit'),
-        b(sky ? '☁' : '⛏', sky ? 'くもを ひろげる' : 'ほる・つくる', () => setMode('build'), '', 'build'),
-        b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
-        ...(!sky ? [b('🐾', 'ペット', () => openPetPanel(app, spawnActors), '', 'pets')] : []),
-        b('📷', 'しゃしん', () => takePhoto(), '', 'photo'),
+        barButton('town', 'まちへ', () => walkOut(), 'main', 'town'),
+        ...(sky ? [barButton('fly', 'とぶ', () => flyHouse(app), '', 'fly')]
+          : S().sky.arrived ? [barButton('sky', 'そらへ', () => walkOut(true), '', 'sky')] : []),
+        barButton('edit', 'もようがえ', () => setMode('edit'), 'pink', 'edit'),
+        barButton(sky ? 'cloudmore' : 'dig', sky ? 'ひろげる' : 'ほる', () => setMode('build'), '', 'build'),
+        look,
+        barButton('photo', 'しゃしん', () => takePhoto(), '', 'photo'),
       );
-    } else {
-      bar.replaceChildren(
-        ...(sky && mode === 'build' ? [el('span', { class: 'chip' }, creator() ? '☁ かけら ∞' : `☁ かけら ${S().sky.puffs}`)] : []),
-        b('✔', 'おわり', () => setMode('play'), 'on', 'done'),
-        b('↶', 'もどす', () => doUndo(), '', 'undo'),
-        b(overview ? '🔍' : '🗺', overview ? 'ちかく' : 'みわたす', () => setOverview(!overview), '', 'overview'),
-        ...(mode === 'edit' ? [
-          b('🖌', 'へやの いろ', () => openStyle(currentRoom()), '', 'room-style'),
-          b('✏️', 'へやの なまえ', () => openName(currentRoom()), '', 'room-name'),
-        ] : [b('🔐', 'ひみつのとびら', () => toast('へやと へやの あいだの ✕ を タップして つけられるよ'), '', 'secret')]),
-      );
+      return;
     }
+    bar.replaceChildren(
+      ...(sky && mode === 'build' ? [el('span', { class: 'chip', 'aria-label': 'くもの かけら' }, icon('puff', 26), creator() ? '∞' : S().sky.puffs)] : []),
+      barButton('done', 'おわり', () => setMode('play'), 'on', 'done'),
+      barButton('undo', 'もどす', () => doUndo(), '', 'undo'),
+      look,
+      ...(mode === 'edit' ? [
+        barButton('paint', 'かべ・ゆか', () => openStyle(currentRoom()), '', 'room-style'),
+        barButton('pencil', 'なまえ', () => openName(currentRoom()), '', 'room-name'),
+      ] : [barButton('secret', 'とびら', () => toast('へやの あいだの ✕ を タップ！'), '', 'secret')]),
+    );
   }
 
   // The room picked in edit mode, or else the one the player stands in.
@@ -716,9 +741,17 @@ export function baseScene(app, place = 'base') {
     const url = snapshotPhoto(app);
     if (url) {
       sfx('good');
-      toast('📷 パシャ！ アルバムに いれたよ', 'pink');
+      toast('📷 パシャ！', 'pink');
       app.after();
     }
+  }
+
+  // The vein being looked for, until it has been dug out.
+  function shardGoal() {
+    if (sky || !app.shardGoal) return null;
+    const goal = nearestVein(S());
+    if (!isVein(S(), ...app.shardGoal.split(',').map(Number)) || !goal) app.shardGoal = null;
+    return app.shardGoal && goal;
   }
 
   // ---------- tapping ----------
@@ -764,6 +797,7 @@ export function baseScene(app, place = 'base') {
       if (sky) return;
       const check = canDig(s, f, blockOf(tx));
       if (check.ok) startDig(f, blockOf(tx));
+      else if (isVein(s, f, blockOf(tx))) openShardGuide(app);
       else if (check.needTool) toast(check.reason);
       return;
     }
@@ -888,6 +922,7 @@ export function baseScene(app, place = 'base') {
       }
       const check = canDig(s, f, b);
       if (check.ok) startDig(f, b);
+      else if (isVein(s, f, b)) openShardGuide(app);
       else {
         toast(check.reason);
         sfx('bad');
@@ -897,7 +932,7 @@ export function baseScene(app, place = 'base') {
     if (B().grid[f][b] === -1) {
       openPanel('へやに する？', (body) => {
         body.append(
-          el('p', {}, creator() ? 'トンネルを へやに するよ。' : 'トンネルを へやに するよ（200えん）。となりの へやと つながるよ。'),
+          creator() ? null : el('p', { class: 'say' }, '🪙 200えん'),
           el('div', { class: 'row' },
             button('へやにする！', () => {
               pushUndo();
@@ -949,7 +984,7 @@ export function baseScene(app, place = 'base') {
           app.after();
         }, 'btn main'));
         if (ws === 'door' && (creator() || s.inv.secretDoors > 0)) {
-          row.append(button('🔐 ひみつの ほんだなドアにする', () => {
+          row.append(button('🔐 ひみつの とびらに する', () => {
             pushUndo();
             setSecretDoor(B(), f, b, true);
             if (!creator()) s.inv.secretDoors -= 1;
@@ -1042,6 +1077,7 @@ export function baseScene(app, place = 'base') {
 
   return {
     api: sceneApi,
+    showGoal,
     enter(params = {}) {
       const s = S();
       s.player.where = place;
@@ -1100,7 +1136,7 @@ export function baseScene(app, place = 'base') {
         refreshTray();
       }
       if (params.resume) mode = params.resume;
-      $('#where').textContent = sky ? '☁ そらの ひみつきち' : creator() ? '🎨 じゆうに つくる モード' : '🏠 ひみつきち';
+      if (params.showGoal) showGoal();
       app.after();
     },
     exit() {
@@ -1189,6 +1225,7 @@ export function baseScene(app, place = 'base') {
         actors,
         trail,
         ride: player.ride,
+        goal: shardGoal(),
       });
       if (mode === 'edit' && selectedRoom) {
         const span = roomSpan(B(), selectedRoom);
@@ -1202,7 +1239,6 @@ export function baseScene(app, place = 'base') {
         }
       }
       ctx.restore();
-      void STAT_ICONS;
     },
     pointerDown(p, pointers) {
       if (pointers.size === 2) {

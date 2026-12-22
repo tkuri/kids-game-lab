@@ -2,9 +2,10 @@
 import { JOBS } from '../data/world.js';
 import { finishJob } from '../sim/progress.js';
 import { rngFor } from '../sim/rng.js';
-import { gradient, box, text, star, circ, glow, sparkle } from '../render/paint.js';
+import { gradient, box, text, sparkle } from '../render/paint.js';
+import { drawIcon } from '../render/icons.js';
 import { sfx } from '../audio.js';
-import { $, el, button, openPanel, closePanel } from '../ui.js';
+import { $, el, icon, iconButton, barButton, openPanel, closePanel } from '../ui.js';
 import { JOB_GAMES } from '../games/jobs.js';
 import { PLAY_GAMES } from '../games/play.js';
 import { digGame } from '../games/dig.js';
@@ -94,15 +95,15 @@ export function gameScene(app) {
     const praise = ['よく がんばったね！', 'いいかんじ！', 'じょうず！', 'さいこう！ プロみたい！'][r.stars];
     openPanel(r.title || 'けっか', (body) => {
       body.append(
-        el('div', { class: 'result-stars', 'aria-label': `ほし ${r.stars}こ` }, ...[0, 1, 2].map((i) => el('span', { class: i < r.stars ? 'on' : '' }, '★'))),
+        el('div', { class: 'result-stars', 'aria-label': `ほし ${r.stars}こ` }, ...[0, 1, 2].map((i) => icon('star', 60, i < r.stars ? '' : 'off'))),
         el('p', { class: 'say', style: 'text-align:center' }, `${r.label || `スコア ${r.score}`}　${praise}`),
         ...lines.map((l) => el('p', { class: 'note', style: 'font-size:16px' }, l)),
         el('div', { class: 'row', style: 'justify-content:center' },
-          button('もういちど', () => {
+          iconButton('undo', 'もういちど', () => {
             closePanel();
             again();
           }, 'btn', { 'data-action': 'again' }),
-          button('もどる', () => {
+          iconButton('back', 'もどる', () => {
             closePanel();
             back();
           }, 'btn main', { 'data-action': 'back' })),
@@ -124,11 +125,14 @@ export function gameScene(app) {
   }
 
   function buildBar() {
-    $('#bar').replaceChildren(el('button', { type: 'button', 'data-action': 'quit', onclick: () => {
+    $('#bar').replaceChildren(barButton('close', phase === 'play' ? 'おわる' : 'もどる', () => {
       if (phase === 'play' && !game.noQuitResult) finish();
       else back();
-    } }, el('span', { class: 'ico' }, '✕'), phase === 'play' ? 'おわる' : 'もどる'));
+    }, '', 'quit'));
   }
+
+  // Titles start with an emoji, which many devices draw as a plain outline. Our own pictures take its place.
+  const plainTitle = () => game.title.replace(/^[^\p{L}\p{N}]+/u, '');
 
   function drawTop(ctx) {
     const TOP = topH(app.w);
@@ -137,7 +141,7 @@ export function gameScene(app) {
     ctx.fillRect(0, 0, app.w, TOP);
     ctx.fillStyle = '#80472f';
     ctx.fillRect(0, TOP - 3, app.w, 3);
-    text(ctx, game.title, 14, 32, { size: narrow ? 17 : 22, align: 'left' });
+    text(ctx, plainTitle(), 14, 32, { size: narrow ? 17 : 22, align: 'left' });
     const rowY = narrow ? 76 : 32;
     const hud = game.hud?.() || '';
     if (hud) text(ctx, hud, narrow ? 14 : app.w / 2, rowY, { size: narrow ? 16 : 20, color: '#c2457e', align: narrow ? 'left' : 'center' });
@@ -146,7 +150,7 @@ export function gameScene(app) {
       const x = app.w - (narrow ? 144 : 230);
       box(ctx, x, rowY - 12, 130, 24, 12, '#efe4d6', null);
       box(ctx, x, rowY - 12, Math.max(24, 130 * k), 24, 12, k < 0.25 ? '#ff8a8a' : '#8fdcc0', null);
-      text(ctx, `⏱ ${Math.ceil(left)}`, x + 65, rowY, { size: 15 });
+      text(ctx, `あと ${Math.ceil(left)}`, x + 65, rowY, { size: 15 });
     }
   }
 
@@ -158,7 +162,8 @@ export function gameScene(app) {
     const x = (app.w - w) / 2;
     const y = Math.max(topH(app.w) + 10, (app.h - h) / 2);
     box(ctx, x, y, w, h, 26, '#fff8ec', '#5b4033', 4);
-    text(ctx, game.title, app.w / 2, y + 44, { size: w < 400 ? 22 : 28 });
+    if (params.kind === 'job') drawIcon(ctx, `shop:${params.id}`, app.w / 2, y - 6, 62);
+    text(ctx, plainTitle(), app.w / 2, y + 44, { size: w < 400 ? 22 : 28 });
     const words = game.howto;
     // Simple wrapping for the instructions.
     const lines = [];
@@ -268,7 +273,3 @@ export function gameScene(app) {
     debug: { get game() { return game; }, get phase() { return phase; }, finish, start, back },
   };
 }
-
-void star;
-void circ;
-void glow;

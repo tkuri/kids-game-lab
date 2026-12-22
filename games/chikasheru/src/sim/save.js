@@ -3,16 +3,24 @@ import { FURNITURE, CONNECTORS } from '../data/catalog.js';
 import { BLOCK_TILES, PETS } from '../data/world.js';
 import { createState, SAVE_VERSION } from './state.js';
 import { extendLadders } from './sky.js';
-import { cleanRoomName, colsOf, canPlace, canPlaceConnector, segmentAt } from './base.js';
+import { cleanRoomName, colsOf, canPlace, canPlaceConnector, segmentAt, placeVeins, VEIN_FLOORS } from './base.js';
 import { carById, CAR_COLORS } from '../data/cars.js';
 import { clampTownX } from './town.js';
 import { FLIGHT_HEIGHT } from './flight.js';
 
 export const KEY_PREFIX = 'kids-game-lab:chikasheru';
-export const slotKey = (mode) => `${KEY_PREFIX}:${mode === 'creator' ? 'creator' : 'normal'}:v1`;
-export const backupKey = (mode) => `${slotKey(mode)}:backup`;
+// Slot 1 keeps the key of the days when there was only one save, so old saves are simply slot 1.
+export const MAX_SLOTS = 12;
+export const MAX_PHOTOS = 30;
+const modeName = (mode) => (mode === 'creator' ? 'creator' : 'normal');
+const slotSuffix = (slot) => (slot > 1 ? `:s${slot}` : '');
+export const slotKey = (mode, slot = 1) => `${KEY_PREFIX}:${modeName(mode)}:v1${slotSuffix(slot)}`;
+export const backupKey = (mode, slot = 1) => `${slotKey(mode, slot)}:backup`;
 export const SETTINGS_KEY = `${KEY_PREFIX}:settings`;
-export const photoKey = (mode) => `${KEY_PREFIX}:photos:${mode === 'creator' ? 'creator' : 'normal'}`;
+const RESERVE_KEY = `${KEY_PREFIX}:reserve`;
+// Room that photos must always leave free, so that a full album can never stop the game from saving.
+const RESERVE = 400_000;
+export const photoKey = (mode, slot = 1) => `${KEY_PREFIX}:photos:${modeName(mode)}${slotSuffix(slot)}`;
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -135,12 +143,20 @@ export function repairState(raw) {
   if (typeof raw.version !== 'number' || raw.version > SAVE_VERSION) throw new Error('unknown version');
   const mode = raw.mode === 'creator' ? 'creator' : 'normal';
   const fresh = createState(mode, Number(raw.seed) || 1);
+  // Veins belong to a particular base, so the fresh ones must not be copied into an older save.
+  const veins = raw.dig?.veins;
   const s = fillDefaults(structuredClone(raw), fresh);
   s.mode = mode;
   s.version = SAVE_VERSION;
   s.money = Math.max(0, Math.floor(Number(s.money) || 0));
   repairBase(s.base, fresh.base, s.inv);
   repairSky(s, fresh.sky);
+  const goodVeins = Array.isArray(veins) && veins.every((key) => {
+    const [, f, b] = /^(\d+),(\d+)$/.exec(key) || [];
+    return VEIN_FLOORS.includes(Number(f)) && Number(b) < colsOf(s.base);
+  });
+  if (!isObj(s.dig)) s.dig = fresh.dig;
+  s.dig.veins = goodVeins ? veins : placeVeins(s.seed, s.base);
   const garage = s.garage;
   const cars = [];
   for (const item of Array.isArray(garage?.cars) ? garage.cars : []) {
@@ -177,10 +193,10 @@ export function importText(text) {
 }
 
 // Storage wrapper: never throws, keeps a backup of the previous good save.
-export function loadSlot(storage, mode) {
+export function loadSlot(storage, mode, slot = 1) {
   let text = null;
   try {
-    text = storage.getItem(slotKey(mode));
+    text = storage.getItem(slotKey(mode, slot));
   } catch {
     return { state: null, status: 'unavailable' };
   }
@@ -189,7 +205,7 @@ export function loadSlot(storage, mode) {
     return { state: repairState(JSON.parse(text)), status: 'ok' };
   } catch {
     try {
-      const backup = storage.getItem(backupKey(mode));
+      const backup = storage.getItem(backupKey(mode, slot));
       if (backup) return { state: repairState(JSON.parse(backup)), status: 'restored' };
     } catch {
       // fall through
@@ -198,15 +214,15 @@ export function loadSlot(storage, mode) {
   }
 }
 
-export function writeSlot(storage, state) {
+export function writeSlot(storage, state, slot = 1) {
   try {
     const text = JSON.stringify(state);
-    const key = slotKey(state.mode);
+    const key = slotKey(state.mode, slot);
     const previous = storage.getItem(key);
     if (previous && previous !== text) {
       try {
         repairState(JSON.parse(previous));
-        storage.setItem(backupKey(state.mode), previous);
+        storage.setItem(backupKey(state.mode, slot), previous);
       } catch {
         // A broken previous save is not copied over the backup.
       }
@@ -218,9 +234,72 @@ export function writeSlot(storage, state) {
   }
 }
 
-export function hasSlot(storage, mode) {
+// Every save of a mode, the one played last first. Unreadable ones are listed too, never dropped.
+export function listSlots(storage, mode) {
+  const found = [];
+  for (let slot = 1; slot <= MAX_SLOTS; slot++) {
+    const { state, status } = loadSlot(storage, mode, slot);
+    if (status === 'unavailable') return [];
+    if (status !== 'empty') found.push({ slot, status, state, savedAt: Number(state?.savedAt) || 0 });
+  }
+  return found.sort((a, b) => Number(!a.state) - Number(!b.state) || b.savedAt - a.savedAt || b.slot - a.slot);
+}
+
+// A slot that holds nothing at all, so a new game can never cover an old one. null = all in use.
+export function freeSlot(storage, mode) {
   try {
-    return !!storage.getItem(slotKey(mode));
+    for (let slot = 1; slot <= MAX_SLOTS; slot++) {
+      if (![slotKey, backupKey, photoKey].some((key) => storage.getItem(key(mode, slot)))) return slot;
+    }
+    return null;
+  } catch {
+    // Without storage nothing can be overwritten.
+    return 1;
+  }
+}
+
+export function loadPhotos(storage, mode, slot = 1) {
+  try {
+    const photos = JSON.parse(storage.getItem(photoKey(mode, slot)) || '[]');
+    return Array.isArray(photos) ? photos : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writePhotos(storage, mode, slot, photos) {
+  try {
+    storage.setItem(photoKey(mode, slot), JSON.stringify(photos));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasReserve(storage) {
+  try {
+    storage.setItem(RESERVE_KEY, 'x'.repeat(RESERVE));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    storage.removeItem(RESERVE_KEY);
+  }
+}
+
+// Adds a photo, or changes nothing and returns false. Old photos are never dropped to make room.
+export function addPhoto(storage, mode, slot, photo) {
+  const photos = loadPhotos(storage, mode, slot);
+  if (photos.length >= MAX_PHOTOS || !writePhotos(storage, mode, slot, [...photos, photo])) return false;
+  if (hasReserve(storage)) return true;
+  writePhotos(storage, mode, slot, photos);
+  return false;
+}
+
+export function deleteSlot(storage, mode, slot) {
+  try {
+    for (const key of [slotKey, backupKey, photoKey]) storage.removeItem(key(mode, slot));
+    return true;
   } catch {
     return false;
   }

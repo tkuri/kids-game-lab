@@ -1,6 +1,7 @@
 import { puff, drawCloud, drawBush } from './scenery.js';
 import { FLIGHT_HEIGHT, layerName } from '../sim/flight.js';
-import { box, circ, ell, line, sparkle, star, text } from './paint.js';
+import { OUT, box, circ, ell, line, poly, sparkle, star, text } from './paint.js';
+import { drawIcon } from './icons.js';
 
 export function drawUpperSky(ctx, v, altitude, night) {
   ctx.save();
@@ -79,4 +80,20 @@ export function drawAltitude(ctx, y, top, bottom) {
   box(ctx, 9, start - 7, 16, h + 14, 8, '#343769bb', null);
   for (let i = 0; i <= 6; i++) line(ctx, 13, start + h * i / 6, i % 2 ? 17 : 21, start + h * i / 6, '#fff', 2);
   circ(ctx, 17, start + h * (1 - y / FLIGHT_HEIGHT), 6, '#ffce54', '#fff', 2);
+}
+
+// A cloud badge at the edge of the screen with a pointer towards something further away.
+export function drawPuffArrow(ctx, target, from, area, t) {
+  const angle = Math.atan2(target.y - from.y, target.x - from.x);
+  const x = Math.max(area.left, Math.min(area.right, target.x));
+  const y = Math.max(area.top, Math.min(area.bottom, target.y));
+  ctx.save();
+  ctx.translate(x + Math.cos(angle) * Math.sin(t * 5) * 4, y + Math.sin(angle) * Math.sin(t * 5) * 4);
+  ctx.save();
+  ctx.rotate(angle);
+  poly(ctx, [[20, -15], [38, 0], [20, 15]], '#ffce54', OUT, 2.5);
+  ctx.restore();
+  circ(ctx, 0, 0, 25, '#fffaf0', OUT, 2.5);
+  drawIcon(ctx, 'puffs', 0, 0, 34);
+  ctx.restore();
 }

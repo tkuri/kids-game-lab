@@ -7,7 +7,8 @@ import { openJobs } from '../panels/shop.js';
 import { isOpen } from '../sim/base.js';
 import { addToCollection } from '../sim/state.js';
 import { sfx, setMusic } from '../audio.js';
-import { $, el, toast, openPanel, closePanel, refreshPanel, button, itemThumb } from '../ui.js';
+import { $, el, toast, openPanel, closePanel, refreshPanel, button, itemThumb, iconButton } from '../ui.js';
+import { openShardGuide } from '../panels/shard.js';
 import { openDress } from '../panels/dress.js';
 import { openBag } from '../panels/menu.js';
 import { floorY } from '../render/base-view.js';
@@ -36,7 +37,7 @@ export function noticeSky(app) {
   if (s.sky.arrived || !skyReady(s)) return false;
   s.sky.arrived = true;
   app.skyArrival = s;
-  toast('☁ そらから くもの いえが やってきた！ はしごで のぼってみよう', 'pink');
+  toast('☁ くもの いえが やってきた！', 'pink');
   app.save();
   return true;
 }
@@ -269,7 +270,7 @@ function openCook(app) {
   let chosen = [];
   const render = (body) => {
     body.append(
-      el('p', {}, 'ざいりょうを 2つ えらんで りょうりしよう！ はじめての くみあわせは ずかんに のるよ。'),
+      el('p', {}, 'ざいりょうを 2つ えらんでね'),
       el('div', { class: 'grid' }, ...Object.entries(INGREDIENTS).map(([id, ing]) => el('button', {
         class: `card ${chosen.includes(id) ? 'owned' : ''}`, type: 'button', onclick: () => {
           if (chosen.includes(id)) chosen = chosen.filter((c) => c !== id);
@@ -328,15 +329,16 @@ function openCafe(app, scene) {
 function openCraft(app) {
   const s = app.state;
   const render = (body) => {
-    body.append(el('p', {}, 'ちかで みつけた せっけいずと そざいで、とくべつな かぐを つくろう！'));
-    if (!s.inv.blueprints.length) body.append(el('p', { class: 'say' }, 'まだ せっけいずが ないよ。ちかを ほって さがそう！ 🔵の しるしが めじるし。'));
+    body.append(el('p', {}, 'せっけいずと そざいで とくべつな かぐを つくろう！'));
+    if (!s.inv.blueprints.length) body.append(el('p', { class: 'say' }, 'ちかで あおい せっけいずを さがそう！'));
     const grid = el('div', { class: 'grid' });
     for (const id of s.inv.blueprints) {
       const need = RECIPES[id].need;
       const missing = craftMissing(s, id);
       grid.append(el('div', { class: `card ${missing.length && s.mode !== 'creator' ? 'locked' : ''}` },
         itemThumb(id), FURNITURE[id].name,
-        el('span', { class: 'stats' }, Object.entries(need).map(([t, n]) => `${TREASURES[t].name}${s.inv.treasures[t] || 0}/${n}`).join(' ')),
+        el('span', { class: 'stats' }, Object.entries(need).map(([t, n]) => `${TREASURES[t].name} ${s.inv.treasures[t] || 0}/${n}`).join('、')),
+        need.rainbow_shard && missing.length ? iconButton('look', 'どこ？', () => openShardGuide(app), 'btn small pink') : null,
         button('つくる', () => {
           const r = craft(s, id);
           if (!r.ok) {

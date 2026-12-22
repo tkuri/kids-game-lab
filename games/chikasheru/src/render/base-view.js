@@ -1,7 +1,7 @@
 // Draws the underground cross-section: earth, tunnels, rooms, connectors, furniture and people.
 import { FURNITURE, LIGHTS } from '../data/catalog.js';
 import { FLOORS_DEEP, BLOCK_TILES, TREASURES } from '../data/world.js';
-import { colsOf, isOpen, roomIdAt, wallState, hintAt, rockAt, canDig } from '../sim/base.js';
+import { colsOf, isOpen, roomIdAt, wallState, hintAt, rockAt, canDig, isVein, veinSpots } from '../sim/base.js';
 import { skyExpandable, PUFF_COST } from '../sim/sky.js';
 import { roomName } from '../sim/score.js';
 import { shopOpen } from '../sim/progress.js';
@@ -26,6 +26,7 @@ import {
   gemIcon,
 } from './paint.js';
 import { gradient } from './paint.js';
+import { drawIcon, rainbowShard } from './icons.js';
 import { drawLandscape, drawVine, drawLantern, drawRock, drawCrystalCluster, drawCloud, puff } from './scenery.js';
 import { hash } from '../sim/rng.js';
 import { drawTownFar, drawTownGround } from './town-view.js';
@@ -739,6 +740,54 @@ let backdrop;
 let lastScale = 0;
 let zoomedAt = -Infinity;
 
+// The deeper the rock, the harder it looks: brown soil, grey stone, dark slabs, then rainbow-tinted rock.
+const STRATA = [
+  null,
+  { tint: '#b9c3dc', line: '#e3e9f6', flake: '#8d97b3' },
+  { tint: '#8d86bb', line: '#b9b0e6', flake: '#5a5388' },
+  { tint: '#c79bf0', line: '#ffd9fb', flake: '#8b6cd0' },
+];
+
+function drawStrata(ctx, area) {
+  const wave = (x, y) => y + Math.sin(x / 61) * 9 + Math.sin(x / 23) * 4;
+  for (let f = 0; f < FLOORS_DEEP; f++) {
+    const look = STRATA[rockAt(f).tier];
+    if (!look) continue;
+    const y = SURF + f * PITCH + SLAB / 2;
+    const deepest = f === FLOORS_DEEP - 1;
+    const bottom = deepest ? area.y + area.h + 20 : y + PITCH;
+    if (bottom < area.y || y > area.y + area.h + 20) continue;
+    const newLayer = rockAt(f - 1).tier !== rockAt(f).tier;
+    const top = new Path2D();
+    for (let x = area.x - 20; x <= area.x + area.w + 20; x += 12) top.lineTo(x, newLayer ? wave(x, y) : y);
+    const band = new Path2D(top);
+    // The next layer's wavy edge is cut out of this one, so tints never overlap.
+    const nextLayer = !deepest && rockAt(f + 1).tier !== rockAt(f).tier;
+    for (let x = area.x + area.w + 20; x >= area.x - 20; x -= 12) band.lineTo(x, nextLayer ? wave(x, bottom) : bottom);
+    band.closePath();
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = look.tint;
+    ctx.fill(band);
+    ctx.restore();
+    if (newLayer) {
+      ctx.strokeStyle = look.line;
+      ctx.lineWidth = 5;
+      ctx.stroke(top);
+      ctx.strokeStyle = OUT;
+      ctx.lineWidth = 1.5;
+      ctx.stroke(top);
+    }
+    // Flat stones only: anything shiny here would look like something to dig up.
+    for (let x = Math.floor(area.x / 71) * 71; x < area.x + area.w; x += 71) {
+      const n = Math.abs(Math.sin(x * 12.9 + f * 78.2) * 43758) % 1;
+      ctx.globalAlpha = 0.4;
+      ell(ctx, x + n * 50, y + 30 + n * (PITCH - 60), 7 + n * 9, 4 + n * 4, look.flake, null);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
 function backdropKey(state, base, { night, reduced }) {
   const key = [base.kind, night, reduced, ...base.grid.map((row) => row.join(','))];
   for (const room of Object.values(base.rooms)) {
@@ -789,10 +838,12 @@ function drawBackdrop(ctx, state, base, t, opts) {
     const pixels = width / w;
     target.setTransform(pixels, 0, 0, pixels, -x * pixels, -y * pixels);
     if (sky) drawSkySection(target, state, base, { night, view: area });
-    else drawLandscape(target, area, SURF, night, 13.5 * TILE);
+    else {
+      drawLandscape(target, area, SURF, night, 13.5 * TILE);
+      drawStrata(target, area);
+    }
     for (let f = 0; f < base.grid.length; f++) {
       if (!visible(area, 0, roomTop(f) - SLAB, worldWidth(base), PITCH + 14)) continue;
-      if (!sky) text(target, 'B' + (f + 1), 14, roomTop(f) + 14, { size: 14, color: '#fff', align: 'left', stroke: OUT });
       for (const run of roomRuns(base, f)) {
         const left = run.b0 * BLOCK_W - 14;
         if (!visible(area, left, roomTop(f) - SLAB, (run.b1 - run.b0 + 1) * BLOCK_W + 28, PITCH + 14)) continue;
@@ -901,9 +952,92 @@ export function drawBase(ctx, state, opts) {
     drawPerson(ctx, a.px, a.py, 1, a.look, a.pose);
     if (a.bubble) drawBubble(ctx, a.px, a.py - 92, a.bubble);
   }
+  if (base.kind !== 'sky') drawVeins(ctx, state, t, opts);
   if (opts.mode === 'build') drawBuildOverlay(ctx, state, base, opts, t);
   else if (base.kind !== 'sky') drawHints(ctx, state, base, t, opts);
+  if (opts.goal) drawGoal(ctx, opts.goal, t);
+  if (base.kind !== 'sky') drawFloorSigns(ctx, base, view);
   if (opts.ghost) drawGhost(ctx, opts.ghost, t);
+}
+
+// Rainbow veins shine through the rock from anywhere, unlike other finds: the rainbow drill cannot be made without them.
+function drawVeins(ctx, state, t, opts) {
+  const zoom = Math.abs(ctx.getTransform().a) / (window.devicePixelRatio || 1);
+  // Seen from far away the crystals are drawn larger, so they stay visible in the overview.
+  const size = Math.max(24, Math.min(50, 13 / zoom));
+  for (const { f, b } of veinSpots(state)) {
+    if (!visible(opts.view, b * BLOCK_W, roomTop(f), BLOCK_W, ROOM_H)) continue;
+    const x = (b + 0.5) * BLOCK_W;
+    const y = roomTop(f) + ROOM_H / 2 - 14;
+    const beat = opts.reduced ? 0.9 : 0.85 + 0.15 * Math.sin(t * 2.4 + b);
+    glow(ctx, x, y, size * 2.9 * beat, '#ff9ee0', 0.55, 'screen');
+    glow(ctx, x, y, size * 2.1 * beat, '#9ff2ff', 0.7, 'screen');
+    ctx.save();
+    ctx.globalAlpha = 0.62;
+    // Rainbow cracks running out of the middle.
+    ['#ff8fa8', '#ffd36b', '#8fe8a8', '#7cc8ff', '#c7a0ff', '#ffa9dc'].forEach((color, i) => {
+      const a = i * 1.047 + b;
+      const r = 40 + (i % 3) * 9;
+      line(ctx, x + Math.cos(a) * 18, y + Math.sin(a) * 18, x + Math.cos(a + 0.18) * r, y + Math.sin(a + 0.18) * r, color, 5);
+    });
+    ctx.restore();
+    for (const [dx, dy, r, tilt] of [[-1.05, 0.42, 0.55, -0.5], [1.05, 0.38, 0.6, 0.45]]) {
+      ctx.save();
+      ctx.translate(x + dx * size * 0.75, y + dy * size);
+      ctx.rotate(tilt);
+      rainbowShard(ctx, 0, 0, size * r, t);
+      ctx.restore();
+    }
+    rainbowShard(ctx, x, y, size, t);
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + (opts.reduced ? 0.6 : t * 0.7);
+      sparkle(ctx, x + Math.cos(a) * size * 1.55, y + Math.sin(a) * size * 1.25, 5 + 2 * Math.sin(t * 5 + i), '#ffffff');
+    }
+  }
+}
+
+// The way to dig: straight down first, then sideways to the vein.
+function drawGoal(ctx, goal, t) {
+  const at = (f, b) => [(b + 0.5) * BLOCK_W, roomTop(f) + ROOM_H / 2 - 14];
+  const [x0, y0] = at(goal.from.f, goal.from.b);
+  const [x, y] = at(goal.f, goal.b);
+  // Stop short of the crystals and the arrow above them.
+  const endX = x === x0 ? x : x - Math.sign(x - x0) * 70;
+  const endY = x === x0 ? Math.max(y0, y - 112) : y;
+  ctx.save();
+  ctx.setLineDash([4, 20]);
+  ctx.lineDashOffset = -t * 30;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [color, width] of [['#7b3a57', 15], ['#fff3a0', 10]]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0, endY);
+    ctx.lineTo(endX, endY);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.restore();
+  const hop = Math.abs(Math.sin(t * 4)) * 14;
+  drawIcon(ctx, 'down', x, y - 66 - hop, 58);
+}
+
+// Which floor is which, always at the left edge of the screen.
+function drawFloorSigns(ctx, base, view) {
+  const zoom = Math.abs(ctx.getTransform().a) / (window.devicePixelRatio || 1);
+  const k = Math.min(2.6, 1 / zoom);
+  for (let f = 0; f < base.grid.length; f++) {
+    const y = roomTop(f) + ROOM_H / 2;
+    if (y < view.y || y > view.y + view.h) continue;
+    ctx.save();
+    ctx.translate(Math.max(view.x, 0) + 5 * k, y);
+    ctx.scale(k, k);
+    ctx.globalAlpha = 0.9;
+    box(ctx, 0, -13, 44, 26, 8, '#fff4d7', '#72422c', 2);
+    text(ctx, `ちか${f + 1}`, 22, 1, { size: 13, color: '#72422c' });
+    ctx.restore();
+  }
 }
 
 function drawHints(ctx, state, base, t, opts) {
@@ -911,10 +1045,10 @@ function drawHints(ctx, state, base, t, opts) {
     for (let b = 0; b < colsOf(base); b++) {
       if (!visible(opts.view, b * BLOCK_W, roomTop(f), BLOCK_W, ROOM_H)) continue;
       const h = hintAt(state, f, b);
-      if (!h) continue;
+      if (!h || isVein(state, f, b)) continue;
       const cx = (b + 0.5) * BLOCK_W;
       const cy = roomTop(f) + ROOM_H / 2;
-      glow(ctx, cx, cy, 25, '#ffca68', 0.42, 'screen');
+      glow(ctx, cx, cy, 40, '#ffca68', 0.55, 'screen');
       drawHintIcon(ctx, cx, cy, h, t, opts.reduced, 1);
     }
   }
@@ -923,6 +1057,9 @@ function drawHints(ctx, state, base, t, opts) {
 export function drawHintIcon(ctx, cx, cy, h, t, reduced, alpha = 1) {
   ctx.save();
   ctx.globalAlpha = alpha * (reduced ? 0.9 : 0.85 + 0.14 * Math.sin(t * 3 + cx));
+  ctx.translate(cx, cy);
+  ctx.scale(1.55, 1.55);
+  ctx.translate(-cx, -cy);
   if (['gem', 'material'].includes(h.kind)) gemIcon(ctx, cx, cy, 10, h.color, t);
   else if (h.kind === 'fossil') {
     line(ctx, cx - 10, cy + 6, cx + 10, cy - 6, '#f4ecd8', 6);
@@ -938,6 +1075,8 @@ export function drawHintIcon(ctx, cx, cy, h, t, reduced, alpha = 1) {
     box(ctx, cx - 10, cy - 10, 20, 20, 3, '#6aa6ff');
     line(ctx, cx - 6, cy - 3, cx + 6, cy - 3, '#fff', 1.5);
     line(ctx, cx - 6, cy + 3, cx + 3, cy + 3, '#fff', 1.5);
+  } else if (h.kind === 'ancient') {
+    drawIcon(ctx, 'coin', cx, cy, 20);
   } else if (h.kind === 'cave') {
     text(ctx, '〜？', cx, cy, { size: 18, color: '#fff', stroke: 'rgba(80,50,30,.6)' });
   }
@@ -959,8 +1098,8 @@ function drawBuildOverlay(ctx, state, base, opts, t) {
             for (const dx of [-9, 9]) line(ctx, cx + dx, y + 13, cx + dx, y + 43, '#945630', 4);
             for (let dy = 18; dy <= 38; dy += 10) line(ctx, cx - 9, y + dy, cx + 9, y + dy, '#b67440', 3);
           }
-          text(ctx, '☁ ひろげる', x + BLOCK_W / 2, y + ROOM_H / 2 - 8, { size: 19, color: '#315e86' });
-          text(ctx, `（かけら${PUFF_COST}）`, x + BLOCK_W / 2, y + ROOM_H / 2 + 16, { size: 15, color: '#315e86' });
+          drawIcon(ctx, 'cloudmore', x + BLOCK_W / 2, y + ROOM_H / 2 - 4, 46);
+          text(ctx, `${PUFF_COST}こ`, x + BLOCK_W / 2, y + ROOM_H / 2 + 36, { size: 17, color: '#315e86' });
         }
       } else if (!open) {
         const check = canDig(state, f, b);
@@ -970,19 +1109,17 @@ function drawBuildOverlay(ctx, state, base, opts, t) {
           box(ctx, x + 6, y + 6, BLOCK_W - 12, ROOM_H - 12, 12, 'rgba(255,255,255,.22)', '#fff', 3);
           ctx.restore();
           const h = hintAt(state, f, b);
-          if (h) drawHintIcon(ctx, x + BLOCK_W / 2, y + ROOM_H / 2 - 16, h, t, opts.reduced);
-          text(ctx, '⛏ ほる', x + BLOCK_W / 2, y + ROOM_H / 2 + 18, {
-            size: 15,
-            color: '#fff',
-            stroke: 'rgba(80,50,30,.7)',
-          });
+          const vein = isVein(state, f, b);
+          if (h && !vein) drawHintIcon(ctx, x + BLOCK_W / 2, y + ROOM_H / 2 - 18, h, t, opts.reduced);
+          drawIcon(ctx, 'dig', x + BLOCK_W / 2, y + ROOM_H / 2 + (h ? 32 : 6), h ? 38 : 54);
         } else if (check.needTool && hintAt(state, f, b) !== undefined) {
           const near = isOpen(base, f - 1, b) || isOpen(base, f, b - 1) || isOpen(base, f, b + 1);
-          if (near) text(ctx, '🔒', x + BLOCK_W / 2, y + ROOM_H / 2, { size: 22 });
+          if (near && !isVein(state, f, b)) drawIcon(ctx, 'lock', x + BLOCK_W / 2, y + ROOM_H / 2, 38);
         }
       } else if (base.grid[f][b] === -1) {
         box(ctx, x + 18, y + ROOM_H / 2 - 18, BLOCK_W - 36, 36, 18, 'rgba(255,250,240,.92)', '#ff9cc0', 2);
-        text(ctx, '🏠 へやにする', x + BLOCK_W / 2, y + ROOM_H / 2, { size: 13, color: '#c2577f' });
+        drawIcon(ctx, 'home', x + 36, y + ROOM_H / 2 - 1, 24);
+        text(ctx, 'へやに', x + BLOCK_W / 2 + 13, y + ROOM_H / 2, { size: 15, color: '#c2577f' });
       }
       // Wall toggles between blocks of rooms.
       if (b > 0) {

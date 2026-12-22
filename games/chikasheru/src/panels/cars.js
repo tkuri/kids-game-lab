@@ -1,7 +1,7 @@
 import { CARS, CAR_COLORS, WALK_SPEED } from '../data/cars.js';
 import { drawCar } from '../render/car.js';
 import { buyCar } from '../sim/progress.js';
-import { button, el, yen, toast, closePanel } from '../ui.js';
+import { button, el, yen, toast, closePanel, icon } from '../ui.js';
 import { sfx } from '../audio.js';
 
 function preview(state, car) {
@@ -18,9 +18,9 @@ export function carList(app, ride, ownedOnly = false) {
   const s = app.state;
   const free = s.mode === 'creator';
   const grid = el('div', { class: 'cars' });
-  const wallet = el('b');
+  const wallet = el('b', { class: 'money' });
   function refresh(bought) {
-    wallet.textContent = free ? 'じゆうに もらえるよ' : '🪙 ' + yen(s.money);
+    wallet.replaceChildren(...(free ? [] : [icon('coin', 20), yen(s.money)]));
     grid.replaceChildren();
     for (const car of CARS) {
       const owned = s.garage.cars.find((item) => item.id === car.id);
@@ -31,8 +31,8 @@ export function carList(app, ride, ownedOnly = false) {
         el('b', {}, car.name),
         el('span', { class: 'price' }, yen(car.price)),
         el('div', { class: 'meter', 'aria-label': 'はやさ ' + car.rank },
-          '⚡'.repeat(car.rank), el('span', {}, '⚡'.repeat(6 - car.rank))),
-        el('span', {}, 'あるく はやさの ' + ratio + 'ばい'));
+          ...Array.from({ length: 6 }, (_, i) => icon('cool', 16, i < car.rank ? '' : 'off'))),
+        el('span', {}, 'はやさ ' + ratio + 'ばい'));
       if (owned) {
         card.append(button(bought === car.id ? 'のってみる！' : 'これに のる', () => {
           closePanel();

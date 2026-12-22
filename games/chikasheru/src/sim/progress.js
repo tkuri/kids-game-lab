@@ -2,7 +2,7 @@
 import { carById, DRIVE_GOAL } from '../data/cars.js';
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, TOOLS, SECRET_DOOR, ROOM_COST } from '../data/catalog.js';
 import {
-  TREASURES, JOBS, RESIDENTS, SHOPS, OUTFITS, ACCESSORIES, PETS, MAX_PETS, RECIPES, DISHES, MISSIONS,
+  TREASURES, JOBS, RESIDENTS, SHOPS, OUTFITS, ACCESSORIES, SHOES, PETS, MAX_PETS, RECIPES, DISHES, MISSIONS,
 } from '../data/world.js';
 import { addToCollection } from './state.js';
 import { baseLevel, roomStats, roomPurpose, roomCount, baseStats, gadgetCount } from './score.js';
@@ -131,6 +131,29 @@ export function buyAccessory(state, id) {
   if (!pay(state, def.price)) return fail('おかねが たりないよ');
   state.inv.accs.push(id);
   return { ok: true };
+}
+
+export function buyShoes(state, id) {
+  const def = SHOES[id];
+  if (!def || !def.price) return fail('これは かえないよ');
+  if (state.inv.shoes.includes(id)) return fail('もう もってるよ');
+  if (!pay(state, def.price)) return fail('おかねが たりないよ');
+  state.inv.shoes.push(id);
+  return { ok: true };
+}
+
+// Puts on a garment in its own colour, or in the colour it was last worn in.
+export function wearOutfit(state, id) {
+  const look = state.player.look;
+  if (!OUTFITS[id] || !(creator(state) || state.inv.outfits.includes(id))) return fail('もってないよ');
+  look.outfitColors = { ...look.outfitColors, [look.outfit]: look.outfitColor };
+  look.outfit = id;
+  look.outfitColor = outfitColorFor(look, id);
+  return { ok: true };
+}
+
+export function outfitColorFor(look, id) {
+  return look.outfitColors?.[id] || OUTFITS[id].color;
 }
 
 export function adoptPet(state, kind, name) {
@@ -513,6 +536,7 @@ const MISSION_CHECKS = {
   photo: (s) => s.stats.photos >= 1,
   cool_room: (s) => anyRoom(s, (st, p) => st.cool >= 12 && p === 'command'),
   floor4: (s) => deepestFloor(s.base) >= 3,
+  shard: (s) => s.collection.treasures.includes('rainbow_shard'),
   jobs_all: (s) => Object.keys(JOBS).every((j) => s.jobs[j]?.count > 0),
   gadget: (s) => gadgetCount(s) >= 1,
   rooms_8: (s) => roomCount(s) >= 8,

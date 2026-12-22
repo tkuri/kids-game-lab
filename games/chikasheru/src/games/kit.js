@@ -158,7 +158,7 @@ export function randomLook(rng) {
   return {
     hair: pick(rng, Object.keys(HAIR_STYLES)),
     hairColor: pick(rng, HAIR_COLORS),
-    outfit: pick(rng, ['hoodie', 'dress', 'overall', 'jacket']),
+    outfit: pick(rng, ['hoodie', 'dress', 'overall', 'jacket', 'tee', 'border', 'jersey', 'sailor', 'frill', 'strawberry']),
     outfitColor: pick(rng, OUTFIT_COLORS),
     skin: pick(rng, SKINS),
     shoes: 'sneakers',

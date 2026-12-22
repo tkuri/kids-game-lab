@@ -109,38 +109,81 @@ export const RESIDENTS = [
 // ---- character customization ----
 export const HAIR_STYLES = {
   pony: 'ポニーテール', twin: 'ツインテール', short: 'ショート', bun: 'おだんご', long: 'ロング', side: 'サイドテール',
+  longpony: 'ロングポニー', lowtwin: 'ふたつむすび', braids: 'みつあみ', sidebraid: 'かたみつあみ', twinbun: 'おだんごツイン',
+  halfup: 'ハーフアップ', bob: 'ボブ', wave: 'ふわふわロング', hime: 'おひめさま', drill: 'くるくるロール', sprout: 'ちょこんむすび',
+  mash: 'マッシュ', wolf: 'ウルフ', spiky: 'ツンツン', afro: 'もこもこ',
 };
-export const HAIR_COLORS = ['#6b4128', '#2b2230', '#e3b04b', '#f49ac1', '#a98be8', '#6bb8e8', '#d95b43', '#7fd1b0'];
+export const HAIR_COLORS = [
+  '#6b4128', '#2b2230', '#a8693a', '#e3b04b', '#f6dfa0', '#d95b43', '#f49ac1', '#e0528f',
+  '#a98be8', '#5b4bb0', '#6bb8e8', '#2f6fb5', '#7fd1b0', '#d9dbe8',
+];
+// color: the colour a garment is first worn in. Any other colour can be picked afterwards.
 export const OUTFITS = {
-  hoodie: { name: 'パーカー', price: 0, shop: 'fuku', style: 'cute' },
-  dress: { name: 'ワンピース', price: 800, shop: 'fuku', style: 'cute' },
-  overall: { name: 'オーバーオール', price: 700, shop: 'fuku', style: 'cozy' },
-  pajama: { name: 'パジャマ', price: 500, shop: 'fuku', style: 'cozy' },
-  gown: { name: 'ドレス', price: 2000, shop: 'fuku', style: 'chic' },
-  explorer: { name: 'たんけんふく', price: 900, shop: 'dougu', style: 'cool' },
-  future: { name: 'きんみらいスーツ', price: 2500, shop: 'techno', style: 'cool' },
-  jacket: { name: 'ジャケット', price: 1200, shop: 'fuku', style: 'cool' },
-  swim: { name: 'みずぎ', price: 600, shop: 'fuku', style: 'fun' },
-  uniform_pan: { name: 'パンやの せいふく', job: 'pan' },
-  uniform_cafe: { name: 'カフェの せいふく', job: 'cafe' },
-  uniform_hana: { name: 'おはなやの エプロン', job: 'hana' },
-  uniform_ice: { name: 'アイスやの せいふく', job: 'ice' },
-  uniform_game: { name: 'ゲーセンの ジャンパー', job: 'game' },
+  hoodie: { name: 'パーカー', price: 0, shop: 'fuku', style: 'cute', color: '#fff4e6' },
+  tee: { name: 'Tシャツ', price: 300, shop: 'fuku', style: 'fun', color: '#8cc8f2' },
+  border: { name: 'しましまシャツ', price: 400, shop: 'fuku', style: 'cute', color: '#ec6f6f' },
+  dress: { name: 'ワンピース', price: 800, shop: 'fuku', style: 'cute', color: '#f6a5c0' },
+  overall: { name: 'オーバーオール', price: 700, shop: 'fuku', style: 'cozy', color: '#5f8fd0' },
+  pajama: { name: 'パジャマ', price: 500, shop: 'fuku', style: 'cozy', color: '#b9a3ef' },
+  jersey: { name: 'ジャージ', price: 600, shop: 'fuku', style: 'cool', color: '#d9475a' },
+  soccer: { name: 'サッカーふく', price: 700, shop: 'fuku', style: 'cool', color: '#3f7fe0' },
+  sailor: { name: 'セーラーふく', price: 900, shop: 'fuku', style: 'cute', color: '#3f5a9c' },
+  blazer: { name: 'ブレザー', price: 1000, shop: 'fuku', style: 'chic', color: '#3b4a78' },
+  jacket: { name: 'ジャケット', price: 1200, shop: 'fuku', style: 'cool', color: '#ec6f6f' },
+  strawberry: { name: 'いちごワンピース', price: 1200, shop: 'fuku', style: 'cute', color: '#ee5468' },
+  frill: { name: 'フリルワンピース', price: 1500, shop: 'fuku', style: 'cute', color: '#b9a3ef' },
+  yukata: { name: 'ゆかた', price: 1600, shop: 'fuku', style: 'chic', color: '#4a62b8' },
+  ballet: { name: 'バレリーナ', price: 1800, shop: 'fuku', style: 'cute', color: '#ffb6d3' },
+  gown: { name: 'ドレス', price: 2000, shop: 'fuku', style: 'chic', color: '#8cc8f2' },
+  idol: { name: 'アイドル', price: 2800, shop: 'fuku', style: 'cute', color: '#ff7bb5' },
+  swim: { name: 'みずぎ', price: 600, shop: 'fuku', style: 'fun', color: '#8fdcc0' },
+  kuma: { name: 'くまの きぐるみ', price: 1400, shop: 'zakka', style: 'cozy', color: '#c08a58' },
+  explorer: { name: 'たんけんふく', price: 900, shop: 'dougu', style: 'cool', color: '#b48a55' },
+  pirate: { name: 'かいぞく', price: 1800, shop: 'dougu', style: 'cool', color: '#b8374a' },
+  ninja: { name: 'にんじゃ', price: 2000, shop: 'dougu', style: 'cool', color: '#3c3f66' },
+  detective: { name: 'たんてい', price: 1600, shop: 'zakka', style: 'chic', color: '#b98a55' },
+  future: { name: 'きんみらいスーツ', price: 2500, shop: 'techno', style: 'cool', color: '#e8eef8' },
+  space: { name: 'うちゅうふく', price: 3000, shop: 'techno', style: 'cool', color: '#f2f5fb' },
+  hero: { name: 'ヒーロー', price: 3500, shop: 'techno', style: 'cool', color: '#e5485f' },
+  witch: { name: 'まほうつかい', price: 3200, shop: 'himitsu', style: 'cute', color: '#6a4bb0' },
+  fairy: { name: 'ようせい', price: 3800, shop: 'himitsu', style: 'cute', color: '#9be0b4' },
+  knight: { name: 'きし', price: 4500, shop: 'himitsu', style: 'cool', color: '#b9c6dc' },
+  uniform_pan: { name: 'パンやの せいふく', job: 'pan', color: '#d99a4e' },
+  uniform_cafe: { name: 'カフェの せいふく', job: 'cafe', color: '#6b4433' },
+  uniform_hana: { name: 'おはなやの エプロン', job: 'hana', color: '#6fb77a' },
+  uniform_ice: { name: 'アイスやの せいふく', job: 'ice', color: '#f39ab8' },
+  uniform_game: { name: 'ゲーセンの ジャンパー', job: 'game', color: '#5b4bb8' },
 };
-export const OUTFIT_COLORS = ['#fff4e6', '#f6a5c0', '#8cc8f2', '#b9a3ef', '#8fdcc0', '#f7d56b', '#ec6f6f', '#3c3f58'];
+export const OUTFIT_COLORS = [
+  '#fff4e6', '#f6a5c0', '#ff7bb5', '#ec6f6f', '#f59a4e', '#f7d56b', '#8fd47a', '#8fdcc0',
+  '#8cc8f2', '#3f7fe0', '#b9a3ef', '#6a4bb0', '#a87a50', '#3c3f58',
+];
 export const ACCESSORIES = {
   none: { name: 'なし', price: 0 },
   ribbon: { name: 'リボン', price: 200, shop: 'fuku' },
+  star_clip: { name: 'ほしの ピン', price: 250, shop: 'fuku' },
   cap: { name: 'ぼうし', price: 300, shop: 'fuku' },
+  beret: { name: 'ベレーぼう', price: 400, shop: 'fuku' },
+  straw: { name: 'むぎわらぼうし', price: 400, shop: 'hana' },
   helmet: { name: 'ライトヘルメット', price: 600, shop: 'dougu' },
+  pirate_hat: { name: 'かいぞくぼうし', price: 900, shop: 'dougu' },
   glasses: { name: 'メガネ', price: 300, shop: 'fuku' },
   goggles: { name: 'ゴーグル', price: 700, shop: 'techno' },
   crown: { name: 'ティアラ', price: 1500, shop: 'himitsu' },
+  witch_hat: { name: 'まほうの ぼうし', price: 1600, shop: 'himitsu' },
   headphones: { name: 'ヘッドホン', price: 800, shop: 'techno' },
   cat_ears: { name: 'ねこみみ', price: 500, shop: 'zakka' },
+  rabbit_ears: { name: 'うさみみ', price: 500, shop: 'zakka' },
+  bear_ears: { name: 'くまみみ', price: 500, shop: 'zakka' },
   flower: { name: 'はなかざり', price: 250, shop: 'hana' },
 };
-export const SHOES = { sneakers: 'スニーカー', boots: 'ブーツ', ribbon: 'リボンぐつ', rocket: 'ロケットぐつ' };
+export const SHOES = {
+  sneakers: { name: 'スニーカー', price: 0 },
+  loafers: { name: 'ローファー', price: 400, shop: 'fuku' },
+  ribbon: { name: 'リボンぐつ', price: 500, shop: 'fuku' },
+  boots: { name: 'ブーツ', price: 600, shop: 'fuku' },
+  rocket: { name: 'ロケットぐつ', price: 1800, shop: 'techno' },
+};
 
 export const PETS = {
   dog: { name: 'いぬ', price: 1500, shop: 'pet', color: '#e0b07a' },
@@ -218,6 +261,7 @@ export const MISSIONS = [
   { id: 'photo', text: 'しゃしんを とろう', reward: { item: 'photo_frame' } },
   { id: 'cool_room', text: 'かっこいい しれいしつを つくろう（かっこよさ 12）', reward: { money: 1200 } },
   { id: 'floor4', text: 'ちか4かいまで ほろう', reward: { money: 1500 } },
+  { id: 'shard', text: 'にじのかけらを みつけよう', reward: { money: 1000 } },
   { id: 'jobs_all', text: 'すべての おみせで はたらこう', reward: { money: 3000 } },
   { id: 'gadget', text: 'ひみつの しかけを つくろう', reward: { money: 1000 } },
   { id: 'rooms_8', text: 'へやを 8こ つくろう', reward: { money: 2000 } },

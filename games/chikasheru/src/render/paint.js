@@ -29,6 +29,27 @@ export function shade(hex, amt) {
   return result;
 }
 
+// Fills an SVG path string. Paths are cached because the same silhouettes are drawn every frame.
+const silhouettes = new Map();
+
+export function shape(ctx, d, fill, stroke = OUT, width = 1.8) {
+  let path = silhouettes.get(d);
+  if (!path) {
+    path = new Path2D(d);
+    if (silhouettes.size < 600) silhouettes.set(d, path);
+  }
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill(path);
+  }
+  if (stroke) {
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  }
+}
+
 export function rr(ctx, x, y, w, h, r = 6) {
   const rad = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();

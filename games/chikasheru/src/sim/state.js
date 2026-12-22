@@ -1,7 +1,7 @@
 // A new save. Normal mode starts small; creator mode has everything.
 import { FURNITURE, WALLS, FLOORS, LIGHTS, CONNECTORS, TOOLS } from '../data/catalog.js';
 import { OUTFITS, ACCESSORIES, SHOES, BLUEPRINT_ORDER } from '../data/world.js';
-import { createBase } from './base.js';
+import { createBase, placeVeins } from './base.js';
 import { createSky } from './sky.js';
 
 export const SAVE_VERSION = 1;
@@ -55,6 +55,7 @@ export function createState(mode = 'normal', seed = 1) {
     garden: {},
   };
   if (creator) unlockEverything(state);
+  state.dig.veins = placeVeins(state.seed, state.base);
   for (const it of state.base.items) addToCollection(state, 'furniture', it.id);
   return state;
 }
