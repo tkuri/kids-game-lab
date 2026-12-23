@@ -37,6 +37,12 @@ export function createScreens({ startGame, resetDemo, clearInput }) {
     const layout = el("section", "title-layout");
     layout.innerHTML =
       '<div class="title-copy"><div class="kicker">あそびの じっけんしつ · GAME 01</div><div class="logo-city" aria-hidden="true"></div><h1 class="game-logo" data-text="とうそうちゅう"><span>とうそうちゅう</span></h1><div class="logo-sub">にげて・たすけて・つかまえろ！</div><p>いつもの まちが、ぼうけんの ぶたいに。<br>なかまと いっしょに、ドキドキの おいかけっこ。</p><div class="title-badges"><span>ひとりで あそべる</span><span>PC・スマホ OK</span><span>1かい 3〜4ぷん</span></div></div>';
+    const hero = el("canvas", "title-hero");
+    hero.id = "title-hero";
+    hero.width = 720;
+    hero.height = 800;
+    hero.setAttribute("aria-hidden", "true");
+    layout.append(hero);
     const menu = el("nav", "title-menu");
     menu.setAttribute("aria-label", "ゲームメニュー");
     menu.innerHTML =

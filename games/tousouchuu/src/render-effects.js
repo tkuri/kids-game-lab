@@ -103,10 +103,11 @@ export class Effects {
     }
   }
 
-  draw(ctx, now, reduced, screen = false) {
+  // Dust lies on the street and is drawn before the actors; everything else goes on top.
+  draw(ctx, now, reduced, screen = false, dust = false) {
     for (const p of this.pool) {
       const age = now - p.born;
-      if (!p.life || p.screen !== screen || age < 0 || age > p.life) continue;
+      if (!p.life || p.screen !== screen || (p.type === "dust") !== dust || age < 0 || age > p.life) continue;
       const capture = p.type === "capture";
       const motion = reduced ? 0 : age;
       const xx = capture
@@ -121,10 +122,17 @@ export class Effects {
       if (!reduced) ctx.rotate(p.spin + age * 3);
       ctx.fillStyle = p.color;
       if (p.type === "dust") {
-        ctx.globalAlpha *= 0.45;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 3 + age * 11, 2 + age * 5, 0, 0, Math.PI * 2);
-        ctx.fill();
+        // Three soft puffs read as a kicked-up cloud instead of a flat dot.
+        const size = 4 + age * 11;
+        ctx.globalAlpha *= 0.8;
+        for (let layer = 0; layer < 2; layer++) {
+          ctx.fillStyle = layer ? "#fffaf2" : "#c9b2bd";
+          for (const [ox, oy, r] of [[-0.8, 0.1, 0.7], [0.8, 0.2, 0.6], [0, -0.4, 0.9]]) {
+            ctx.beginPath();
+            ctx.arc(ox * size, oy * size - layer * 1.5, r * size - layer, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else if (capture || p.type === "rescue") {
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {

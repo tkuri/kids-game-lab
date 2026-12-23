@@ -1,12 +1,22 @@
 // Small, canvas-only scenery and objective illustrations. No simulation state is changed.
-const INK = "#34374f";
-const FONT = '"Hiragino Maru Gothic ProN","Meiryo",sans-serif';
+import {
+  INK,
+  FONT,
+  LEAF_TONES,
+  hash,
+  makeCanvas,
+  gradient,
+  glow,
+  foliage,
+} from "./render-paint.js";
 
 function rect(ctx, x, y, w, h, color, radius = 4, stroke = INK) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = color;
-  ctx.fill();
+  if (color) {
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
   if (stroke) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2.5;
@@ -16,8 +26,10 @@ function rect(ctx, x, y, w, h, color, radius = 4, stroke = INK) {
 function oval(ctx, x, y, rx, ry, color, stroke) {
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
+  if (color) {
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
   if (stroke) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2;
@@ -61,158 +73,92 @@ function shadow(ctx, x, y, rx = 28, ry = 10) {
   oval(ctx, x, y, rx, ry, "#49344729");
 }
 
-export function drawLeaves(ctx, x, y, variant = 0) {
-  for (let i = 0; i < 12; i++) {
-    const xx = x + ((i * 17 + variant * 5) % 46) - 23;
-    const yy = y + ((i * 11) % 25) - 13;
-    ctx.save();
-    ctx.translate(xx, yy);
-    ctx.rotate(((i % 3) - 1) * 0.65);
-    oval(ctx, 0, 0, 5, 10, ["#237a43", "#319b49", "#64bd45"][i % 3], "#246441");
-    line(
-      ctx,
-      [
-        [0, 5],
-        [0, -5],
-      ],
-      "#a4db56",
-      1,
-    );
-    ctx.restore();
-  }
-}
-
 export function drawStreetProps(ctx, x, y, variant) {
   ctx.save();
   ctx.translate(x, y);
-  shadow(ctx, 0, 0, 23, 8);
-  if (variant === 0) {
-    rect(ctx, -17, -57, 34, 57, "#e95264");
-    rect(ctx, -13, -51, 25, 33, "#243e64", 2);
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 3; col++) {
-        rect(
-          ctx,
-          -10 + col * 7,
-          -47 + row * 9,
-          4,
-          7,
-          ["#ffdc6a", "#72e4f5", "#ed9aca"][(row + col) % 3],
-          1,
-          null,
-        );
-      }
-    }
-    rect(ctx, -10, -11, 17, 6, "#25334c", 1);
-    oval(ctx, 11, -18, 2, 2, "#ffe28b");
-    text(ctx, "のみもの", 0, -60, 9);
-  } else if (variant === 1) {
-    rect(ctx, -15, -29, 30, 29, "#dba04d", 2);
-    rect(ctx, -11, -25, 22, 21, "#bb7d3d", 1);
-    line(
-      ctx,
-      [
-        [-10, -24],
-        [10, -5],
-      ],
-      "#edbf70",
-      3,
-    );
-    line(
-      ctx,
-      [
-        [10, -24],
-        [-10, -5],
-      ],
-      "#edbf70",
-      3,
-    );
-    rect(ctx, -18, -32, 36, 6, "#f2bd65", 1);
-  } else if (variant === 2) {
-    rect(ctx, -25, -5, 5, 10, INK, 1);
-    rect(ctx, 19, -5, 5, 10, INK, 1);
-    rect(ctx, -29, -16, 58, 11, "#d99550", 2);
-    rect(ctx, -29, -37, 58, 17, "#edb86c", 3);
-    line(
-      ctx,
-      [
-        [-26, -28],
-        [26, -28],
-      ],
-      "#b77740",
-      2,
-    );
-    line(
-      ctx,
-      [
-        [-25, -12],
-        [25, -12],
-      ],
-      "#ffe0a0",
-      2,
-    );
-  } else {
-    rect(ctx, -22, -13, 44, 15, "#d18b69", 3);
-    oval(ctx, 0, -14, 21, 8, "#277c47", INK);
-    for (let i = 0; i < 7; i++) {
-      const xx = -16 + i * 5;
-      const yy = -20 - (i % 3) * 4;
-      line(
-        ctx,
-        [
-          [xx, -11],
-          [xx, yy],
-        ],
-        "#2b7743",
-        2,
-      );
-      const color = ["#ff6a9d", "#ffdc50", "#b096ff"][i % 3];
-      for (let petal = 0; petal < 5; petal++) {
-        const angle = (petal * Math.PI * 2) / 5;
-        oval(
-          ctx,
-          xx + Math.cos(angle) * 3,
-          yy + Math.sin(angle) * 3,
-          3,
-          3,
-          color,
-        );
-      }
-      oval(ctx, xx, yy, 2, 2, "#fff4a6");
+  shadow(ctx, 2, 0, 24, 8);
+  if (variant === 0) drawVendingMachine(ctx);
+  else if (variant === 1) drawCrates(ctx);
+  else if (variant === 2) drawBench(ctx);
+  else drawFlowerPlanter(ctx);
+  ctx.restore();
+}
+
+function drawVendingMachine(ctx) {
+  path(ctx, [[-20, -54], [-15, -61], [21, -61], [17, -54]], "#ff9a94");
+  path(ctx, [[-20, -54], [-20, 0], [-15, -4], [-15, -61]], "#a92f49");
+  rect(ctx, -17, -56, 34, 57, gradient(ctx, -17, 0, 17, 0, "#ff6a6c", "#d93c54"), 3);
+  glow(ctx, 0, -38, 26, 26, "#d9fbff", 0.7);
+  rect(ctx, -13, -51, 26, 27, "#eafcff", 2);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const color = ["#ff7a8a", "#ffd25a", "#59b8ee", "#7fcf72"][(row + col) % 4];
+      rect(ctx, -11 + col * 6, -49 + row * 8, 4, 6, color, 1.5, null);
     }
   }
-  ctx.restore();
+  rect(ctx, -12, -19, 17, 9, "#7d2438", 2);
+  rect(ctx, 8, -21, 5, 11, "#ffe28b", 1);
+  rect(ctx, -14, -4, 28, 3, "#ffffff44", 1, null);
+}
+
+function drawCrates(ctx) {
+  const crate = (x, y, size) => {
+    rect(ctx, x, y - size, size, size, gradient(ctx, x, y - size, x + size, y, "#e9b96f", "#b9803f"), 2);
+    rect(ctx, x + 4, y - size + 4, size - 8, size - 8, "#a56f38", 1, null);
+    line(ctx, [[x + 5, y - size + 5], [x + size - 5, y - 5]], "#e2ad62", 4);
+    rect(ctx, x, y - size, size, 5, "#f7cf8b", 1);
+  };
+  crate(-22, 1, 28);
+  crate(4, 3, 20);
+  crate(-15, -26, 18);
+}
+
+function drawBench(ctx) {
+  for (const x of [-23, 18]) {
+    rect(ctx, x, -34, 5, 37, "#4c4a68", 2);
+  }
+  for (let i = 0; i < 2; i++) {
+    rect(ctx, -29, -36 + i * 9, 58, 7, gradient(ctx, 0, -36, 0, -20, "#f0bd78", "#cf8c4e"), 3);
+  }
+  path(ctx, [[-31, -9], [-27, -17], [30, -17], [31, -9]], "#f3c684");
+  rect(ctx, -31, -10, 62, 5, "#c07c45", 2);
+  line(ctx, [[-28, -13], [29, -13]], "#b9783f", 1.5);
+}
+
+function drawFlowerPlanter(ctx) {
+  foliage(
+    ctx,
+    [[-14, -15, 9, 0.4], [0, -17, 10, 0.6], [14, -15, 9, 0.45]],
+    LEAF_TONES.hedge,
+    4,
+  );
+  for (let i = 0; i < 9; i++) {
+    const x = -18 + i * 4.5;
+    const y = -17 - hash(i * 3 + 1) * 11;
+    const color = ["#ff7da8", "#ffdf66", "#ffffff", "#b79bff"][i % 4];
+    for (let petal = 0; petal < 5; petal++) {
+      const angle = (petal * Math.PI * 2) / 5;
+      oval(ctx, x + Math.cos(angle) * 2.7, y + Math.sin(angle) * 2.7, 2.5, 2.5, color);
+    }
+    oval(ctx, x, y, 1.8, 1.8, i % 4 === 1 ? "#f08f3f" : "#ffe27c");
+  }
+  rect(ctx, -23, -11, 46, 13, gradient(ctx, 0, -11, 0, 2, "#e79d78", "#b5654f"), 3);
+  rect(ctx, -25, -13, 50, 5, "#f6bd98", 2);
 }
 
 export function drawLamp(ctx, x, y) {
   ctx.save();
   ctx.translate(x, y);
-  shadow(ctx, 0, 0, 14, 5);
-  rect(ctx, -8, -5, 16, 7, "#3b4658", 3);
-  rect(ctx, -3, -70, 6, 67, "#49586b", 2);
-  oval(ctx, 0, -76, 18, 20, "#ffda671c");
-  path(
-    ctx,
-    [
-      [-12, -88],
-      [12, -88],
-      [8, -66],
-      [-8, -66],
-    ],
-    "#ffe197",
-  );
-  rect(ctx, -2, -86, 4, 18, "#fff4bf", 1, null);
-  path(
-    ctx,
-    [
-      [-16, -88],
-      [0, -100],
-      [16, -88],
-    ],
-    "#46586b",
-  );
-  oval(ctx, 0, -100, 3, 3, "#4c596c", INK);
-  rect(ctx, -10, -67, 20, 4, "#526279", 1);
+  shadow(ctx, 0, 0, 13, 5);
+  glow(ctx, 0, -86, 46, 46, "#ffe08a", 0.75);
+  rect(ctx, -8, -6, 16, 8, "#3c4163", 3);
+  rect(ctx, -5, -12, 10, 7, "#4f5680", 2);
+  rect(ctx, -2.5, -74, 5, 63, gradient(ctx, -3, 0, 3, 0, "#7580ab", "#3c4163"), 1);
+  rect(ctx, -8, -74, 16, 4, "#5a6390", 2);
+  path(ctx, [[-10, -97], [10, -97], [7, -74], [-7, -74]], gradient(ctx, 0, -97, 0, -74, "#fffbe0", "#ffcf62"));
+  line(ctx, [[0, -96], [0, -75]], "#4f5680", 1.5);
+  path(ctx, [[-14, -96], [0, -109], [14, -96]], "#4f5680");
+  oval(ctx, 0, -110, 2.6, 2.6, "#ffe28b", INK);
   ctx.restore();
 }
 
@@ -239,10 +185,7 @@ export function drawMission(ctx, type, node, required, active, time, cache) {
   if (cache) {
     const key = `${type}:${node.id}:${node.done ? "done" : active ? "active" : "waiting"}`;
     if (!cache.has(key)) {
-      const sprite = document.createElement("canvas");
-      sprite.width = 140;
-      sprite.height = 145;
-      const sc = sprite.getContext("2d");
+      const { canvas: sprite, ctx: sc } = makeCanvas(140, 145, 2);
       sc.translate(70, 105);
       drawMission(sc, type, { ...node, progress: 0 }, required, active, 0);
       cache.set(key, sprite);
@@ -250,7 +193,7 @@ export function drawMission(ctx, type, node, required, active, time, cache) {
     ctx.save();
     const bob = active ? Math.sin(time * 2.5 + node.id) * 2 : 0;
     ctx.translate(0, bob);
-    ctx.drawImage(cache.get(key), -70, -105);
+    ctx.drawImage(cache.get(key), -70, -105, 140, 145);
     if (node.progress > 0 && !node.done) ring(ctx, node.progress / required);
     ctx.restore();
     return;
@@ -329,27 +272,133 @@ export function drawMission(ctx, type, node, required, active, time, cache) {
   ctx.restore();
 }
 
-export function makeItemBadge(def) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 144;
-  canvas.height = 100;
-  const ctx = canvas.getContext("2d");
-  ctx.translate(72, 47);
-  oval(ctx, 0, 0, 30, 30, `${def.color}36`);
-  oval(ctx, 0, 0, 24, 24, def.color, INK);
-  oval(ctx, 0, 0, 20, 20, "#30415a", "#fff8d6");
-  oval(ctx, -8, -11, 9, 4, "#ffffff20");
-  text(ctx, def.icon, 0, 8, 26, def.color);
-  rect(ctx, -67, 30, 134, 19, "#30394deF", 8, "#fff2cc");
-  text(ctx, def.name, 0, 43, 10);
+// Pictures replace emoji so items look the same on the street and in the buttons.
+const ITEM_ART = {
+  dash(ctx) {
+    path(ctx, [[-1, -9], [18, -20], [15, -13], [21, -12], [14, -6], [17, -3], [6, 0]], "#ffffff");
+    path(ctx, [[-17, -6], [-6, -8], [2, 1], [15, 4], [19, 9], [18, 13], [-17, 13], [-19, 4]], "#f0474f");
+    rect(ctx, -19, 10, 39, 6, "#fff8ea", 3);
+    line(ctx, [[-5, -1], [1, -5]], "#ffffff", 2.4);
+    line(ctx, [[-1, 3], [6, -1]], "#ffffff", 2.4);
+  },
+  freeze(ctx) {
+    oval(ctx, 0, 0, 19, 19, gradient(ctx, -12, -15, 12, 17, "#c9f9ff", "#55c2f7", "#2878dc"), INK);
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 3);
+      line(ctx, [[0, 0], [0, -13]], "#ffffff", 2.6);
+      line(ctx, [[-4, -12], [0, -8], [4, -12]], "#ffffff", 2.2);
+      ctx.restore();
+    }
+    oval(ctx, -9, -11, 4, 2.4, "#ffffffcc");
+  },
+  smoke(ctx) {
+    for (const [x, y, r] of [[8, -11, 9], [15, -4, 7], [2, -16, 7]]) oval(ctx, x, y, r, r, "#cfa9f5", "#7b58ad");
+    oval(ctx, -3, 6, 14, 13, gradient(ctx, -14, -5, 10, 18, "#8d93b8", "#3d4166"), INK);
+    rect(ctx, -9, -11, 12, 7, "#5b6190", 2);
+    rect(ctx, -16, 4, 26, 5, "#c79bff", 1, null);
+    oval(ctx, -8, 0, 3, 2, "#ffffff99");
+  },
+  barrier(ctx) {
+    path(ctx, [[0, -20], [16, -14], [15, 3], [9, 13], [0, 20], [-9, 13], [-15, 3], [-16, -14]], "#eafcff");
+    path(ctx, [[0, -15], [11, -10], [11, 2], [6, 10], [0, 14], [-6, 10], [-11, 2], [-11, -10]], gradient(ctx, -8, -12, 8, 14, "#7ff0ff", "#2f8fe0"));
+    path(ctx, [[0, -15], [0, 14], [-6, 10], [-11, 2], [-11, -10]], "#ffffff55", null);
+  },
+  radar(ctx) {
+    rect(ctx, -18, -17, 36, 34, gradient(ctx, 0, -17, 0, 17, "#e6edf5", "#94a3bb"), 8);
+    oval(ctx, 0, 0, 13, 13, "#0f5a3c", INK);
+    oval(ctx, 0, 0, 8, 8, "#0f5a3c", "#5df08e");
+    line(ctx, [[-12, 0], [12, 0]], "#5df08e88", 1.4);
+    line(ctx, [[0, -12], [0, 12]], "#5df08e88", 1.4);
+    path(ctx, [[0, 0], [4, -12], [11, -6]], "#8dffae99", null);
+    oval(ctx, -5, 5, 2.4, 2.4, "#ff5a76");
+  },
+  decoy(ctx) {
+    line(ctx, [[0, -14], [0, -20]], INK, 3);
+    oval(ctx, 0, -20, 3, 3, "#ffdf66", INK);
+    rect(ctx, -15, -14, 30, 20, gradient(ctx, 0, -14, 0, 6, "#ffd3e5", "#f28fb8"), 7);
+    rect(ctx, -11, -10, 22, 11, "#3b3a5e", 4);
+    oval(ctx, -5, -5, 2.4, 3, "#8ffcff");
+    oval(ctx, 5, -5, 2.4, 3, "#8ffcff");
+    rect(ctx, -10, 7, 20, 11, "#f7f3ff", 4);
+    oval(ctx, 0, 12, 2.6, 2.6, "#ff6d8d");
+  },
+  rescue(ctx) {
+    rect(ctx, -7, -17, 14, 8, null, 4);
+    rect(ctx, -19, -12, 38, 28, gradient(ctx, 0, -12, 0, 16, "#ffffff", "#d7e6ee"), 6);
+    rect(ctx, -4, -7, 8, 18, "#2fbf87", 2, null);
+    rect(ctx, -9, -2, 18, 8, "#2fbf87", 2, null);
+  },
+  warp(ctx) {
+    oval(ctx, 0, 0, 19, 19, gradient(ctx, -12, -14, 12, 16, "#d9b8ff", "#8a5df0", "#4a37b0"), INK);
+    for (let arm = 0; arm < 3; arm++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 14; i++) {
+        const angle = arm * 2.094 + i * 0.27;
+        ctx.lineTo(Math.cos(angle) * i * 1.12, Math.sin(angle) * i * 1.12);
+      }
+      ctx.strokeStyle = "#f7ecff";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+    oval(ctx, -9, -11, 4, 2.4, "#ffffffbb");
+  },
+};
+
+/** A picture inside a 48px square. `scale` sets the resolution. */
+export function makeItemIcon(id, scale = 2) {
+  const { canvas, ctx } = makeCanvas(48, 48, scale);
+  ctx.translate(24, 25);
+  ITEM_ART[id]?.(ctx);
   return canvas;
 }
 
+export function makeItemBadge(def, scale = 2) {
+  const { canvas, ctx } = makeCanvas(100, 100, scale);
+  ctx.translate(50, 50);
+  glow(ctx, 0, 0, 48, 48, def.color, 0.95);
+  // A pale halo separates the picture from both paving and grass.
+  oval(ctx, 0, 0, 27, 27, "#ffffff66", "#ffffffcc");
+  ctx.translate(0, 1);
+  ctx.scale(1.08, 1.08);
+  ITEM_ART[def.id](ctx);
+  return canvas;
+}
+
+export function drawItemName(ctx, def, y) {
+  ctx.font = `900 11px ${FONT}`;
+  const width = ctx.measureText(def.name).width + 18;
+  rect(ctx, -width / 2, y - 13, width, 19, "#2b3154e8", 9, def.color);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(def.name, 0, y + 1);
+}
+
+// The release dock is flat, so actors can stand on it without hiding.
+export function drawHunterDock(ctx, waiting, time) {
+  ctx.save();
+  ctx.transform(1, 0, 0.26, 1, 0, 0);
+  rect(ctx, -68, -31, 136, 62, "#262b47", 12);
+  rect(ctx, -63, -27, 126, 53, gradient(ctx, 0, -27, 0, 26, "#6c7698", "#444c70"), 9);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(-63, -27, 126, 53, 9);
+  ctx.roundRect(-52, -18, 104, 35, 6);
+  ctx.clip("evenodd");
+  for (let i = -8; i < 9; i++) {
+    path(ctx, [[i * 16, -28], [i * 16 + 8, -28], [i * 16 - 6, 27], [i * 16 - 14, 27]], "#ffcf4a", null);
+  }
+  ctx.restore();
+  rect(ctx, -52, -18, 104, 35, "#333a5c", 6);
+  ctx.restore();
+  const pulse = waiting ? 0.75 + Math.sin(time * 5) * 0.25 : 0.4;
+  glow(ctx, 0, 0, 52, 21, "#ff4566", pulse);
+  oval(ctx, 0, 0, 31, 12, null, "#ff8d98");
+  oval(ctx, 0, 0, 19, 7, null, "#ffd0cd");
+}
+
 export function makeGateSprite(open) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 220;
-  canvas.height = 190;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = makeCanvas(220, 190, 2);
   ctx.translate(110, 155);
   drawGate(ctx, open);
   return canvas;
@@ -482,10 +531,7 @@ function drawGate(ctx, open) {
 }
 
 export function makeCageSprite(back = false, open = false) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 120;
-  canvas.height = 150;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = makeCanvas(120, 150, 2);
   ctx.translate(60, 130);
   if (back) {
     shadow(ctx, 0, 5, 36, 12);
@@ -502,10 +548,7 @@ export function makeCageSprite(back = false, open = false) {
 }
 
 export function makeCageDoorSprite() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 70;
-  canvas.height = 76;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = makeCanvas(70, 76, 2);
   ctx.translate(34, 65);
   drawCageDoor(ctx);
   return canvas;
@@ -522,7 +565,7 @@ function drawCageDoor(ctx) {
 
 export function drawCage(ctx, rescue, time, sprite, open = false) {
   if (sprite) {
-    ctx.drawImage(sprite, -60, -130);
+    ctx.drawImage(sprite, -60, -130, 120, 150);
   } else {
     shadow(ctx, 0, 5, 36, 12);
     path(

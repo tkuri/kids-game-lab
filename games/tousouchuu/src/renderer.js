@@ -5,10 +5,20 @@ export { drawCharacter } from "./render-character.js";
 import { Effects, makeDangerFrame } from "./render-effects.js";
 import { activeMissionNodes } from "./sim/missions.js";
 import {
-  drawLeaves,
-  drawStreetProps,
-  drawLamp,
+  TILE,
+  Y,
+  SKEW,
+  project,
+  hash,
+  label,
+  poly as polygon,
+  oval as ellipse,
+} from "./render-paint.js";
+import { GROUND_MARGIN, LAWN, makeGround, makeScenery } from "./render-town.js";
+import {
   drawMission,
+  drawHunterDock,
+  drawItemName,
   makeItemBadge,
   makeGateSprite,
   drawGateFlow,
@@ -16,284 +26,9 @@ import {
   makeCageDoorSprite,
   drawCage,
 } from "./render-art.js";
-const TILE = 56,
-  Y = 0.76,
-  SKEW = 0.2;
-const project = (x, y) => ({ x: (x + y * SKEW) * TILE, y: y * TILE * Y });
-const font = '"Hiragino Maru Gothic ProN","Meiryo",sans-serif';
-function round(ctx, x, y, w, h, r, fill, stroke) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  if (fill) {
-    ctx.fillStyle = fill;
-    ctx.fill();
-  }
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-  }
-}
-function ellipse(ctx, x, y, rx, ry, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-function polygon(ctx, points, fill, stroke) {
-  ctx.beginPath();
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-  }
-}
-function label(ctx, text, x, y, color = "#fff", size = 13) {
-  ctx.font = `900 ${size}px ${font}`;
-  ctx.textAlign = "center";
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "#203346aa";
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
-}
 
-function house(ctx, o) {
-  const p = project(o.x, o.y),
-    w = o.w * TILE,
-    h = o.h * TILE * Y,
-    sk = o.h * SKEW * TILE,
-    wall = 64,
-    roof = 35;
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.lineWidth = 2.5;
-  ellipse(ctx, (w + sk) * 0.5, h, (w + sk) * 0.52, 23, "#49344720");
-  polygon(
-    ctx,
-    [
-      [12, 12],
-      [w + 24, 16],
-      [w + sk + 25, h + 25],
-      [sk + 15, h + 28],
-    ],
-    "#304a3730",
-  );
-  const walls = ["#ffc987", "#ffde99", "#b6dced", "#f6afaa"],
-    roofs = ["#3a85bb", "#db6357", "#7760b8", "#31a693"];
-  const roofFill = ctx.createLinearGradient(
-    0,
-    h * 0.5 - wall - roof,
-    0,
-    h - wall,
-  );
-  roofFill.addColorStop(
-    0,
-    ["#60a6dc", "#f28a67", "#9a7bd4", "#57c2a3"][o.color],
-  );
-  roofFill.addColorStop(1, roofs[o.color]);
-  polygon(
-    ctx,
-    [
-      [0, -wall],
-      [w, -wall],
-      [w + sk, h - wall],
-      [sk, h - wall],
-    ],
-    walls[o.color],
-  );
-  polygon(
-    ctx,
-    [
-      [sk, h - wall],
-      [w + sk, h - wall],
-      [w + sk, h],
-      [sk, h],
-    ],
-    walls[o.color],
-    "#424259",
-  );
-  polygon(
-    ctx,
-    [
-      [w, -wall],
-      [w + sk, h - wall],
-      [w + sk, h],
-      [w, 0],
-    ],
-    "#d89b79",
-  );
-  for (let i = 0; i < o.w; i++) {
-    if (i === Math.floor(o.w / 2)) {
-      round(ctx, sk + i * TILE + 13, h - 39, 26, 39, 4, "#7d4e51", "#34374f");
-      round(ctx, sk + i * TILE + 17, h - 34, 18, 20, 2, "#ffde79");
-      ellipse(ctx, sk + i * TILE + 34, h - 15, 2, 2, "#ffdf8a");
-    } else {
-      round(ctx, sk + i * TILE + 11, h - 38, 29, 25, 3, "#fff0ba", "#494257");
-      round(ctx, sk + i * TILE + 14, h - 35, 23, 18, 2, "#ffc74e");
-      ctx.strokeStyle = "#f3f2e2";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(sk + i * TILE + 25, h - 35);
-      ctx.lineTo(sk + i * TILE + 25, h - 17);
-      ctx.stroke();
-    }
-  }
-  polygon(
-    ctx,
-    [
-      [-8, -wall - 2],
-      [w + 5, -wall - 2],
-      [w + sk + 13, h - wall - 3],
-      [sk - 7, h - wall - 3],
-    ],
-    roofs[o.color],
-    "#34374f",
-  );
-  polygon(
-    ctx,
-    [
-      [-8, -wall - 2],
-      [w + 5, -wall - 2],
-      [w + sk * 0.5, h * 0.5 - wall - roof],
-      [sk * 0.5 - 7, h * 0.5 - wall - roof],
-    ],
-    roofs[o.color],
-    "#34374f",
-  );
-  polygon(
-    ctx,
-    [
-      [sk * 0.5 - 7, h * 0.5 - wall - roof],
-      [w + sk * 0.5 + 5, h * 0.5 - wall - roof],
-      [w + sk + 13, h - wall - 3],
-      [sk - 7, h - wall - 3],
-    ],
-    roofFill,
-  );
-  ctx.strokeStyle = "#ffffff43";
-  ctx.lineWidth = 2;
-  for (let i = 1; i < o.w * 3; i++) {
-    const x = (i * w) / (o.w * 3);
-    ctx.beginPath();
-    ctx.moveTo(x + sk * 0.5, h * 0.5 - wall - roof);
-    ctx.lineTo(x + sk, h - wall - 4);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "#25375262";
-  for (let i = 1; i < 4; i++) {
-    const yy = h * 0.5 + (i * h * 0.5) / 4;
-    ctx.beginPath();
-    ctx.moveTo((yy / h) * sk, yy - wall - roof * (1 - i / 4));
-    ctx.lineTo(w + (yy / h) * sk, yy - wall - roof * (1 - i / 4));
-    ctx.stroke();
-  }
-  round(ctx, w - 36, -wall - 21, 21, 28, 2, "#d9bdac");
-  round(ctx, w - 39, -wall - 25, 27, 8, 2, "#f1e4cc");
-  // Colorful striped awning gives the neighborhood its toy-town character.
-  const ax = sk + w * 0.45;
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 8; i++) {
-    polygon(
-      ctx,
-      [
-        [ax + i * 10, h - 46],
-        [ax + (i + 1) * 10, h - 46],
-        [ax + (i + 1) * 10 - 5, h - 35],
-        [ax + i * 10 - 5, h - 35],
-      ],
-      i % 2 ? "#fff5e1" : ["#e9576e", "#349ccc", "#8d64c6", "#f18543"][o.color],
-      "#34374f60",
-    );
-    round(
-      ctx,
-      ax + i * 10 - 5,
-      h - 36,
-      10,
-      7,
-      [0, 0, 5, 5],
-      i % 2 ? "#fff5e1" : ["#e9576e", "#349ccc", "#8d64c6", "#f18543"][o.color],
-    );
-  }
-  round(ctx, ax - 2, h - 66, 82, 17, 4, "#724d53", "#ffd27d");
-  label(
-    ctx,
-    ["パンや", "おはな", "カフェ", "おみせ"][o.color],
-    ax + 39,
-    h - 53,
-    "#fff0ad",
-    11,
-  );
-  drawStreetProps(ctx, sk + w - 24, h - 2, (o.x + o.y) % 4);
-  drawStreetProps(ctx, sk + 26, h - 2, 3);
-  drawLamp(ctx, sk + w - 7, h - 8);
-  ctx.restore();
-}
-function hedge(ctx, x, y) {
-  const p = project(x + 0.5, y + 1);
-  ellipse(ctx, p.x, p.y + 4, 32, 12, "#35463835");
-  ctx.lineWidth = 2;
-  round(ctx, p.x - 29, p.y - 20, 58, 22, 4, "#b9b8a1", "#34374f");
-  round(ctx, p.x - 30, p.y - 34, 60, 29, 8, "#247e47", "#294b3e");
-  drawLeaves(ctx, p.x, p.y - 28, x + y);
-  drawLeaves(ctx, p.x, p.y - 41, x * 3 + y);
-}
-function tree(ctx, o) {
-  const p = project(o.x + 0.5, o.y + 1);
-  ellipse(ctx, p.x + 5, p.y + 7, 37, 14, "#25473533");
-  round(ctx, p.x - 6, p.y - 65, 13, 65, 5, "#a16b40", "#34374f");
-  ellipse(ctx, p.x - 17, p.y - 69, 30, 29, "#294b3e");
-  ellipse(ctx, p.x + 16, p.y - 79, 32, 31, "#294b3e");
-  ellipse(ctx, p.x, p.y - 99, 31, 28, "#294b3e");
-  ellipse(ctx, p.x - 17, p.y - 69, 28, 27, "#238846");
-  ellipse(ctx, p.x + 16, p.y - 79, 30, 29, "#39a14a");
-  ellipse(ctx, p.x, p.y - 99, 29, 26, "#6ebc3c");
-  ellipse(ctx, p.x - 10, p.y - 105, 16, 13, "#b8df51");
-  drawLeaves(ctx, p.x - 8, p.y - 80, o.x);
-  drawLeaves(ctx, p.x + 7, p.y - 100, o.y);
-}
-function fountain(ctx, o, time, baseOnly = false) {
-  const p = project(o.x + o.w * 0.5, o.y + o.h * 0.5);
-  if (baseOnly) {
-    ellipse(ctx, p.x + 7, p.y + 18, 90, 50, "#48675530");
-    ellipse(ctx, p.x, p.y + 5, 90, 49, "#34374f");
-    ellipse(ctx, p.x, p.y + 5, 87, 46, "#a6b3c9");
-    ellipse(ctx, p.x, p.y - 2, 83, 44, "#f1dec6");
-    ellipse(ctx, p.x, p.y - 5, 72, 36, "#485d7c");
-    ellipse(ctx, p.x, p.y - 8, 68, 32, "#2cbed9");
-    ellipse(ctx, p.x - 5, p.y - 12, 57, 23, "#62dcdf");
-    return;
-  }
-  ctx.strokeStyle = "#e8fcff";
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 5; i++) {
-    const xx = (i - 2) * 14;
-    ctx.beginPath();
-    ctx.moveTo(p.x + xx * 2, p.y - 2);
-    ctx.quadraticCurveTo(
-      p.x + xx * 1.6,
-      p.y - 70 + Math.sin(time * 4 + i) * 4,
-      p.x,
-      p.y - 40,
-    );
-    ctx.stroke();
-  }
-  ellipse(ctx, p.x, p.y - 35, 21, 8, "#d8e8de");
-  round(ctx, p.x - 5, p.y - 44, 10, 20, 3, "#d9ece4");
-  for (let i = 0; i < 9; i++) {
-    const t = time * 2 + i;
-    ellipse(
-      ctx,
-      p.x + Math.sin(t * 2) * 52,
-      p.y - 15 + Math.cos(t) * 15,
-      2,
-      2,
-      "#e9fdff",
-    );
-  }
-}
+const CAGE = [-60, -130, 120, 150];
+const DOOR = [-6, -65, 70, 76];
 
 export class Renderer {
   constructor(canvas, minimap) {
@@ -323,6 +58,7 @@ export class Renderer {
     this.zoom = r.height < 450 ? 0.77 : r.width < 500 ? 0.83 : 1;
     this.snapCamera = true;
     this.dangerFrame = makeDangerFrame(this.width, this.height);
+    this.light = null;
   }
   prepare(stage) {
     this.stage = stage;
@@ -330,108 +66,80 @@ export class Renderer {
     this.resultStarted = null;
     this.finishEvent = 0;
     this.previewRescueAt = null;
-    const c = document.createElement("canvas");
-    c.width = (stage.width + stage.height * SKEW) * TILE + 20;
-    c.height = stage.height * TILE * Y + 30;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#84bd4b";
-    ctx.fillRect(0, 0, c.width, c.height);
-    for (let y = 0; y < stage.height; y++)
-      for (let x = 0; x < stage.width; x++) {
-        const p = project(x, y),
-          tile = stage.grid[y][x];
-        const tone = (x * 7 + y * 11) % 5;
-        polygon(
-          ctx,
-          [
-            [p.x, p.y],
-            [p.x + TILE, p.y],
-            [p.x + TILE + SKEW * TILE, p.y + TILE * Y],
-            [p.x + SKEW * TILE, p.y + TILE * Y],
-          ],
-          tile === 3
-            ? ["#6dba4e", "#78c74f"][tone % 2]
-            : tile === 1
-              ? "#8fc853"
-              : ["#e9b7a5", "#f0c3ab", "#e4ae9e", "#f4cdb5", "#e9baa8"][tone],
-        );
-        if (tile === 0 || tile === 2) {
-          ctx.strokeStyle = "#a17e807d";
-          ctx.lineWidth = 1;
-          for (let j = 1; j <= 2; j++) {
-            const yy = p.y + (j * TILE * Y) / 2,
-              xx = p.x + (j * SKEW * TILE) / 2;
-            ctx.beginPath();
-            ctx.moveTo(xx, yy);
-            ctx.lineTo(xx + TILE, yy);
-            ctx.stroke();
-            for (let k = 1; k < 3; k++) {
-              const bx = xx + (k * TILE) / 3 + (j % 2 ? 5 : 0);
-              ctx.beginPath();
-              ctx.moveTo(bx, yy);
-              ctx.lineTo(bx - (SKEW * TILE) / 2, yy - (TILE * Y) / 2);
-              ctx.stroke();
-            }
-          }
-        }
-        if (tile === 3) {
-          drawLeaves(ctx, p.x + 31, p.y + 20, x + y);
-        } else if (tile === 1) {
-          for (let i = 0; i < 4; i++) {
-            const xx = p.x + 10 + i * 12;
-            const yy = p.y + 10 + (i % 2) * 17;
-            ellipse(ctx, xx, yy, 3, 1.5, "#cae6766a");
-          }
-        }
-        if (tile === 2) {
-          label(ctx, "»", p.x + 33, p.y + 27, "#edf9aa", 21);
-        }
-      }
-    for (const d of stage.decor) {
-      const p = project(d.x, d.y);
-      drawStreetProps(ctx, p.x, p.y, d.kind === "flowers" ? 3 : 2);
+    // The town never changes, so a new match on the same map keeps the painted art.
+    if (this.paintedStage === stage.id) return;
+    this.paintedStage = stage.id;
+    const sharp = this.dpr > 1;
+    this.ground = makeGround(stage, sharp ? 1.25 : 1);
+    this.groundScale = sharp ? 1.25 : 1;
+    this.scenery = makeScenery(stage, sharp ? 1.6 : 1);
+  }
+  // Soft sunlight from the upper left and a cooler far corner tie the scene together.
+  drawLight(ctx) {
+    if (!this.light) {
+      this.light = ctx.createLinearGradient(0, 0, this.width, this.height);
+      this.light.addColorStop(0, "#ffe9a838");
+      this.light.addColorStop(0.45, "#ffe9a800");
+      this.light.addColorStop(1, "#3c2f8a30");
     }
-    this.ground = c;
-    this.scenery = [];
-    const hedgeSprite = document.createElement("canvas");
-    hedgeSprite.width = 100;
-    hedgeSprite.height = 100;
-    const hc = hedgeSprite.getContext("2d");
-    const hp = project(0.5, 1);
-    hc.translate(50 - hp.x, 82 - hp.y);
-    hedge(hc, 0, 0);
-    for (const o of stage.solids) {
-      if (o.kind === "hedge") {
-        for (let y = o.y; y < o.y + o.h; y++)
-          for (let x = o.x; x < o.x + o.w; x++)
-            if (stage.grid[y][x] !== 2)
-              this.scenery.push({
-                depth: y + 1,
-                draw: (ctx) => {
-                  const at = project(x + 0.5, y + 1);
-                  ctx.drawImage(hedgeSprite, at.x - 50, at.y - 82);
-                },
-              });
+    ctx.fillStyle = this.light;
+    ctx.fillRect(0, 0, this.width, this.height);
+  }
+  drawPetals(ctx, time) {
+    if (this.reduced) return;
+    const w = this.width + 60;
+    const h = this.height + 60;
+    for (let i = 0; i < 16; i++) {
+      // Petals belong to the town, so they also slide past while the camera moves.
+      const x = hash(i) * w + time * (16 + hash(i * 3) * 18) - this.camera.x * this.zoom;
+      const y = hash(i * 7) * h + time * (20 + hash(i * 5) * 14) - this.camera.y * this.zoom;
+      ctx.save();
+      ctx.translate((((x % w) + w) % w) - 30, (((y % h) + h) % h) - 30);
+      ctx.rotate(time * (0.6 + hash(i)) + i);
+      ctx.scale(1, 0.55 + Math.sin(time * 2 + i) * 0.35);
+      ellipse(ctx, 0, 0, 4.4, 2.8, i % 3 ? "#ffc3d6d0" : "#fff3c2c0");
+      ctx.restore();
+    }
+  }
+  /** Static scenery inside the view. Roofs in front of the followed actor turn see-through. */
+  visibleScenery(ctx, time, focus) {
+    const halfW = this.width / 2 / this.zoom;
+    const left = this.camera.x - halfW;
+    const right = this.camera.x + halfW;
+    const top = this.camera.y - (this.height * 0.55) / this.zoom;
+    const bottom = this.camera.y + (this.height * 0.45) / this.zoom;
+    const at = project(focus.x, focus.y);
+    const list = [];
+    for (const item of this.scenery) {
+      if (item.x > right || item.x + item.w < left || item.y > bottom || item.y + item.h < top)
         continue;
-      }
-      // Prerender expensive buildings / trees independently, preserving depth sorting.
-      const sprite = document.createElement("canvas");
-      sprite.width = o.w * TILE + o.h * SKEW * TILE + 160;
-      sprite.height = o.h * TILE * Y + 180;
-      const sc = sprite.getContext("2d"),
-        p = project(o.x, o.y);
-      sc.translate(70 - p.x, 140 - p.y);
-      if (o.kind === "house") house(sc, o);
-      else if (o.kind === "fountain") fountain(sc, o, 0, true);
-      else tree(sc, o);
-      this.scenery.push({
-        depth: o.y + o.h - (o.kind === "fountain" ? 0.3 : 0),
-        draw: (ctx, time) => {
-          ctx.drawImage(sprite, p.x - 70, p.y - 140);
-          if (o.kind === "fountain") fountain(ctx, o, this.reduced ? 0 : time);
+      const c = item.cover;
+      const hides =
+        c &&
+        focus.y < item.depth &&
+        at.x > c.left &&
+        at.x < c.right &&
+        at.y > c.top &&
+        at.y - 80 < c.bottom;
+      list.push({
+        depth: item.depth,
+        draw: () => {
+          if (item.sway !== undefined && !this.reduced) {
+            ctx.save();
+            ctx.translate(item.x, item.y + item.h);
+            ctx.transform(1, 0, Math.sin(time * 1.9 + item.sway) * 0.09, 1, 0, 0);
+            ctx.drawImage(item.image, 0, -item.h, item.w, item.h);
+            ctx.restore();
+            return;
+          }
+          if (hides) ctx.globalAlpha = 0.45;
+          ctx.drawImage(item.image, item.x, item.y, item.w, item.h);
+          ctx.globalAlpha = 1;
+          item.after?.(ctx, time);
         },
       });
     }
+    return list;
   }
   focus(a, instant = false) {
     const p = project(a.x, a.y),
@@ -525,7 +233,7 @@ export class Renderer {
     }
     this.snapCamera = false;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = "#84bd4b";
+    ctx.fillStyle = LAWN;
     ctx.fillRect(0, 0, this.width, this.height);
     ctx.save();
     ctx.translate(
@@ -533,7 +241,13 @@ export class Renderer {
       this.height * 0.55 - this.camera.y * this.zoom,
     );
     ctx.scale(this.zoom, this.zoom);
-    ctx.drawImage(this.ground, 0, 0);
+    ctx.drawImage(
+      this.ground,
+      -GROUND_MARGIN,
+      -GROUND_MARGIN,
+      this.ground.width / this.groundScale,
+      this.ground.height / this.groundScale,
+    );
     const seen = visibleEnemies(s, p),
       known = new Set(seen.map((a) => a.id)),
       radar = p.buffs.radar > s.time;
@@ -582,9 +296,12 @@ export class Renderer {
         true,
       );
     }
-    const drawables = [...this.scenery];
-    const activeNodes = activeMissionNodes(s.mission);
     const time = this.reduced ? 0 : s.time;
+    const drawables = this.visibleScenery(ctx, time, focus);
+    const activeNodes = activeMissionNodes(s.mission);
+    const hunted =
+      p.role === "runner" &&
+      seen.some((a) => a.role === "hunter" && (a.state === "chase" || distance(a, p) < 5));
     for (const n of s.mission.nodes) {
       drawables.push({
         depth: n.y,
@@ -592,7 +309,7 @@ export class Renderer {
           const at = project(n.x, n.y);
           ctx.save();
           // Leave the interaction spot visible beside the device when an actor operates it.
-          ctx.translate(at.x + 35, at.y);
+          ctx.translate(at.x + 46, at.y);
           drawMission(
             ctx,
             s.mission.type,
@@ -612,13 +329,15 @@ export class Renderer {
         depth: item.y,
         draw: () => {
           const at = project(item.x, item.y);
-          ellipse(ctx, at.x, at.y + 2, 24, 9, "#49344729");
-          const bob = Math.sin(time * 3 + item.id) * (this.reduced ? 0 : 3);
-          ctx.drawImage(
-            this.itemBadges.get(item.type),
-            at.x - 72,
-            at.y - 77 + bob,
-          );
+          ellipse(ctx, at.x, at.y + 2, 20, 7, "#33285538");
+          const bob = Math.sin(time * 3 + item.id) * 4;
+          ctx.drawImage(this.itemBadges.get(item.type), at.x - 50, at.y - 82 + bob, 100, 100);
+          // Names appear when they matter; far-away plates only hid the town.
+          if (p.role !== "runner" || distance(item, focus) > 4.5) return;
+          ctx.save();
+          ctx.translate(at.x, at.y);
+          drawItemName(ctx, ITEMS.find((def) => def.id === item.type), 14);
+          ctx.restore();
         },
       });
     }
@@ -629,21 +348,17 @@ export class Renderer {
         ctx.save();
         ctx.translate(at.x, at.y);
         const open = previewGate ?? s.mission.open;
-        ctx.drawImage(this.gateSprites[Number(open)], -110, -155);
+        ctx.drawImage(this.gateSprites[Number(open)], -110, -155, 220, 190);
         if (open) drawGateFlow(ctx, time);
         ctx.restore();
       },
     });
     const box = project(s.stage.box.x, s.stage.box.y);
-    round(ctx, box.x - 63, box.y - 35, 126, 53, 8, "#46556c", "#a6b1c1");
-    label(
-      ctx,
-      s.time < s.prep ? "ハンター ボックス" : "ほうしゅつ！",
-      box.x,
-      box.y + 82,
-      "#ffc3b4",
-      11,
-    );
+    const waiting = s.time < s.prep;
+    ctx.save();
+    ctx.translate(box.x, box.y + 30);
+    drawHunterDock(ctx, waiting, time);
+    ctx.restore();
     if (s.special && !s.special.done && !s.special.failed) {
       const special = s.special;
       drawables.push({
@@ -725,7 +440,7 @@ export class Renderer {
             ctx.translate(at.x, at.y);
             ctx.scale(1.4, 1.4);
             ctx.translate(0, drop);
-            ctx.drawImage(this.cageBack, -60, -130);
+            ctx.drawImage(this.cageBack, ...CAGE);
             ctx.restore();
           }
           drawCharacter(
@@ -737,6 +452,7 @@ export class Renderer {
             a.id === s.playerId ? skin : "default",
             1,
             this.reduced,
+            a.id === s.playerId && hunted && !captured ? "scared" : null,
           );
           if (captured) {
             ctx.save();
@@ -748,30 +464,29 @@ export class Renderer {
             if (captureAge < 0.9)
               label(ctx, "ポンッ！", at.x, at.y - 140, "#fff0a2", 22);
           }
-          if (a.id === s.playerId && !demo) {
-            label(
-              ctx,
-              "▼",
-              at.x,
-              at.y - 119 - leap,
-              a.role === "hunter" ? "#ff6982" : "#75ddff",
-              25,
-            );
-            label(
-              ctx,
-              captured ? "たすけて！" : "きみ",
-              at.x,
-              at.y + 28,
-              "#fff",
-              11,
-            );
-          }
           if (a.role === "hunter" && a.state === "chase") {
             const pop = this.reduced ? 0 : Math.abs(Math.sin(time * 5)) * 5;
             label(ctx, "！", at.x + 28, at.y - 106 - pop - leap, "#fff0a0", 38);
           }
           if (a.buffs.freeze > s.time)
             label(ctx, "❄", at.x, at.y - 124, "#b9f7ff", 26);
+        },
+      });
+    }
+    for (const decoy of s.decoys) {
+      drawables.push({
+        depth: decoy.y,
+        draw: () => {
+          const at = project(decoy.x, decoy.y);
+          drawCharacter(
+            ctx,
+            { id: 8, role: "runner", vx: 0, vy: 0, buffs: {} },
+            at.x,
+            at.y,
+            s.time,
+            "astro",
+          );
+          label(ctx, "♪", at.x + 34, at.y - 92, "#ffedb0", 22);
         },
       });
     }
@@ -787,11 +502,11 @@ export class Renderer {
           ctx.globalAlpha = 1 - age;
           ctx.translate(at.x, at.y);
           ctx.scale(1.4, 1.4);
-          ctx.drawImage(this.cageFrame, -60, -130);
+          ctx.drawImage(this.cageFrame, ...CAGE);
           ctx.translate(-28, 0);
           const opening = this.reduced ? 1 : Math.min(1, age * 2);
           ctx.transform(Math.cos(opening * 1.8), 0.25 * opening, 0, 1, 0, 0);
-          ctx.drawImage(this.cageDoor, -6, -65);
+          ctx.drawImage(this.cageDoor, ...DOOR);
           ctx.restore();
           label(
             ctx,
@@ -804,8 +519,10 @@ export class Renderer {
         },
       });
     }
+    this.effects.draw(ctx, effectTime, this.reduced, false, true);
     drawables.sort((a, b) => a.depth - b.depth);
     for (const d of drawables) d.draw(ctx, s.time);
+    if (!demo && p.status !== "escaped") this.drawPlayerMarker(ctx, p);
     for (const smoke of s.smoke) {
       const at = project(smoke.x, smoke.y);
       for (let i = 0; i < 8; i++) {
@@ -819,18 +536,6 @@ export class Renderer {
           "#c0bfd775",
         );
       }
-    }
-    for (const decoy of s.decoys) {
-      const at = project(decoy.x, decoy.y);
-      drawCharacter(
-        ctx,
-        { id: 8, role: "runner", vx: 0, vy: 0, buffs: {} },
-        at.x,
-        at.y,
-        s.time,
-        "astro",
-      );
-      label(ctx, "♪", at.x + 24, at.y - 70, "#ffedb0", 22);
     }
     for (const trap of s.traps) {
       const at = project(trap.x, trap.y);
@@ -875,6 +580,8 @@ export class Renderer {
       ctx.restore();
     }
     ctx.restore();
+    this.drawPetals(ctx, s.time);
+    this.drawLight(ctx);
     if (!demo) {
       const threat =
         p.role === "runner" && p.status === "active"
@@ -966,6 +673,12 @@ export class Renderer {
         effectTime - s.time < 3.5,
     );
     this.drawMinimap(s, known, radar, demo);
+  }
+  // Drawn after the scenery, so tall grass and roofs never hide where you are.
+  drawPlayerMarker(ctx, p) {
+    const at = project(p.x, p.y);
+    label(ctx, "▼", at.x, at.y - 119, p.role === "hunter" ? "#ff6982" : "#75ddff", 25);
+    label(ctx, p.status === "captured" ? "たすけて！" : "きみ", at.x, at.y + 28, "#fff", 12);
   }
   drawMinimap(s, known, radar, demo) {
     if (!this.minimap) return;

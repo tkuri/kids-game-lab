@@ -1,3 +1,4 @@
+import { PACE, RUNNER_SPEED } from "../data.js";
 import { distance } from "./common.js";
 import { canStand, lineClear } from "../stage.js";
 import { findPath } from "../pathfinding.js";
@@ -6,9 +7,10 @@ import { selectTarget } from "./ai.js";
 export function move(s, a, input, dt) {
   const len = Math.hypot(input.x, input.y),
     scale = len > 1 ? 1 / len : 1;
-  let speed = a.role === "hunter" ? s.config.hunterSpeed : 2.12;
+  let speed = a.role === "hunter" ? s.config.hunterSpeed : RUNNER_SPEED;
   if (a.role === "hunter" && s.mode === "hunter")
     speed = s.config.playerHunterSpeed;
+  speed *= PACE;
   if (a.role === "runner" && a.personality === 0) speed *= 1.08;
   if (a.type === "speed" && a.role === "hunter") speed *= 1.13;
   if (a.type === "search" && a.role === "hunter") speed *= 0.96;

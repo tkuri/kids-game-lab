@@ -14,7 +14,7 @@ import {
 } from "../src/simulation.js";
 import { createStage, canStand, lineClear } from "../src/stage.js";
 import { findPath } from "../src/pathfinding.js";
-import { ITEMS, ABILITIES } from "../src/data.js";
+import { ITEMS, ABILITIES, PACE, RUNNER_SPEED, DIFFICULTIES } from "../src/data.js";
 const quiet = () => {
   const s = createGame({ seed: 7 });
   s.time = 20;
@@ -195,7 +195,7 @@ test("objectives are separated, operate in order, and group work cannot finish i
     const s = createGame({ seed });
     const expected = s.mission.type === 2 ? 4 : 3;
     assert.equal(s.mission.nodes.length, expected);
-    assert.ok(s.mission.required >= 24);
+    assert.ok(s.mission.required >= 20);
     for (const n of s.mission.nodes) {
       assert.ok(Math.hypot(n.x - player(s).x, n.y - player(s).y) >= 12);
       for (const other of s.mission.nodes) {
@@ -261,4 +261,18 @@ test("time and all-captured endings; teammate escape still wins without personal
   updateInteractions(n, 0.1);
   assert.equal(n.winner, "runner");
   assert.equal(calculateReward(n), 0);
+});
+
+test("the quicker tempo applies to everyone, and the player still outruns a plain hunter", () => {
+  const s = quiet(),
+    p = player(s);
+  Object.assign(p, { x: 12.5, y: 8.5, personality: 3 });
+  for (let i = 0; i < 60; i++) step(s, 1 / 30, { x: 1, y: 0 });
+  // Two seconds along an open street, minus the short acceleration.
+  const distance = p.x - 12.5;
+  assert.ok(distance > RUNNER_SPEED * PACE * 1.8, `moved ${distance}`);
+  assert.ok(distance > 2.12 * 2, "faster than the first release");
+  for (const level of DIFFICULTIES) {
+    assert.ok(level.hunterSpeed < RUNNER_SPEED);
+  }
 });

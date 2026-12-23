@@ -1,11 +1,13 @@
 import { app } from "./state.js";
 import { audio, progress } from "./runtime.js";
 import { drawCharacter } from "../render-character.js";
+import { makeItemIcon } from "../render-art.js";
 import { $, el, clock, toast } from "./dom.js";
 import { player } from "../simulation.js";
 import { ITEMS, ABILITIES } from "../data.js";
 
 const portraits = new Map();
+const itemIcons = new Map();
 const missionCopy = [
   "⚡ スイッチを じゅんに おそう！",
   "🔑 たからばこを じゅんに さがそう！",
@@ -35,6 +37,13 @@ function portrait(actor) {
   canvas.height = 80;
   canvas.getContext("2d").drawImage(portraits.get(key), 0, 0);
   return canvas;
+}
+
+// Each button owns its canvases, so holding two of the same item still shows both.
+function itemIcon(slot, id) {
+  const key = `${slot}:${id}`;
+  if (!itemIcons.has(key)) itemIcons.set(key, makeItemIcon(id));
+  return itemIcons.get(key);
 }
 
 function updateTeam(runners) {
@@ -134,8 +143,10 @@ export function updateHud() {
         app.mode === "hunter"
           ? Math.max(0, p.cooldowns[slot] - app.game.time)
           : 0;
+    const icon = el("span", "", app.mode === "runner" && def ? "" : def?.icon || "＋");
+    if (app.mode === "runner" && def) icon.append(itemIcon(slot, def.id));
     b.replaceChildren(
-      el("span", "", def?.icon || "＋"),
+      icon,
       el("small", "", def?.name || "あいてる"),
       el("kbd", "slot-key", slot ? "X" : "Z"),
     );

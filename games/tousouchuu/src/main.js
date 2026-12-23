@@ -6,6 +6,7 @@ import {
   distance,
 } from "./simulation.js";
 import { drawCharacter } from "./renderer.js";
+import { drawTitleHero } from "./render-title.js";
 import { app, debug, params } from "./ui/state.js";
 import { progress, audio, renderer } from "./ui/runtime.js";
 import { $, menus, hud, dialogRoot, applyTheme, wallet } from "./ui/dom.js";
@@ -129,8 +130,8 @@ function frame(now) {
         time = renderer.reduced ? 0 : now / 1000;
       ctx.clearRect(0, 0, 180, 180);
       ctx.save();
-      ctx.translate(90, 148);
-      ctx.scale(1.12, 1.12);
+      ctx.translate(90, 164);
+      ctx.scale(1.34, 1.34);
       const actor = (c.previewActor ??= {
         id: 0,
         role: c.dataset.role,
@@ -152,6 +153,10 @@ function frame(now) {
       );
       ctx.restore();
     }
+  if (app.screen === "title") {
+    const hero = $("#title-hero");
+    if (hero?.offsetParent) drawTitleHero(hero, now / 1000, renderer.reduced);
+  }
   const countdown = $("#countdown b");
   if (countdown && !app.paused) {
     const fraction = app.game.time % 1;

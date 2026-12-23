@@ -2804,3 +2804,27 @@ body:has(#hud:not([hidden])) .top-brand {
     opacity: 1;
   }
 }
+
+/* Painted item pictures replace emoji inside the round buttons. */
+.slot > span canvas {
+  display: block;
+  width: 1.45em;
+  height: 1.45em;
+}
+
+/* Title chase: only where there is free space between the logo and the menu. */
+.title-hero {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  bottom: 6%;
+  width: 306px;
+  height: 340px;
+  transform: translateX(-134px);
+  pointer-events: none;
+}
+@media (max-width: 1159px), (max-height: 599px) {
+  .title-hero {
+    display: none;
+  }
+}

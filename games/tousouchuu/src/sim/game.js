@@ -61,7 +61,7 @@ export function createGame({
       type: missionType,
       nodes,
       open: false,
-      required: missionType === 2 ? 24 : 26,
+      required: missionType === 2 ? 20 : 22,
     },
     goal: { ...goal },
     items: [],

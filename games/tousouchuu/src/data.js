@@ -1,4 +1,7 @@
-// Speeds use tiles/second. Team sizes, staggered release and AI skill are tuned together.
+// Overall tempo. Multiplies everybody's speed, so the chase stays fair when it changes.
+export const PACE = 1.25;
+export const RUNNER_SPEED = 2.12;
+// Speeds use tiles/second before PACE. Team sizes, staggered release and AI skill are tuned together.
 export const DIFFICULTIES = [
   {
     name: "かんたん",
@@ -6,8 +9,8 @@ export const DIFFICULTIES = [
     hunters: 1,
     runners: 4,
     allies: 0,
-    hunterSpeed: 1.4,
-    playerHunterSpeed: 2.2,
+    hunterSpeed: 1.26,
+    playerHunterSpeed: 2.1,
     missionPace: 0.85,
     reaction: 1.15,
     predict: 0.05,
@@ -20,7 +23,7 @@ export const DIFFICULTIES = [
     hunters: 2,
     runners: 5,
     allies: 1,
-    hunterSpeed: 1.35,
+    hunterSpeed: 1.33,
     playerHunterSpeed: 1.85,
     missionPace: 1,
     reaction: 0.65,
@@ -34,8 +37,8 @@ export const DIFFICULTIES = [
     hunters: 3,
     runners: 6,
     allies: 1,
-    hunterSpeed: 1.4,
-    playerHunterSpeed: 1.6,
+    hunterSpeed: 1.28,
+    playerHunterSpeed: 1.55,
     missionPace: 1.1,
     reaction: 0.42,
     predict: 0.6,
@@ -49,7 +52,7 @@ export const DIFFICULTIES = [
     runners: 7,
     allies: 0,
     hunterSpeed: 1.35,
-    playerHunterSpeed: 1.85,
+    playerHunterSpeed: 1.9,
     missionPace: 1.2,
     reaction: 0.27,
     predict: 0.85,
@@ -62,8 +65,8 @@ export const DIFFICULTIES = [
     hunters: 5,
     runners: 8,
     allies: 0,
-    hunterSpeed: 1.5,
-    playerHunterSpeed: 1.95,
+    hunterSpeed: 1.45,
+    playerHunterSpeed: 1.9,
     missionPace: 1.3,
     reaction: 0.18,
     predict: 1.1,

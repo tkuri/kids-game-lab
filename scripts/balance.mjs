@@ -43,7 +43,16 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("/balance.mjs")) {
       i >= 0
         ? Math.max(1, Math.min(200, Number(process.argv[i + 1]) || 30))
         : 30;
-  const rows = measure({ seeds });
+  // --levels 0,1 and --modes runner narrow a run, so separate processes can share the work.
+  const list = (name) => {
+    const at = process.argv.indexOf(name);
+    return at >= 0 ? process.argv[at + 1].split(",") : undefined;
+  };
+  const rows = measure({
+    seeds,
+    levels: list("--levels")?.map(Number),
+    modes: list("--modes"),
+  });
   console.table(rows);
   console.log(JSON.stringify(rows));
   if (rows.some((r) => r.undecided || r.maxStuckSeconds > 12))
