@@ -1281,7 +1281,8 @@ export function createRenderer(canvas) {
       if (nearby) label(place.name, sx, sy + 20 * s, '#3b5a52', '#fff9e8ee', Math.max(9, Math.min(11, 10 * s)));
     }
     // A compact map keeps the reserved town and world destinations easy to locate.
-    if (height < 350 || (height < 400 && width < 500)) return;
+    // Phones skip it: the stick, action and camera buttons already share the small map view.
+    if (height < 350 || width < 500) return;
     const mapX = width - 95;
     const mapY = height - (view.hasControls ? 215 : 107);
     ctx.fillStyle = '#f9f7e6d9';

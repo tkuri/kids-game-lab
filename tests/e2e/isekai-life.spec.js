@@ -394,7 +394,8 @@ test('フェーズ4e：にじの星で色を集める→完成→宝箱→宇宙
       await press('tab', 'work');
       await expect(action('spaceportStart')).toHaveCount(0);
       await expect(action('jobStart', 'rainbow')).toBeEnabled();
-      await expect(page.locator('.planet.rainbow')).toContainText('プラチナ · 累計3000万円');
+      // Unlocked planets name the souvenir instead of the unlock rule.
+      await expect(page.locator('.planet.rainbow')).toContainText('おみやげ：にじのクリスタル');
       await press('jobStart', 'rainbow');
       await page.clock.runFor(100);
       await photo('job');
@@ -1215,6 +1216,8 @@ test(`${device}: 仕事 → 土地 → 宝箱 → 家 → 相棒 → 冒険と�
     await tab('pets');
     await activate(action('gacha'));
     const petId = (await snapshot()).state.pets[0].id;
+    // Renaming sits in the pet card's fold.
+    await activate(page.locator(`[data-fold="pet-name-${petId}"] summary`));
     await page.locator(`#pet-name-${petId}`).fill('ほしもち');
     await activate(action('rename'));
     await flowerJob();

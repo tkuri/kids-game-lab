@@ -28,7 +28,17 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&
 const money = (value) => value === 0 ? '0円' : value < 10000 ? `${value.toLocaleString('ja-JP')}円` : `${+(value / 10000).toFixed(2)}万円`;
 const button = (text, action, extra = '', style = '') => `<button data-action="${action}" ${extra} class="${style}">${text}</button>`;
 const costText = (cost) => Object.entries(cost).map(([id, count]) => `${MATERIALS[id].name} ${count}`).join(' / ');
+// Fine print stays one tap away, so each panel opens on its main choice.
+// Opened folds stay open when the panel redraws after a purchase or edit.
+const openFolds = new Set();
+const more = (id, summary, html) => `<details class="more" data-fold="${id}"${openFolds.has(id) ? ' open' : ''}><summary>${summary}</summary>${html}</details>`;
 const panel = $('#panel');
+panel.addEventListener('toggle', (event) => {
+  const fold = event.target.dataset?.fold;
+  if (!fold) return;
+  if (event.target.open) openFolds.add(fold);
+  else openFolds.delete(fold);
+}, true);
 const canvas = $('#world');
 const renderer = createRenderer(canvas);
 const params = new URLSearchParams(location.search);
@@ -396,15 +406,19 @@ function renderHub() {
   else if (state.money > 0 && !state.land.length) nextTab = 'land';
   else if (state.money > 0 && !state.buildings.length) nextTab = 'shops';
   else if (state.money >= 100000 && !state.pets.length) nextTab = 'pets';
-  panel.innerHTML = `<h2>おかえり、つくり手。</h2>${spaceportCard()}<p>${state.money === 0 ? 'お金が0円でも、おしごとは無料で行けるよ。' : goals}</p>
-    ${button(`${tabs.find(([id]) => id === nextTab)[2]}へ行く`, 'nextTab', `data-id="${nextTab}"`, 'primary full')}
+  const meters = ['住みやすさ', '美しさ', '自然', 'にぎわい', '個性'].map((label, i) => `<div class="stat"><span>${label}</span><span>${rating.values[i]}</span></div><div class="meter"><span style="width:${rating.values[i]}%"></span></div>`).join('');
+  const footprints = `${title ? `<span class="tag">✦ ${title.title}</span>` : ''}<p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.filter((id) => !id.startsWith('title:') && !id.startsWith('achievement:')).length}こ<br>体力 ${state.hp} / 100</p>`;
+  // One clear next step first; the town report and records sit below in folds.
+  panel.innerHTML = `<h2>おかえり、つくり手。</h2>${spaceportCard()}
+    <section class="card next-step"><span class="eyebrow">つぎは</span><p>${state.money === 0 ? 'お金が0円でも、おしごとは無料で行けるよ。' : goals}</p>
+    ${button(`${tabs.find(([id]) => id === nextTab)[2]}へ行く`, 'nextTab', `data-id="${nextTab}"`, 'primary full')}</section>
     <div class="hub-shortcuts"${state.jobs ? '' : ' hidden'}>${button(`おねがい ${requests.length}件${requests.some((item) => item.ready) ? ' · できたよ！' : ''}`, 'residentRequests')}${button('カレンダー・おまつり', 'festivalInfo')}</div>
-    <p class="muted">${today.year}年め · ${today.season} · ${today.day}日。おしごとやぼうけんで1日すすむよ。</p>
-    <div class="card"><div class="row spread"><strong>${rating.stage}</strong><span class="tag">${state.land.length}㎡</span></div><p class="muted">あなたの街のいま</p>
-    ${['住みやすさ', '美しさ', '自然', 'にぎわい', '個性'].map((label, i) => `<div class="stat"><span>${label}</span><span>${rating.values[i]}</span></div><div class="meter"><span style="width:${rating.values[i]}%"></span></div>`).join('')}</div>
-    <div class="row">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
+    <div class="hub-actions">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
+    <p class="day-line">${today.year}年め · ${today.season} · ${today.day}日</p>
+    <div class="card town-summary"><div class="row spread"><strong>${rating.stage}</strong><span class="tag">${state.land.length}㎡ · 評価 ${rating.score}</span></div><div class="meter"><span style="width:${rating.score}%"></span></div>
+    ${more('town-meters', '街のようすを くわしく', `${meters}<p class="muted">${bonusText(rating)}</p>`)}</div>
     ${residentTownCard(rating.score, false)}
-    <p class="muted">${bonusText(rating)}</p><h3>あなたの足あと</h3>${title ? `<span class="tag">✦ ${title.title}</span>` : ''}<p class="materials">仕事 ${state.jobs}回 · 冒険 ${state.adventures}回<br>建物 ${state.buildings.length}こ · なかま ${state.pets.length}種<br>見つけたもの ${state.collection.filter((id) => !id.startsWith('title:') && !id.startsWith('achievement:')).length}こ<br>体力 ${state.hp} / 100</p>
+    ${more('footprints', 'あなたの足あと', `${footprints}<p class="muted">おしごとやぼうけんで1日すすむよ。</p>`)}
     ${button('コレクションを見る', 'collection', '', 'full')}`;
 }
 
@@ -430,14 +444,17 @@ function spaceportCard() {
 
 function renderWork() {
   // Jobs never charge an entry fee, even when the player has spent all their money.
-  panel.innerHTML = `<span class="eyebrow">つぎは、どの星へ？</span><h2>宇宙地図 · 星のゲート</h2>${spaceportCard()}<p>星をえらんで、お仕事へ。<br>1分あたりの基本報酬は <strong>${money(rank(state)[2])}</strong>。</p>
+  panel.innerHTML = `<span class="eyebrow">つぎは、どの星へ？</span><h2>宇宙地図 · 星のゲート</h2>${spaceportCard()}<p>星をえらんで、お仕事へ。</p>
     ${Object.entries(PLANETS).map(([id, planet]) => {
       const unlocked = rankIndex(state.earned) >= planet.unlock;
       const jobs = Object.entries(JOBS).filter(([, job]) => job.planet === planet.name);
-      return `<div class="planet ${id}" style="--planet-color:${planet.color}"><strong>${planet.name}</strong><span class="planet-status">${state.collection.includes(`planet:${id}`) ? '発見ずみ' : 'まだ見ぬ星'}</span><p>${planet.text}<br>${planet.unlock ? `${RANKS[planet.unlock][0]} · 累計${money(RANKS[planet.unlock][1])}で解放` : 'はじめから行けるよ'}<br>素材：${planet.material ? `${MATERIALS[planet.material].name} ×1 → 宝箱へ` : 'なし（お金で建材をえらぼう）'}</p>
-        ${jobs.map(([jobId, job]) => `${button(`${job.name}で働く`, 'jobStart', `data-id="${jobId}" ${unlocked ? '' : 'disabled'}`, 'full')}<p class="job-pay">${job.seconds}秒 · 標準 ${money(jobReward(state, jobId))}<br>最低 ${money(jobReward(state, jobId, .5))} 〜 上手 ${money(jobReward(state, jobId, 1.2))}</p>`).join('')}
+      // Locked planets only say how to open them; open planets show what you bring home.
+      const detail = unlocked ? (planet.material ? `おみやげ：${MATERIALS[planet.material].name}` : '') : `${RANKS[planet.unlock][0]} · 累計${money(RANKS[planet.unlock][1])}で解放`;
+      return `<div class="planet ${id}${unlocked ? '' : ' locked'}" style="--planet-color:${planet.color}"><strong>${planet.name}</strong><span class="planet-status">${state.collection.includes(`planet:${id}`) ? '発見ずみ' : 'まだ見ぬ星'}</span><p>${planet.text}${detail ? `<br>${detail}` : ''}</p>
+        ${jobs.map(([jobId, job]) => `${button(`${job.name}で働く`, 'jobStart', `data-id="${jobId}" ${unlocked ? '' : 'disabled'}`, 'full')}<p class="job-pay" title="最低 ${money(jobReward(state, jobId, .5))} 〜 上手 ${money(jobReward(state, jobId, 1.2))}">${job.seconds}秒 · ${money(jobReward(state, jobId))}</p>`).join('')}
       </div>`;
-    }).join('')}<p class="muted">報酬は達成度で変わるよ。相棒がいればさらにお手伝い。素材は星見の塔・水晶の庭・星のあかりや、じぶんで設計する家に使えるよ。</p>`;
+    }).join('')}
+    ${more('work-notes', 'ほうしゅうと おみやげ', `<p class="muted">1分あたりの基本報酬は ${money(rank(state)[2])}。上手だと少しふえて、うまくいかなくても半分はもらえるよ。相棒がいればさらにお手伝い。<br>おみやげの素材は宝箱へ。星見の塔・水晶の庭・星のあかりや、じぶんで設計する家に使えるよ。</p>`)}`;
 }
 
 function renderLand() {
@@ -446,13 +463,10 @@ function renderLand() {
     ${districtPicker()}
     <p class="tag">${sign.name} · 所有 ${sign.owned} / ${sign.maximum}㎡ · 全地区 ${state.land.length} / 240㎡</p>
     ${!sign.unlocked ? '<p class="card">ほしぞらの丘はゴールド（累計1000万円）でひらくよ。橋をわたって、花の丘を見に行こう！</p>' : ''}
-    <p>1マス＝1㎡＝2万円。<br>自分の土地のとなりへ広げよう。<br>20㎡は40万円。使い切っても、おしごとは無料で行けるよ。</p>
-    <div class="card"><div class="stat"><span>選んだ面積</span><strong id="land-area">${sign.area}㎡</strong></div><div class="stat"><span>購入代金</span><strong id="land-price">${money(sign.price)}</strong></div><p class="muted">${sign.owner}<br>${sign.surroundings}<br>拡張：${sign.directions}<br>最大 ${sign.maximum}㎡（残り ${sign.remaining}㎡）</p></div>
-    <label>おすすめの面積 <input id="land-count" type="number" min="1" max="20" value="${Math.min(20, sign.remaining)}" /></label>
-    <div class="row">${button('つながる土地を選ぶ', 'suggestLand')}${button('選択を消す', 'clearLand')}</div>
-    <p class="muted">草色の予約地をタップして1マスずつ選ぶこともできます。金色が今回の購入分。1回最大20㎡。</p>
-    ${button('この土地を買う', 'buyLand', sign.area && sign.unlocked ? '' : 'disabled', 'primary full')}
-    <p class="muted">最初の購入で、自分専用の宝箱が無料でつきます。AI住民はこの予約地を買いません。</p>`;
+    <div class="card land-quote"><div class="stat"><span>えらんだ土地（金色）</span><strong id="land-area">${sign.area}㎡</strong></div><div class="stat"><span>おねだん</span><strong id="land-price">${money(sign.price)}</strong></div>
+    ${button('この土地を買う', 'buyLand', sign.area && sign.unlocked ? '' : 'disabled', 'primary full')}</div>
+    <div class="row land-tools"><label>広さ <input id="land-count" type="number" min="1" max="20" value="${Math.min(20, sign.remaining)}" /></label>${button('つながる土地を選ぶ', 'suggestLand')}${button('選択を消す', 'clearLand')}</div>
+    ${more('land-notes', '土地のきまり', `<p class="muted">1マス＝1㎡＝2万円。20㎡は40万円。自分の土地のとなりへ広げよう。使い切っても、おしごとは無料で行けるよ。<br>草色の予約地をタップして1マスずつ選ぶこともできます。1回最大20㎡。<br>最初の購入で、自分専用の宝箱が無料でつきます。AI住民はこの予約地を買いません。</p><p class="muted">${sign.owner}<br>${sign.surroundings}<br>拡張：${sign.directions}<br>最大 ${sign.maximum}㎡（残り ${sign.remaining}㎡）</p>`)}`;
 }
 
 function renderShops() {
@@ -481,14 +495,13 @@ function renderChest() {
   const progress = chestProgress(state);
   const groups = { all: 'すべて', basic: '基本', luxury: '高級', garden: '植物', magic: '魔法・宇宙' };
   panel.innerHTML = `<h2>自分の宝箱</h2>
-    <div class="card"><strong>${progress.name}</strong><p class="muted">材料はいくつでも入るよ。40㎡・評価25でお店から直接お届け。</p>
-    <label>宝箱の見た目<select id="chest-style"><option value="auto" ${state.chestStyle === null ? 'selected' : ''}>街に合わせて成長</option>${CHESTS.map((c, i) => `<option value="${i}" ${state.chestStyle === i ? 'selected' : ''} ${i > progress.level ? 'disabled' : ''}>${c.name}（${c.area}㎡・評価${c.score}）</option>`).join('')}</select></label></div>
-    <div class="card"><strong>もちもの（未確定）</strong><p class="materials">${state.pending.map((item) => `${(item.kind === 'furniture' ? FURNITURE : MATERIALS)[item.item].name} ×${item.count}（${money(item.paid)}）`).join('<br>') || 'いまは空っぽ'}</p>
+    <div class="card"><strong>もちもの（まだ宝箱の外）</strong><p class="materials">${state.pending.map((item) => `${(item.kind === 'furniture' ? FURNITURE : MATERIALS)[item.item].name} ×${item.count}（${money(item.paid)}）`).join('<br>') || 'いまは空っぽ'}</p>
     ${button('買ったものを宝箱に入れる', 'deposit', !state.pending.length || !state.land.length ? 'disabled' : '', 'primary full')}</div>
-    <p class="muted">宝箱に入れると正式に保存されます。未確定のまま終了すると、次に開いたとき自動で全額返金します。</p>
-    <h3>保存した材料</h3><div class="row"><label>種類<select id="chest-filter">${Object.entries(groups).map(([id, name]) => `<option value="${id}" ${chestFilter === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>名前でさがす<input id="chest-search" type="search" value="${escape(chestSearch)}" /></label></div>
-    ${Object.entries(state.chest).filter(([id, count]) => count > 0 && (chestFilter === 'all' || MATERIALS[id].shop === chestFilter) && MATERIALS[id].name.includes(chestSearch)).map(([id, count]) => `<div class="card"><div class="row spread"><strong>${MATERIALS[id].name}</strong><span>×${count}</span></div>${button(`1こ手放す · ${money(Math.floor(MATERIALS[id].price * .4))}`, 'sellMaterial', `data-id="${id}"`)}</div>`).join('') || '<p class="muted">この種類の材料はないよ。</p>'}
-    <h3>保存した家具</h3>${Object.entries(state.furniture || {}).filter(([, n]) => n > 0).map(([id, n]) => `<div class="card"><strong>${FURNITURE[id].name} ×${n}</strong>${button(`1こ手放す · ${money(Math.floor(FURNITURE[id].price * .4))}`, 'sellFurniture', `data-id="${id}"`)}</div>`).join('') || '<p class="muted">いまは家具がないよ。</p>'}${button('おうちをえらんで、へやへ', 'nextTab', 'data-id="build"', 'full')}<h3>食べものと薬</h3>${Object.entries(state.food).filter(([, count]) => count > 0).map(([id, count]) => `<div class="row spread"><span>${FOODS[id].name} ×${count}</span>${button('食べる', 'eat', `data-id="${id}"`)}</div>`).join('') || '<p class="muted">いまは持っていないよ。</p>'}`;
+    ${more('chest-notes', `${progress.name}のこと`, `<p class="muted">材料はいくつでも入るよ。宝箱に入れると正式に保存されます。入れないまま終了すると、次に開いたとき自動で全額返金します。40㎡・評価25でお店から直接お届け。</p>
+    <label>宝箱の見た目<select id="chest-style"><option value="auto" ${state.chestStyle === null ? 'selected' : ''}>街に合わせて成長</option>${CHESTS.map((c, i) => `<option value="${i}" ${state.chestStyle === i ? 'selected' : ''} ${i > progress.level ? 'disabled' : ''}>${c.name}（${c.area}㎡・評価${c.score}）</option>`).join('')}</select></label>`)}
+    <h3>保存した材料</h3><div class="row chest-tools"><label>種類<select id="chest-filter">${Object.entries(groups).map(([id, name]) => `<option value="${id}" ${chestFilter === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>名前でさがす<input id="chest-search" type="search" value="${escape(chestSearch)}" placeholder="れい：木材" /></label></div>
+    ${Object.entries(state.chest).filter(([id, count]) => count > 0 && (chestFilter === 'all' || MATERIALS[id].shop === chestFilter) && MATERIALS[id].name.includes(chestSearch)).map(([id, count]) => `<div class="chest-item"><strong>${MATERIALS[id].name}</strong><span>×${count}</span>${button(`手放す ${money(Math.floor(MATERIALS[id].price * .4))}`, 'sellMaterial', `data-id="${id}" aria-label="${MATERIALS[id].name}を1こ手放す"`)}</div>`).join('') || '<p class="muted">この種類の材料はないよ。</p>'}
+    <h3>保存した家具</h3>${Object.entries(state.furniture || {}).filter(([, n]) => n > 0).map(([id, n]) => `<div class="chest-item"><strong>${FURNITURE[id].name}</strong><span>×${n}</span>${button(`手放す ${money(Math.floor(FURNITURE[id].price * .4))}`, 'sellFurniture', `data-id="${id}" aria-label="${FURNITURE[id].name}を1こ手放す"`)}</div>`).join('') || '<p class="muted">いまは家具がないよ。</p>'}${button('おうちをえらんで、へやへ', 'nextTab', 'data-id="build"', 'full')}<h3>食べものと薬</h3>${Object.entries(state.food).filter(([, count]) => count > 0).map(([id, count]) => `<div class="row spread"><span>${FOODS[id].name} ×${count}</span>${button('食べる', 'eat', `data-id="${id}"`)}</div>`).join('') || '<p class="muted">いまは持っていないよ。</p>'}`;
 }
 
 function currentRecipe() {
@@ -544,29 +557,28 @@ function renderBuild() {
     ${districtPicker()}
     ${movingBuilding ? `<p class="muted build-note">かべ・かいすうは材料のさぶんだけ。ほかのもようがえは無料。決定するまで元のままだよ。</p>${button('編集をやめる', 'cancelBuild', '', 'full')}${recipe.kind === 'home' ? button('へやに入る', 'enterRoom', `data-id="${movingBuilding}"`, 'primary full') : ''}` : `<label>つくりたいもの<select id="recipe-select">${Object.entries(BUILD_CATEGORIES).map(([kind, name]) => `<optgroup label="${name}">${Object.entries(RECIPES).filter(([, r]) => r.kind === kind).map(([id, r]) => `<option value="${id}" ${recipeId === id ? 'selected' : ''} ${!recipeUnlocked(state, r, rating) ? 'disabled' : ''}>${r.name} · ${r.w}×${r.h}${r.festival && !recipeUnlocked(state, r, rating) ? `（${FESTIVALS[r.festival].name}をひらくと作れる）` : ''}${r.unlock || r.rank ? `（評価${r.unlock}${r.rank ? `・${RANKS[r.rank][0]}` : ''}）` : ''}</option>`).join('')}</optgroup>`).join('')}<option value="custom" ${recipeId === 'custom' ? 'selected' : ''}>じぶんで設計</option></select></label>`}
     ${(movingBuilding ? recipe.recipe : recipeId) === 'custom' ? designFields(movingBuilding ? preview : custom, !!movingBuilding) : ''}
-    <div class="row"><label>屋根・飾りの色 <input id="build-color" type="color" value="${buildColor}" /></label>${button(`回転 ${rotation * 90}°`, 'rotate')}</div>
-    <div class="row color-palette" aria-label="色をえらぶ">${[['#548eae', '青'], ['#bb6699', 'ピンク'], ['#78a279', '緑'], ['#d5b965', '黄色'], ['#9a86bd', 'むらさき'], ['#ede5d0', 'クリーム']].map(([color, name]) => `<button data-action="buildColor" data-id="${color}" style="--swatch:${color}" aria-label="${name}にする" aria-pressed="${buildColor === color}"><span></span></button>`).join('')}</div>
+    <div class="row color-palette" aria-label="屋根・飾りの色をえらぶ">${[['#548eae', '青'], ['#bb6699', 'ピンク'], ['#78a279', '緑'], ['#d5b965', '黄色'], ['#9a86bd', 'むらさき'], ['#ede5d0', 'クリーム']].map(([color, name]) => `<button data-action="buildColor" data-id="${color}" style="--swatch:${color}" aria-label="${name}にする" aria-pressed="${buildColor === color}"><span></span></button>`).join('')}<input id="build-color" type="color" value="${buildColor}" aria-label="すきな色にする" /></div>
     ${movingBuilding && ['home', 'shop', 'public', 'leisure', 'special'].includes(recipe.kind) && !['star', 'petLand', 'rainbowGate', 'station', 'mansion', 'aquarium', 'amusementPark', 'castle'].includes(recipe.recipe) ? `<div class="row"><label>屋根<select id="edit-roof">${[['triangle', 'さんかく'], ['flat', 'たいら'], ['dome', 'まるい']].map(([id, name]) => `<option value="${id}" ${(preview.roof || 'triangle') === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label>ドア<select id="edit-door"><option value="round" ${preview.door !== 'square' ? 'selected' : ''}>まるい</option><option value="square" ${preview.door === 'square' ? 'selected' : ''}>しかく</option></select></label></div>` : ''}
     <p class="materials">${movingBuilding ? (Object.keys(delta).length ? Object.entries(delta).map(([id, n]) => `${n > 0 ? '宝箱からつかう' : '宝箱へもどる'}：${MATERIALS[id].name} ${Math.abs(n)}`).join('<br>') : '編集に材料はいりません。') : `必要な材料：${costText(recipe.cost)}<br>宝箱：${Object.entries(recipe.cost).map(([id, count]) => `${MATERIALS[id].name} ${state.chest[id] || 0}/${count}`).join(' · ')}`}</p>
-    <p class="muted">土地か建てたものをタップ。矢印は入口の向き。背景ドラッグでカメラ移動。</p>
-    <div class="row"><label>横 <input id="build-x" type="number" min="0" max="11" value="${preview?.x ?? 1}" /></label><label>縦 <input id="build-y" type="number" min="${districtId === 'south' ? 18 : 0}" max="${districtId === 'south' ? 27 : 9}" value="${preview?.y ?? (districtId === 'south' ? 18 : 1)}" /></label>${button('位置を見る', 'preview')}</div>
+    <div class="row build-position"><label>横 <input id="build-x" type="number" min="0" max="11" value="${preview?.x ?? 1}" /></label><label>縦 <input id="build-y" type="number" min="${districtId === 'south' ? 18 : 0}" max="${districtId === 'south' ? 27 : 9}" value="${preview?.y ?? (districtId === 'south' ? 18 : 1)}" /></label>${button(`回転 ${rotation * 90}°`, 'rotate')}${button('位置を見る', 'preview')}</div>
     ${button(movingBuilding ? (Object.keys(delta).length ? '変更を決定（材料のさぶん）' : '変更を決定（無料）') : 'ここに建てる', 'place', valid && affordable ? '' : 'disabled', 'primary full')}
     <p class="muted" role="status">${!preview ? '土地を選んでね。' : !valid ? 'ここは重なるか、土地の外だよ。別の場所や向きを試そう。' : !affordable ? shortage.map(([id, n]) => `${MATERIALS[id].name}が${n - (state.chest[id] || 0)}こたりないよ。`).join(' ') + '宝箱を見てね。' : 'ここに置けるよ！'}</p>
-    <h3>建てたもの · ${rating.stage}</h3>${state.buildings.map((b) => `<div class="card"><strong>${escape(b.name)}</strong><p class="muted">位置 ${b.x}, ${b.y} · ${b.rotation * 90}°</p><div class="row">${b.kind === 'home' ? button('へやに入る', 'enterRoom', `data-id="${b.id}"`, 'primary') : ''}${button('動かす', 'moveBuilding', `data-id="${b.id}"`)}${button('色・外観を編集', 'editBuilding', `data-id="${b.id}"`)}${button('撤去', 'removeBuilding', `data-id="${b.id}"`)}</div></div>`).join('')}
-    <p class="muted">撤去すると材料とへやの家具が宝箱へ戻るよ。評価 ${rating.score}。${bonusText(rating)}。道で家とお店をつなぐ、花を池にそえると評価アップ！</p>`;
+    <h3>建てたもの · ${rating.stage}</h3>${state.buildings.map((b) => `<div class="built-item"><strong>${escape(b.name)}</strong><div class="built-actions">${b.kind === 'home' ? button('へや', 'enterRoom', `data-id="${b.id}" aria-label="${escape(b.name)}のへやに入る"`, 'primary') : ''}${button('動かす', 'moveBuilding', `data-id="${b.id}"`)}${button('へんしゅう', 'editBuilding', `data-id="${b.id}" aria-label="${escape(b.name)}の色・外観を編集"`)}${button('撤去', 'removeBuilding', `data-id="${b.id}"`)}</div></div>`).join('')}
+    ${more('build-notes', 'つくりかたのヒント', `<p class="muted">土地か建てたものをタップ。矢印は入口の向き。背景ドラッグでカメラ移動。横・縦の数字でも場所をえらべるよ。<br>撤去すると材料とへやの家具が宝箱へ戻るよ。<br>評価 ${rating.score}。${bonusText(rating)}。道で家とお店をつなぐ、花を池にそえると評価アップ！</p>`)}`;
   if (movingBuilding && state.buildings.find((building) => building.id === movingBuilding)?.recipe === 'spaceport') {
     panel.insertAdjacentHTML('afterbegin', spaceportCard());
   }
 }
 
 function renderPets() {
-  panel.innerHTML = `<h2>ペットの家</h2><p>一緒に歩いて、働いて、冒険して。<br>ふつうのなかまも、育つと大活躍。</p>
-    <div class="card"><strong>なかまを迎える · 10万円</strong><p class="muted">コモン55% / レア28% / SR12%<br>UR4% / レジェンド1%<br>ゲーム内通貨のみ。同じなかまは<br>なかよし経験+3になります。</p>${button('ペットガチャを1回', 'gacha', '', 'primary full')}</div>
+  panel.innerHTML = `<h2>ペットの家</h2><p>一緒に歩いて、働いて、冒険して。</p>
+    <div class="card"><strong>なかまを迎える · 10万円</strong>${button('ペットガチャを1回', 'gacha', '', 'primary full')}
+    ${more('gacha-rates', '出やすさ', '<p class="muted">コモン55% / レア28% / SR12% / UR4% / レジェンド1%<br>ゲーム内通貨のみ。同じなかまは、なかよし経験+3になります。ふつうのなかまも、育つと大活躍。</p>')}</div>
     ${state.pets.map((pet) => {
       const species = PETS.find((p) => p.id === pet.species);
-      return `<div class="card ${state.activePet === pet.id ? 'selected' : ''}"><div class="row spread"><strong>${escape(pet.name)}</strong><span class="tag">${species.rarity}</span></div><p class="muted">${species.name} · なかよしLv${friendshipLevel(pet)}<br>${species.help}<br>どのなかまも冒険を援護します。</p><input id="pet-name-${pet.id}" aria-label="${escape(pet.name)}の名前" maxlength="16" value="${escape(pet.name)}" /><div class="row">${button('名前をつける', 'rename', `data-id="${pet.id}"`)}${button(state.activePet === pet.id ? '一緒にいるよ' : '一緒に行く', 'activePet', `data-id="${pet.id}"`)}</div><div class="row">${button('なでる', 'strokePet', `data-id="${pet.id}"`)}${button('ごはん', 'feedPet', `data-id="${pet.id}"`)}${button('おもちゃ', 'toyPet', `data-id="${pet.id}"`)}</div><p class="pet-reaction" role="status">${petMoment?.id === pet.id ? escape(petMoment.text) : 'Lv3・Lv5でしぐさが増えるよ。'}</p></div>`;
+      return `<div class="card ${state.activePet === pet.id ? 'selected' : ''}"><div class="row spread"><strong>${escape(pet.name)}</strong><span class="tag">${species.rarity}</span></div><p class="muted">${species.name} · なかよしLv${friendshipLevel(pet)}<br>${species.help}</p><div class="row">${button(state.activePet === pet.id ? '一緒にいるよ' : '一緒に行く', 'activePet', `data-id="${pet.id}"`)}</div><div class="row">${button('なでる', 'strokePet', `data-id="${pet.id}"`)}${button('ごはん', 'feedPet', `data-id="${pet.id}"`)}${button('おもちゃ', 'toyPet', `data-id="${pet.id}"`)}</div><p class="pet-reaction" role="status">${petMoment?.id === pet.id ? escape(petMoment.text) : 'Lv3・Lv5でしぐさが増えるよ。'}</p>${more(`pet-name-${pet.id}`, '名前をかえる', `<input id="pet-name-${pet.id}" aria-label="${escape(pet.name)}の名前" maxlength="16" value="${escape(pet.name)}" />${button('名前をつける', 'rename', `data-id="${pet.id}"`)}`)}</div>`;
     }).join('')}
-    <p class="muted">なかよしは仕事・冒険・ごはん・おさんぽで育ちます。お世話を忘れても、いなくなりません。立ちどまると相棒もおにわへ。公園やペットのおうちを建ててみよう。</p>${button('ペット図鑑・出現率', 'collectionTab', 'data-id="pets"', 'full')}`;
+    ${more('pet-notes', 'なかよしのこと', '<p class="muted">なかよしは仕事・冒険・ごはん・おさんぽで育ちます。どのなかまも冒険を援護します。お世話を忘れても、いなくなりません。立ちどまると相棒もおにわへ。公園やペットのおうちを建ててみよう。</p>')}${button('ペット図鑑・出現率', 'collectionTab', 'data-id="pets"', 'full')}`;
 }
 
 function renderDungeonEntry() {
@@ -577,10 +589,11 @@ function renderDungeonEntry() {
     <label>行き先<select id="dungeon-kind">${Object.entries(DUNGEONS).map(([id, d]) => `<option value="${id}" ${id === dungeonKind ? 'selected' : ''}>${d.name}${d.rank ? '（ゴールドから）' : ''}</option>`).join('')}</select></label><p class="muted">${DUNGEONS[dungeonKind].text}</p>
     ${dungeonKind === 'ruins' ? `<div class="card ruin-entry"><strong>☁ そらにうかぶ 5階のいせき</strong><p>ゴールド・累計1000万円でひらくよ。${locked ? `あと${money(10000000 - state.earned)}` : 'とびらが ひらいた！'}</p><p>ひびのかべに ひみつのへやがあるかも。<br>相棒は近くのかぎを光でおしらせ。</p></div>` : ''}
     <label>難しさを選ぶ<select id="dungeon-level">${DUNGEON_LEVELS.map((level, i) => `<option value="${i + 1}" ${dungeonLevel === i + 1 ? 'selected' : ''} ${rankIndex(state.earned) < dungeonUnlock(i + 1) ? 'disabled' : ''}>Lv${i + 1} · ${level.name}${dungeonUnlock(i + 1) ? `（${RANKS[dungeonUnlock(i + 1)][0]}から）` : ''}</option>`).join('')}</select></label>
-    <p class="reward-range">大宝箱のお宝1こ：${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 1, dungeonKind)).value)}〜${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 0, dungeonKind)).value)}<br>${rewardDescription}奥ほどめずらしいお宝に出会えるよ。</p>
-    <div class="card"><strong>準備はできた？</strong><p class="muted">体力 ${state.hp}/100 · そうび ${state.equipment === 'wand' ? '星のステッキ' : state.equipment === 'sword' ? '木の剣' : '旅のつえ'}<br>相棒：${escape(state.pets.find((p) => p.id === state.activePet)?.name || 'ひとりで冒険')}<br>いちばん深いところ：地下${state.deepest}階</p>${button('無料で休んで回復', 'rest')}</div>
+    <p class="reward-range">大宝箱のお宝1こ：${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 1, dungeonKind)).value)}〜${money(TREASURES.find((t) => t.id === treasureFor(dungeonLevel, 1, 0, dungeonKind)).value)}</p>
     ${button(locked ? 'ゴールドで ひらくよ' : '冒険へ出発', 'dungeonStart', locked ? 'disabled' : '', 'primary full')}
-    <p class="muted">${dungeonKind === 'ruins' ? '大宝箱は5階のばんにんから。ひみつのへやは各階でたまに見つかるよ。光の床で落ちても、へやの入口へふわっともどるだけ。' : '入口のスイッチ宝箱は、行き先ごとに1回の発見。奥の階の宝箱は何度でも見つかるよ。'}<br>途中帰還はいつでもOK。たおれても街・お金・ペット・そうびは失いません。今回のお宝だけ半分になります。中断すると持ち帰り前のお宝は残りません。</p>`;
+    <div class="card"><strong>準備はできた？</strong><p class="muted">体力 ${state.hp}/100 · そうび ${state.equipment === 'wand' ? '星のステッキ' : state.equipment === 'sword' ? '木の剣' : '旅のつえ'}<br>相棒：${escape(state.pets.find((p) => p.id === state.activePet)?.name || 'ひとりで冒険')}<br>いちばん深いところ：地下${state.deepest}階</p>${button('無料で休んで回復', 'rest')}</div>
+    <p class="muted">たおれても街・お金・ペット・そうびは なくならないよ。</p>
+    ${more('dungeon-notes', 'ぼうけんのきまり', `<p class="muted">${dungeonKind === 'ruins' ? 'ひみつのへやは各階でたまに見つかるよ。光の床で落ちても、へやの入口へふわっともどるだけ。' : '入口のスイッチ宝箱は、行き先ごとに1回の発見。奥の階の宝箱は何度でも見つかるよ。'}<br>${rewardDescription}奥ほどめずらしいお宝に出会えるよ。<br>途中帰還はいつでもOK。たおれると今回のお宝だけ半分になります。中断すると持ち帰り前のお宝は残りません。</p>`)}`;
 }
 
 function renderPanel() {
@@ -597,7 +610,8 @@ function renderPanel() {
   $('#escape-run').hidden = true;
   $('#attack').hidden = true;
   $('#dodge').hidden = true;
-  $('#scene-label').innerHTML = '<strong>ほしあかりの街</strong>';
+  // The header already names the game; only land and build show which district is open.
+  $('#scene-label').innerHTML = ['build', 'land'].includes(tab) ? `<strong>${DISTRICTS.find((district) => district.id === districtId).name}</strong>` : '';
   $('#scene-label').classList.add('compact');
   $('#guide').textContent = tab === 'land' ? '金色の土地を購入。自分で1マスずつ選ぶこともできます。' : tab === 'build' ? '土地をタップ → プレビュー → 建てる。背景ドラッグでカメラ移動。' : time < guideUntil ? WALK_GUIDE : '';
   renderNav();
@@ -609,7 +623,7 @@ function renderPanel() {
   if (tab === 'build') renderBuild();
   if (tab === 'pets') renderPets();
   if (tab === 'dungeon') renderDungeonEntry();
-  if (tab === 'work') panel.insertAdjacentHTML('afterbegin', '<p class="tag">お金が0円でも、無料で何度でも行けるよ。</p>');
+  if (tab === 'work' && state.money === 0) panel.insertAdjacentHTML('afterbegin', '<p class="tag">お金が0円でも、無料で何度でも行けるよ。</p>');
   updateWallet();
 }
 
@@ -800,27 +814,33 @@ function finishDungeon() {
   modal(`<h2>${dungeon.failed ? '広場でひと休み。' : 'おかえり、冒険家！'}</h2><p>${escape(dungeon.message)}</p><div class="card">お宝 ${dungeon.failed ? Math.ceil(dungeon.loot.length / 2) : dungeon.loot.length}こを持ち帰ったよ。</div><p>おみせの「お宝かいとり」で売るか、建材に加工できます。光るクリスタルは「宝石のかざり」にしてみよう。</p>`);
 }
 
+// What the action button would do where the player stands, shared by the button label and the action.
+function nearbyTarget() {
+  const resident = residentScene(state, time).find((r) => Math.hypot(r.x - player.x, r.y - player.y) < 1.7);
+  if (resident) return { kind: 'resident', id: resident.id, label: `${resident.name}と はなす` };
+  if (state.land.length) {
+    const [x, y] = state.land[0].split(',').map(Number);
+    if (Math.hypot(x + 8.5 - player.x, y + 10.5 - player.y) < 2) return { kind: 'chest', label: '宝箱を あける' };
+  }
+  const place = [...PLACES].sort((a, b) => Math.hypot(a.x + 1 - player.x, a.y + 1 - player.y) - Math.hypot(b.x + 1 - player.x, b.y + 1 - player.y))[0];
+  if (Math.hypot(place.x + 1 - player.x, place.y + 1 - player.y) < 4) return { kind: 'place', place, label: place.name };
+  const local = key(Math.floor(player.x) - 8, Math.floor(player.y) - 10);
+  const building = state.buildings.find((b) => buildingCells(b).includes(local));
+  if (building?.kind === 'home') return { kind: 'home', label: 'おうちで 休む' };
+  return null;
+}
+
 function nearbyAction() {
   if (scene === 'dungeon') {
     pendingInput.action = true;
     return;
   }
   if (scene !== 'town') return;
-  const residents = residentScene(state, time);
-  const resident = residents.find((r) => Math.hypot(r.x - player.x, r.y - player.y) < 1.7);
-  if (resident) {
-    talkResident(resident.id);
-    return;
-  }
-  if (state.land.length) {
-    const [x, y] = state.land[0].split(',').map(Number);
-    if (Math.hypot(x + 8.5 - player.x, y + 10.5 - player.y) < 2) {
-      openTab('chest');
-      return;
-    }
-  }
-  const place = [...PLACES].sort((a, b) => Math.hypot(a.x + 1 - player.x, a.y + 1 - player.y) - Math.hypot(b.x + 1 - player.x, b.y + 1 - player.y))[0];
-  if (Math.hypot(place.x + 1 - player.x, place.y + 1 - player.y) < 4) {
+  const near = nearbyTarget();
+  if (near?.kind === 'resident') talkResident(near.id);
+  else if (near?.kind === 'chest') openTab('chest');
+  else if (near?.kind === 'place') {
+    const { place } = near;
     if (place.id === 'southLand') {
       districtId = 'south';
       openTab('land');
@@ -831,14 +851,21 @@ function nearbyAction() {
       shop = place.id;
       openTab('shops');
     }
-  } else {
-    const local = key(Math.floor(player.x) - 8, Math.floor(player.y) - 10);
-    const building = state.buildings.find((b) => buildingCells(b).includes(local));
-    if (building?.kind === 'home') {
-      change({ type: 'rest' }, 'おうちでひと休み。体力が回復したよ！');
-      renderPanel();
-    } else notify('お店や宝箱の近くで使ってね。下のメニューからも選べるよ。');
-  }
+  } else if (near?.kind === 'home') {
+    change({ type: 'rest' }, 'おうちでひと休み。体力が回復したよ！');
+    renderPanel();
+  } else notify('お店や宝箱の近くで使ってね。下のメニューからも選べるよ。');
+}
+
+// In town the action button names what is nearby and steps aside when nothing is.
+let actionLabel = null;
+function updateActionButton() {
+  const near = scene === 'town' ? nearbyTarget() : null;
+  const next = scene === 'dungeon' ? 'アクション' : near?.label || '';
+  if (next === actionLabel) return;
+  actionLabel = next;
+  $('#interact').textContent = next;
+  $('#interact').hidden = !next;
 }
 
 function residentPortrait(resident) {
@@ -1539,7 +1566,10 @@ function frame(now) {
         }
       }
     }
-    if (renderTimer > .2) renderTimer = 0;
+    if (renderTimer > .2) {
+      renderTimer = 0;
+      updateActionButton();
+    }
   }
   if (scene === 'town' && !['build', 'land'].includes(tab) && time >= guideUntil) $('#guide').textContent = '';
   if (scene === 'interior') {

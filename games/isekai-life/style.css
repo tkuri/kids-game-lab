@@ -94,13 +94,13 @@ p { font-size: 13px; line-height: 1.8; margin: 10px 0 16px; }
 .found .collection-gem { color: var(--gem); background: #f0edda; }
 .collection-entries { min-width: 0; }
 .full { width: 100%; }
-.hub-shortcuts {
+.hub-shortcuts, .hub-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 10px;
 }
-.hub-shortcuts button {
+.hub-shortcuts button, .hub-actions button {
   padding: 10px 8px;
   font-size: 12px;
 }
@@ -448,3 +448,51 @@ header { background: linear-gradient(180deg, #fffaf0, #f6ecd6); border-bottom: 2
 nav { background: linear-gradient(180deg, #fbf6ea, #f3e8d0); border-top: 2px solid #e6cf9f; }
 nav button.active { background: #fff3d4; color: #7a4f12; box-shadow: inset 0 0 0 1.5px #e2c48a; }
 .actions button, #interact { border-color: #e2c48a; }
+
+/* Calm layout: one main choice per panel, fine print folded, fewer things on the map. */
+#scene-label:empty { display: none; }
+#camera { flex-direction: column; top: 16px; right: 14px; gap: 6px; }
+#camera button { padding: 0; }
+#interact:not([hidden]) { width: auto; min-width: 92px; max-width: 170px; padding: 0 14px; font-weight: 700; }
+/* Mouse players on wide screens walk by clicking the town, so the touch stick steps aside there. */
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  #scene[data-mode="town"] #stick { visibility: hidden; }
+}
+.next-step { background: linear-gradient(180deg, #fff9ea, #f6eed7); border-color: #e2c48a; }
+.next-step p { margin: 4px 0 10px; font-size: 14px; font-weight: 600; color: #3f3442; }
+.day-line { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+.town-summary .meter { height: 9px; margin: 10px 0 4px; }
+.land-quote .stat strong { font-size: 17px; }
+.land-tools { margin: 6px 0; }
+.land-tools label { margin: 0; }
+.build-position label { margin: 4px 0; }
+.color-palette input[type="color"] { width: 43px; height: 43px; min-height: 43px; padding: 3px; border-radius: 50%; }
+.planet.locked { opacity: .72; }
+.planet .job-pay { font-size: 12px; }
+details.more { margin: 10px 0; border-top: 1px dashed #e2d3b0; padding-top: 4px; }
+details.more > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 12px; font-weight: 700; color: #7a6a4c; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: '＋'; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #f3e6c6; color: #7a5a1c; font-size: 12px; }
+details.more[open] > summary::before { content: '－'; }
+details.more > :not(summary) { margin-top: 4px; }
+.card details.more { margin-bottom: 0; }
+@media (max-width: 850px) {
+  #camera { top: 12px; }
+}
+@media (max-width: 600px) {
+  #camera { flex-direction: row; top: 10px; right: 10px; }
+  #interact:not([hidden]) { width: auto; min-width: 84px; max-width: 150px; }
+}
+.color-palette { gap: 5px; }
+.color-palette button, .color-palette input[type="color"] { width: 38px; height: 38px; min-height: 38px; }
+label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
+label > input[type="checkbox"] { min-height: 0; width: 22px; height: 22px; margin: 0; }
+.chest-tools { flex-wrap: nowrap; }
+.chest-tools label { flex: 1; margin: 4px 0; }
+.chest-tools select, .chest-tools input { width: 100%; margin-top: 6px; }
+.chest-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid #ece3cc; font-size: 13px; }
+.chest-item span { color: #6b6150; font-variant-numeric: tabular-nums; }
+.chest-item button { min-height: 36px; padding: 4px 10px; font-size: 11px; margin: 0; }
+.built-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 2px; border-bottom: 1px solid #ece3cc; font-size: 13px; }
+.built-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.built-actions button { min-height: 36px; padding: 4px 9px; font-size: 11px; margin: 0; }
