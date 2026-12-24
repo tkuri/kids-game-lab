@@ -1547,7 +1547,7 @@ function frame(now) {
       roomVisitorUntil = 0;
       renderRoom();
     }
-  } else if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced);
+  } else if (scene === 'dungeon') renderer.drawDungeon(dungeon, reduced, state.pets.find((pet) => pet.id === state.activePet)?.species);
   else if (scene === 'job') renderer.drawJob(gameJob, state, reduced);
   else renderer.drawTown(state, { player, time, reduced, moving, petMoment, focusedPlace, festivalKind, residentCount: debug && params.get('view') === 'stress' ? 10 : undefined, festivalElapsed: festivalSince !== null && time - festivalSince < 40 ? time - festivalSince : null, showGrid: ['land', 'build'].includes(tab), hasControls: scene === 'town' && !['land', 'build'].includes(tab), landSelection: tab === 'land' ? landSelection : [], preview, validPreview: preview && canPlace(state, preview, movingBuilding) });
   requestAnimationFrame(frame);

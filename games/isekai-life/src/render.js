@@ -10,6 +10,9 @@ import { facilityLabel } from './sim/town-guidance.js';
 import { WORLD_W, WORLD_H, inLand } from './sim/land.js';
 import { lightFloorState, RUIN_COLORS } from './sim/dungeon.js';
 import { floorsOf } from './sim/architecture.js';
+import { shade } from './art/paint.js';
+import { HERO_LOOK, lookFromColor, paintPerson, paintPet } from './art/characters.js';
+import { paintSky, paintTree, paintPine, paintFlowerBed, paintCrystal, paintLamp, paintFountain, paintGate, paintCave, paintChest, paintShopSign, paintWares, SHOP_LOOKS } from './art/town.js';
 
 const TAU = Math.PI * 2;
 const LARGE_FACILITIES = ['station', 'mansion', 'aquarium', 'amusementPark', 'castle'];
@@ -20,6 +23,9 @@ export function createRenderer(canvas) {
   let chestLook = CHESTS[0];
   let ctx = canvas.getContext('2d');
   const houseSprites = new Map();
+  const stamps = new Map();
+  const skyLayer = canvas.ownerDocument.createElement('canvas');
+  let skyKey = '';
   const camera = { x: 13, y: 12, zoom: 1, hw: 26, hh: 13 };
   let width = 1;
   let height = 1;
@@ -88,13 +94,22 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
-  function label(text, x, y, color = '#38564b', bg = '#fff9e8ec', font = 10) {
-    ctx.font = `600 ${font}px system-ui, sans-serif`;
+  function label(text, x, y, color = '#3f3442', bg = '#fffaf0f2', font = 10) {
+    ctx.font = `700 ${font}px system-ui, sans-serif`;
     const size = ctx.measureText(text).width;
+    ctx.fillStyle = '#3f344222';
+    ctx.beginPath();
+    ctx.roundRect(x - size / 2 - 7, y - font + 2, size + 14, font + 10, 7);
+    ctx.fill();
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.roundRect(x - size / 2 - 7, y - font, size + 14, font + 10, 5);
+    ctx.roundRect(x - size / 2 - 7, y - font, size + 14, font + 10, 7);
     ctx.fill();
+    if (bg.length < 8 || !bg.endsWith('00')) {
+      ctx.strokeStyle = '#d9b77a';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.fillText(text, x, y + 2);
@@ -110,94 +125,234 @@ export function createRenderer(canvas) {
     return value - Math.floor(value);
   }
 
+  // Public streets of the original town; the south district only has the bridge road.
+  function townRoad(x, y) {
+    return (y < 26 && (x === 6 || x === 21 || y === 6 || y === 21 || (x >= 11 && x <= 16 && y >= 6 && y <= 9))) || (y >= 21 && y < 26 && x >= 13 && x < 15);
+  }
+
+  // Ground details are collected per color and painted in a few calls, which keeps
+  // camera movement smooth even though every tile has stones or grass.
+  let groundBatch = null;
+  function batchPath(kind, color) {
+    const id = `${kind}${color}`;
+    if (!groundBatch.has(id)) groundBatch.set(id, { kind, color, path: new Path2D() });
+    return groundBatch.get(id).path;
+  }
+
+  function batchEllipse(color, x, y, rx, ry) {
+    const path = batchPath('fill', color);
+    path.moveTo(x + rx, y);
+    path.ellipse(x, y, rx, ry, 0, 0, TAU);
+  }
+
+  function batchLine(color, a, b) {
+    const path = batchPath('stroke', color);
+    path.moveTo(...a);
+    path.lineTo(...b);
+  }
+
+  function flushGround() {
+    const order = ['#b4a588', '#d9cdb0', '#e3d8bd', '#efe6cf', '#fbf6e8aa'];
+    const entries = [...groundBatch.values()].sort((a, b) => (order.indexOf(a.color) + 1 || 9) - (order.indexOf(b.color) + 1 || 9));
+    for (const { kind, color, path } of entries) {
+      if (kind === 'fill') {
+        ctx.fillStyle = color;
+        ctx.fill(path);
+      } else {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1 * camera.zoom;
+        ctx.lineCap = 'round';
+        ctx.stroke(path);
+      }
+    }
+    groundBatch = null;
+  }
+
+  function cobbles(x, y) {
+    const s = camera.zoom;
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const jitter = (grain(x * 3 + col, y * 3 + row, 4) - .5) * .08;
+        const [cx, cy] = project(x + (col + .5) / 3 + jitter, y + (row + .5) / 3 - jitter);
+        const tone = grain(x * 3 + col, y * 3 + row);
+        batchEllipse(tone > .66 ? '#efe6cf' : tone > .33 ? '#e3d8bd' : '#d9cdb0', cx, cy, 7 * s, 3.6 * s);
+        batchEllipse('#fbf6e8aa', cx - 1.4 * s, cy - .9 * s, 3.4 * s, 1.4 * s);
+      }
+    }
+  }
+
+  function grassTufts(x, y) {
+    const s = camera.zoom;
+    for (let i = 0; i < 3; i++) {
+      const [sx, sy] = project(x + .1 + grain(x, y, i) * .8, y + .1 + grain(y, x, i + 7) * .8);
+      batchLine('#4f9136aa', [sx - 2.6 * s, sy - 3 * s], [sx - .6 * s, sy]);
+      batchLine('#5ea03faa', [sx, sy - 4.2 * s], [sx, sy]);
+      batchLine('#c9ef8daa', [sx + 2.6 * s, sy - 2.8 * s], [sx + .6 * s, sy]);
+      if (grain(x, y, i + 3) > .93) {
+        const petal = ['#ffffff', '#fff07a', '#ffb8d2'][i];
+        for (const [dx, dy] of [[-1.3, 0], [1.3, 0], [0, -1], [0, 1]]) batchEllipse(petal, sx + 4 * s + dx * s, sy - 2 * s + dy * s, 1.2 * s, s);
+      }
+    }
+  }
+
   function groundDetail(x, y, road, water, time) {
     const s = camera.zoom;
     if (road) {
-      for (let row = 0; row < 2; row++) {
-        for (let col = 0; col < 2; col++) {
-          const px = x + col * .5 + .035;
-          const py = y + row * .5 + .035;
-          const tint = grain(x * 2 + col, y * 2 + row);
-          polygon([project(px, py), project(px + .43, py), project(px + .43, py + .43), project(px, py + .43)], tint > .55 ? '#e9dfbe' : '#d5cbb1', '#b7ae9444');
-          line([project(px, py), project(px + .43, py)], '#fff7de99', s * .6);
-        }
-      }
+      cobbles(x, y);
     } else if (water) {
       const [sx, sy] = project(x + .5, y + .5);
-      line([[sx - 10 * s, sy], [sx + 7 * s, sy - Math.sin(time * 2 + x) * s]], '#d8ffed88', s);
+      const shimmer = Math.sin(time * 2 + x * 1.7 + y);
+      if (grain(x, y, 2) > .45) line([[sx - 9 * s, sy + shimmer * s], [sx - 2 * s, sy - 1.5 * s + shimmer * s], [sx + 6 * s, sy + shimmer * s]], '#e6fbff99', 1.3 * s);
+      if (grain(x, y, 6) > .8) ellipse(sx + 6 * s, sy - 3 * s, 1.4 * s, 1.4 * s, '#ffffffcc');
     } else {
-      for (let i = 0; i < 3; i++) {
-        const [sx, sy] = project(x + grain(x, y, i) * .9, y + grain(y, x, i + 7) * .9);
-        const tint = i % 2 ? '#d5e89b77' : '#527b5155';
-        line([[sx - 2 * s, sy - 2 * s], [sx, sy], [sx + s, sy - 3 * s]], tint, .8 * s);
-        if (grain(x, y, i + 3) > .94) ellipse(sx + 3 * s, sy - 2 * s, 1.4 * s, s, '#fff0b7');
+      if (grain(x, y, 5) > .78) {
+        const [px, py] = project(x + .5, y + .5);
+        ellipse(px, py, 30 * s, 13 * s, grain(x, y, 8) > .5 ? '#ffffff12' : '#2a5a1a10');
+      }
+      grassTufts(x, y);
+    }
+  }
+
+  // Grass color by district: tended lawn on owned land, a paler meadow for land on sale.
+  function groundColor(x, y, owned, reserve, variant) {
+    const south = y >= 28;
+    if (owned) return x % 2 ? '#93d062' : '#9dd76c';
+    if (reserve) return south ? '#bddb96' : '#b4da86';
+    if (south) return ['#a4cc87', '#a9d08b', '#add38f', '#a0c883'][variant];
+    return ['#86c559', '#89c75c', '#8cc95e', '#85c358'][variant];
+  }
+
+  // Curbs and river banks give streets and water a clean, readable edge.
+  function groundEdges(x, y, road, water) {
+    const s = camera.zoom;
+    if (road) {
+      const sides = [[0, -1, [x, y], [x + 1, y]], [0, 1, [x, y + 1], [x + 1, y + 1]], [-1, 0, [x, y], [x, y + 1]], [1, 0, [x + 1, y], [x + 1, y + 1]]];
+      for (const [dx, dy, a, b] of sides) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (townRoad(nx, ny) || (ny >= 26 && ny < 28) || nx < 0 || ny < 0 || nx >= WORLD_W || ny >= WORLD_H) continue;
+        line([project(...a), project(...b)], '#a89878', 2.4 * s);
       }
     }
+    if (water && (y === 26 || y === 27)) {
+      const bank = y === 26 ? y : y + 1;
+      const inward = y === 26 ? .2 : -.2;
+      polygon([project(x, bank), project(x + 1, bank), project(x + 1, bank + inward), project(x, bank + inward)], '#ecdca8');
+      line([project(x, bank + inward), project(x + 1, bank + inward)], '#ffffffcc', 1.6 * s);
+    }
+  }
+
+  // The whole town floats: the land ends in a grassy lip, earth layers and a rocky underside.
+  function islandEdge(night) {
+    const s = camera.zoom;
+    const e1 = project(WORLD_W, 0);
+    const e2 = project(WORLD_W, WORLD_H);
+    const e3 = project(0, WORLD_H);
+    const down = (p, depth) => [p[0], p[1] + depth * s];
+    const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    // The rocky underside fades into the sky haze as it tapers away.
+    const underside = (base, tone) => {
+      const fade = ctx.createLinearGradient(0, base[1] + 44 * s, 0, base[1] + 330 * s);
+      fade.addColorStop(0, tone);
+      fade.addColorStop(.55, shade(tone, -.18));
+      fade.addColorStop(1, night ? '#3b4a78' : '#b8cfe6');
+      return fade;
+    };
+    const rockLeft = night ? '#5c4f66' : '#a58466';
+    const rockRight = night ? '#4a3f55' : '#866752';
+    polygon([down(e3, 44), down(e2, 44), down(e2, 330), down(along(e3, e2, .62), 250), down(along(e3, e2, .3), 170), down(e3, 90)], underside(e2, rockLeft));
+    polygon([down(e2, 44), down(e1, 44), down(e1, 80), down(along(e2, e1, .35), 230), down(e2, 330)], underside(e2, rockRight));
+    line([down(e2, 44), down(e2, 330)], '#00000018', 2 * s);
+    for (const [a, b, tone] of [[e3, e2, rockLeft], [e2, e1, rockRight]]) {
+      for (const depth of [70, 105, 145]) {
+        const points = [];
+        for (let i = 0; i <= 12; i++) points.push(down(along(a, b, i / 12), depth + (i % 2 ? 6 : -4) + grain(i, depth) * 8));
+        line(points, shade(tone, -.28) + '88', 1.6 * s);
+      }
+      // Boulders bulge just under the soil, catching light on top.
+      for (let i = 0; i < 8; i++) {
+        const p = down(along(a, b, (i + .5) / 8), 52 + grain(i, a[0]) * 14);
+        const r = (9 + grain(a[0], i) * 8) * s;
+        ellipse(p[0], p[1], r * 1.3, r, shade(tone, .06));
+        ellipse(p[0] - r * .3, p[1] - r * .4, r * .7, r * .35, shade(tone, .22));
+      }
+    }
+    for (const [a, b, top, bottom] of [[e3, e2, '#b27c4c', '#8f5f3a'], [e2, e1, '#8f6040', '#704a31']]) {
+      const soil = ctx.createLinearGradient(0, a[1], 0, a[1] + 44 * s);
+      soil.addColorStop(0, night ? shade(top, -.35) : top);
+      soil.addColorStop(1, night ? shade(bottom, -.35) : bottom);
+      polygon([a, b, down(b, 44), down(a, 44)], soil, '#3f3442');
+      for (const depth of [18, 31]) line([down(a, depth), down(b, depth)], '#00000022', 2 * s);
+      for (let i = 0; i < 26; i++) {
+        const p = along(a, b, (i + .5) / 26);
+        ellipse(p[0], p[1] + (12 + grain(i, a[0]) * 24) * s, 3 * s, 1.6 * s, '#ffffff1c');
+      }
+      const lip = night ? '#4f8a48' : '#6dbb4c';
+      polygon([a, b, down(b, 8), down(a, 8)], lip);
+      for (let i = 0; i <= 28; i++) {
+        const p = along(a, b, i / 28);
+        ellipse(p[0], p[1] + 8 * s, 9 * s, (3.5 + grain(i, a[0]) * 3) * s, lip);
+      }
+      // Roots and vines hang over the edge.
+      for (let i = 0; i < 7; i++) {
+        const p = down(along(a, b, (i + .3 + grain(i, 1) * .4) / 7), 10);
+        const length = (24 + grain(i, a[0], 2) * 40) * s;
+        line([p, [p[0] + 3 * s, p[1] + length * .5], [p[0] - 1 * s, p[1] + length]], night ? '#3c6b3c' : '#4f9a45', 1.6 * s);
+        for (let leaf = 1; leaf < 4; leaf++) ellipse(p[0] + (leaf % 2 ? 3 : -2) * s, p[1] + length * leaf / 4, 2.6 * s, 1.6 * s, night ? '#4f8a48' : '#7bd05a');
+      }
+    }
+    paintCrystal(ctx, ...down(along(e3, e2, .45), 120), .7 * s, '#c3a6ff');
+    paintCrystal(ctx, ...down(along(e2, e1, .2), 140), .6 * s, '#8fe3f0');
+  }
+
+  // Static props are painted once per zoom into a small canvas, then stamped each frame.
+  function stamp(key, sx, sy, box, paint) {
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const id = `${key}|${camera.zoom}|${dpr}`;
+    let sprite = stamps.get(id);
+    if (!sprite) {
+      const [left, top, right, bottom] = box;
+      const image = canvas.ownerDocument.createElement('canvas');
+      image.width = Math.max(1, Math.ceil((right - left) * dpr));
+      image.height = Math.max(1, Math.ceil((bottom - top) * dpr));
+      const painter = image.getContext('2d');
+      painter.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
+      paint(painter);
+      // Zoom steps create new variants; bound memory during long play.
+      if (stamps.size >= 500) stamps.clear();
+      sprite = { image, left, top, width: right - left, height: bottom - top };
+      stamps.set(id, sprite);
+    }
+    ctx.drawImage(sprite.image, sx + sprite.left, sy + sprite.top, sprite.width, sprite.height);
   }
 
   function lamp(x, y, night) {
     const [sx, sy] = project(x, y);
     const s = camera.zoom;
-    ellipse(sx + 6 * s, sy + 2 * s, 12 * s, 4 * s, '#244e3b24');
-    line([[sx, sy], [sx, sy - 50 * s]], '#3e6363', 3 * s);
-    ellipse(sx, sy, 6 * s, 2 * s, '#426763');
-    if (night) {
-      const glow = ctx.createRadialGradient(sx, sy - 47 * s, 0, sx, sy - 47 * s, 43 * s);
-      glow.addColorStop(0, '#ffe6a66b');
-      glow.addColorStop(1, '#ffe6a600');
-      ellipse(sx, sy - 47 * s, 43 * s, 43 * s, glow);
-    }
-    polygon([[sx - 6 * s, sy - 54 * s], [sx + 6 * s, sy - 54 * s], [sx + 4 * s, sy - 39 * s], [sx - 4 * s, sy - 39 * s]], '#ffdf94', '#536d67');
-    polygon([[sx - 9 * s, sy - 54 * s], [sx, sy - 61 * s], [sx + 9 * s, sy - 54 * s]], '#385c61');
-    line([[sx, sy - 52 * s], [sx, sy - 41 * s]], '#fff6c5', s);
+    stamp(`lamp:${night}`, sx, sy, [-56 * s, -122 * s, 56 * s, 14 * s], (painter) => paintLamp(painter, 0, 0, s, night));
   }
 
-  function tree(x, y, size = 1, tint = '#64976a') {
+  function tree(x, y, size = 1, kind = 'round') {
     const [sx, sy] = project(x, y);
     const s = camera.zoom * size;
-    const palette = {
-      spring: ['#648e68', '#97b87c'],
-      summer: ['#367c56', '#4c955f'],
-      autumn: ['#bb794c', '#dda851'],
-      winter: ['#75968c', '#a6b7a5'],
-    }[season];
-    tint = palette[grain(x, y) > .5 ? 0 : 1];
-    ellipse(sx, sy + 1, 20 * s, 8 * s, '#365a4024');
-    line([[sx, sy], [sx, sy - 34 * s]], '#82694f', 7 * s);
-    line([[sx - 2 * s, sy - 2 * s], [sx - 2 * s, sy - 30 * s]], '#b79b69', 2 * s);
-    line([[sx, sy - 20 * s], [sx + 17 * s, sy - 40 * s]], '#82694f', 4 * s);
-    ellipse(sx - 10 * s, sy - 35 * s, 18 * s, 21 * s, palette[0]);
-    ellipse(sx + 12 * s, sy - 35 * s, 17 * s, 19 * s, tint);
-    ellipse(sx - 2 * s, sy - 49 * s, 21 * s, 22 * s, tint);
-    ellipse(sx - 8 * s, sy - 55 * s, 10 * s, 8 * s, '#b4c67a55');
-    for (let i = 0; i < 19; i++) {
-      const px = sx + Math.sin(i * 2.4) * (9 + i * .6) * s;
-      const py = sy - (35 + grain(x, y, i) * 32) * s;
-      const highlights = season === 'spring' ? ['#f6cfdd', '#e7b8ca', '#fff0d7'] : season === 'autumn' ? ['#f1d87988', '#e7955388', '#aa684533'] : ['#c9dc8944', '#a8c87b88', '#38765a33'];
-      ellipse(px, py, (season === 'spring' ? 3 : 5 + i % 3) * s, (3 + i % 2) * s, highlights[i % 3]);
-    }
-    if (season === 'winter') ellipse(sx - 2 * s, sy - 63 * s, 16 * s, 7 * s, '#f0f7e5dd');
+    // A few leaf patterns are enough variety and keep the cache small.
+    const variant = (Math.floor(grain(x, y) * 6) + .5) / 6;
+    stamp(`tree:${kind}:${season}:${size}:${variant}`, sx, sy, [-46 * s, -84 * s, 46 * s, 12 * s], (painter) => {
+      if (kind === 'pine') paintPine(painter, 0, 0, s, season);
+      else paintTree(painter, 0, 0, s, season, variant);
+    });
   }
 
-  function crystal(x, y, size = 1, tint = '#a4cadd') {
+  function crystal(x, y, size = 1, tint = '#9fd8f0') {
     const [sx, sy] = project(x, y);
     const s = camera.zoom * size;
-    polygon([[sx - 9 * s, sy - 5 * s], [sx - 7 * s, sy - 26 * s], [sx, sy - 39 * s], [sx + 10 * s, sy - 22 * s], [sx + 8 * s, sy]], tint, '#f0f4ec');
-    polygon([[sx, sy - 39 * s], [sx + 10 * s, sy - 22 * s], [sx + 8 * s, sy], [sx, sy - 7 * s]], '#8c9bc1');
-    line([[sx - 5 * s, sy - 22 * s], [sx, sy - 33 * s]], '#e1faf6', 2 * s);
+    stamp(`crystal:${tint}:${size}`, sx, sy, [-20 * s, -50 * s, 20 * s, 8 * s], (painter) => paintCrystal(painter, 0, 0, s, tint));
   }
 
-  function flowers(x, y, color = '#d6a2b1', amount = 7) {
+  function flowers(x, y, color = '#f08fb0', amount = 7) {
     const [sx, sy] = project(x, y);
     const s = camera.zoom;
-    ellipse(sx, sy, 19 * s, 7 * s, '#769c62');
-    for (let i = 0; i < amount; i++) {
-      const px = sx + Math.cos(i * 2.4) * (5 + i) * s;
-      const py = sy + Math.sin(i * 2.4) * 4 * s;
-      line([[px, py], [px, py - 7 * s]], '#507b51', s);
-      for (let petal = 0; petal < 5; petal++) ellipse(px + Math.cos(petal * TAU / 5) * 2 * s, py - 8 * s + Math.sin(petal * TAU / 5) * 2 * s, 2 * s, 2 * s, i % 3 === 0 ? '#fff0b7' : color);
-      ellipse(px, py - 8 * s, s, s, '#fff3cd');
-    }
+    stamp(`flowers:${color}:${amount}`, sx, sy, [-27 * s, -22 * s, 27 * s, 10 * s], (painter) => paintFlowerBed(painter, 0, 0, s, color, amount));
   }
 
   function house(x, y, w = 2, h = 2, options = {}) {
@@ -420,13 +575,21 @@ export function createRenderer(canvas) {
     if (options.wall === 'rainbow') {
       ['#efa9bf', '#f6d884', '#9bd7b0', '#91c6e8', '#c3a0e4'].forEach((color, i) => side.addColorStop(i / 4, color));
     } else {
-      side.addColorStop(0, wall);
-      side.addColorStop(1, wall);
+      // Light comes from the upper left, so the right-hand wall sits in soft shade.
+      side.addColorStop(0, shade(wall, -.12));
+      side.addColorStop(1, shade(wall, -.22));
     }
-    polygon([b, c, cz, bz], side, '#9ba489');
-    polygon([c, d, dz, cz], plaster, '#a99c7d');
-    line([dz, d, c, cz], '#9b805c', 3 * s);
-    line([d, c], '#c3b191', 5 * s);
+    polygon([b, c, cz, bz], side, '#4f4048');
+    polygon([c, d, dz, cz], plaster, '#4f4048');
+    if (!options.upper) {
+      const footing = (p, q) => polygon([p, q, [q[0], q[1] - 5 * s], [p[0], p[1] - 5 * s]], '#b9b2a8', '#4f404866');
+      footing(d, c);
+      footing(c, b);
+    }
+    // A soft eave shadow under the roof line.
+    polygon([dz, cz, [cz[0], cz[1] + 6 * s], [dz[0], dz[1] + 6 * s]], '#3a2a2a1c');
+    polygon([cz, bz, [bz[0], bz[1] + 6 * s], [cz[0], cz[1] + 6 * s]], '#3a2a2a26');
+    line([dz, d, c, cz], '#4f4048', 1.2 * s);
     const beam = options.wall === 'glass' || options.wall === 'space' ? '#9cbbbc' : '#ad956c';
     line([dz, cz], beam, 3 * s);
     const mid = project(x + w * .5, y + h, z);
@@ -483,16 +646,15 @@ export function createRenderer(canvas) {
         const e2 = project(x - 0.18, y + h + 0.18, z - 2);
         const e3 = project(x + w + 0.18, y + h + 0.18, z - 2);
         const e4 = project(x + w + 0.18, y - 0.18, z - 2);
-        polygon([e2, e3, r2], wall, '#947e59');
-        polygon([e1, r1, r2, e2], roof, '#446574');
-        polygon([r1, e4, e3, r2], roof, '#446574');
-        polygon([e1, r1, r2, e2], '#102d5030');
+        polygon([e2, e3, r2], wall, '#4f4048');
+        polygon([e1, r1, r2, e2], shade(roof, .12), '#3f3442');
+        polygon([r1, e4, e3, r2], shade(roof, -.1), '#3f3442');
         for (let i = 1; i < 5; i++) {
           const t = i / 5;
           line([[r1[0] + (e4[0] - r1[0]) * t, r1[1] + (e4[1] - r1[1]) * t], [r2[0] + (e3[0] - r2[0]) * t, r2[1] + (e3[1] - r2[1]) * t]], '#ffffff28', s);
         }
-        line([e2, r2, e3], '#e0d8b8', 3 * s);
-        line([r1, r2], '#d7dfd1', 2 * s);
+        line([e2, r2, e3], '#f3ead2', 3 * s);
+        line([r1, r2], shade(roof, .45), 2.4 * s);
         if (season === 'winter') {
           const snowEdge = (ridge, eave) => [ridge[0] + (eave[0] - ridge[0]) * .42, ridge[1] + (eave[1] - ridge[1]) * .42];
           polygon([r1, snowEdge(r1, e1), snowEdge(r2, e2), r2], '#f0f7e5cc');
@@ -544,9 +706,15 @@ export function createRenderer(canvas) {
       ctx.fillStyle = options.style === 'japanese' ? options.night ? '#ffe9ae' : '#f6ecd0' : win;
       ctx.fillRect(px - 5 * s, py - 6 * s, 10 * s, 13 * s);
       line([[px - 4 * s, py + 4 * s], [px + 2 * s, py - 5 * s]], '#f3fbdf99', 2 * s);
-      ctx.fillStyle = '#688f89';
+      ctx.fillStyle = shade(roof, -.08);
       ctx.fillRect(px - 11 * s, py - 7 * s, 3 * s, 16 * s);
       ctx.fillRect(px + 8 * s, py - 7 * s, 3 * s, 16 * s);
+      if (!options.style || options.style === 'normal') {
+        // Window boxes with flowers make each home feel lived in.
+        ctx.fillStyle = '#9a6a40';
+        ctx.fillRect(px - 8 * s, py + 8 * s, 16 * s, 3.5 * s);
+        for (let f = 0; f < 4; f++) ellipse(px + (-5.5 + f * 3.7) * s, py + 7.5 * s, 1.8 * s, 1.6 * s, ['#f08fb0', '#fff07a', '#ffffff', '#f6a13a'][(f + i) % 4]);
+      }
       line([[px, py - 6 * s], [px, py + 7 * s]], '#e8d5a7', s);
       line([[px - 5 * s, py], [px + 5 * s, py]], '#e8d5a7', s);
       if (options.style === 'japanese') {
@@ -557,11 +725,20 @@ export function createRenderer(canvas) {
     const entrances = [[x + w / 2, y + h], [x + w, y + h / 2], [x + w / 2, y], [x, y + h / 2]];
     const door = project(...entrances[options.rotation ?? 1]);
     if (!options.upper) {
-      ctx.fillStyle = '#8b7453';
+      ellipse(door[0], door[1] + 1.5 * s, 11 * s, 3.4 * s, '#c9c3b6');
+      ctx.fillStyle = '#efe6d6';
+      ctx.beginPath();
+      ctx.roundRect(door[0] - 8 * s, door[1] - 28 * s, 16 * s, 29 * s, options.door === 'square' ? 0 : [10 * s, 10 * s, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#8a5a3a';
+      ctx.strokeStyle = '#3f3442';
+      ctx.lineWidth = s;
       ctx.beginPath();
       ctx.roundRect(door[0] - 6 * s, door[1] - 26 * s, 12 * s, 27 * s, options.door === 'square' ? 0 : [8 * s, 8 * s, 0, 0]);
       ctx.fill();
-      ellipse(door[0] + 2 * s, door[1] - 12 * s, 1.5 * s, 1.5 * s, '#e7ce8d');
+      ctx.stroke();
+      line([[door[0], door[1] - 24 * s], [door[0], door[1]]], '#6f452b', s);
+      ellipse(door[0] + 3 * s, door[1] - 12 * s, 1.5 * s, 1.5 * s, '#f2c14e');
       if (options.style === 'japanese') {
         for (const offset of [-8, 0]) {
           polygon([[door[0] + offset * s, door[1] - 28 * s], [door[0] + (offset + 7) * s, door[1] - 28 * s], [door[0] + (offset + 7) * s, door[1] - 15 * s], [door[0] + offset * s, door[1] - 16 * s]], roof, '#e6d4b0');
@@ -569,9 +746,16 @@ export function createRenderer(canvas) {
       }
     }
     if (options.kind === 'shop') {
-      const center = project(x + w * 0.55, y + h, z * 0.75);
-      polygon([[center[0] - 26 * s, center[1]], [center[0] + 20 * s, center[1] + 22 * s], [center[0] + 20 * s, center[1] + 30 * s], [center[0] - 26 * s, center[1] + 8 * s]], '#f1d9a3');
-      for (let i = 0; i < 5; i++) line([[center[0] + (-23 + i * 9) * s, center[1] + (2 + i * 4.3) * s], [center[0] + (-23 + i * 9) * s, center[1] + (10 + i * 4.3) * s]], roof, 5 * s);
+      // Striped awning with a scalloped edge over the shop window.
+      const stripes = 6;
+      for (let i = 0; i < stripes; i++) {
+        const u0 = .1 + .8 * i / stripes;
+        const u1 = .1 + .8 * (i + 1) / stripes;
+        polygon([project(x + w * u0, y + h, z * .92), project(x + w * u1, y + h, z * .92), project(x + w * u1, y + h + .32, z * .66), project(x + w * u0, y + h + .32, z * .66)], i % 2 ? '#fff6e4' : roof, '#3f3442aa');
+        const [ex, ey] = project(x + w * (u0 + u1) / 2, y + h + .32, z * .66);
+        ellipse(ex, ey, 6.4 * s, 3.4 * s, i % 2 ? '#fff6e4' : roof);
+      }
+      line([project(x + w * .1, y + h, z * .92), project(x + w * .9, y + h, z * .92)], '#3f3442', 1.2 * s);
     }
     if (options.wall === 'crystal') {
       ctx.save();
@@ -603,66 +787,34 @@ export function createRenderer(canvas) {
     }
   }
 
-  function character(x, y, color = '#5b86a4', pet = false, time = 0, species = 'dog') {
+  // Remember where each actor was last frame, so walkers face and step the way they move.
+  const actorMotion = new Map();
+  function motionOf(id, x, y) {
+    const last = actorMotion.get(id) || { x, y, facing: 1 };
+    const dx = x - last.x;
+    const dy = y - last.y;
+    // Screen-right in the isometric view is +x and -y.
+    const across = dx - dy;
+    const next = { x, y, facing: Math.abs(across) > .002 ? Math.sign(across) : last.facing, walking: Math.hypot(dx, dy) > .004 };
+    actorMotion.set(id, next);
+    return next;
+  }
+
+  function character(x, y, color = '#5b86a4', pet = false, time = 0, species = 'dog', options = {}) {
     const [sx, sy] = project(x, y);
-    const s = camera.zoom * (pet ? 0.7 : 1);
-    const bob = Math.sin(time * 4) * 1.2 * s;
-    ellipse(sx, sy + 2, 9 * s, 4 * s, '#354d4126');
-    if (pet) {
-      const wag = Math.sin(time * 6) * 3 * s;
-      line([[sx - 9 * s, sy - 8 * s], [sx - 17 * s, sy - 17 * s + wag]], color, 5 * s);
-      ellipse(sx, sy - 7 * s + bob, 12 * s, 9 * s, color);
-      ellipse(sx + 5 * s, sy - 17 * s + bob, 10 * s, 9 * s, color);
-      if (species === 'rabbit') {
-        ellipse(sx, sy - 30 * s + bob, 3 * s, 10 * s, color);
-        ellipse(sx + 8 * s, sy - 30 * s + bob, 3 * s, 10 * s, color);
-      } else if (species === 'dog') {
-        ellipse(sx - 4 * s, sy - 18 * s + bob, 4 * s, 8 * s, '#b7895f');
-        ellipse(sx + 14 * s, sy - 18 * s + bob, 4 * s, 8 * s, '#b7895f');
-      } else {
-        polygon([[sx - 3 * s, sy - 19 * s], [sx - 5 * s, sy - 31 * s], [sx + 4 * s, sy - 23 * s]], color);
-        polygon([[sx + 7 * s, sy - 23 * s], [sx + 15 * s, sy - 30 * s], [sx + 14 * s, sy - 18 * s]], color);
-      }
-      ellipse(sx + 8 * s, sy - 17 * s + bob, 1.4 * s, 1.8 * s, '#3c4d51');
-      ellipse(sx + 1 * s, sy - 17 * s + bob, 1.4 * s, 1.8 * s, '#3c4d51');
-      ellipse(sx + 5 * s, sy - 12 * s + bob, 1.3 * s, s, '#b48383');
-      ellipse(sx + 5 * s, sy - 10 * s + bob, 3 * s, 2 * s, '#fff2d1');
-      line([[sx - 5 * s, sy - 6 * s], [sx + 6 * s, sy - 6 * s]], '#d28e7f', 2 * s);
-      if (species === 'dragon' || species === 'starbird') {
-        polygon([[sx - 3 * s, sy - 10 * s], [sx - 22 * s, sy - 25 * s], [sx - 18 * s, sy - 9 * s]], '#d5e8cb');
-      }
-      return;
-    }
-    line([[sx - 4 * s, sy], [sx - 4 * s, sy - 10 * s]], '#4d5c65', 4 * s);
-    line([[sx + 4 * s, sy], [sx + 4 * s, sy - 10 * s]], '#4d5c65', 4 * s);
-    polygon([[sx - 9 * s, sy - 10 * s], [sx - 7 * s, sy - 25 * s + bob], [sx + 7 * s, sy - 25 * s + bob], [sx + 9 * s, sy - 10 * s]], color);
-    line([[sx - 8 * s, sy - 21 * s], [sx - 12 * s, sy - 11 * s]], '#e7c9a5', 4 * s);
-    line([[sx + 8 * s, sy - 21 * s], [sx + 12 * s, sy - 13 * s]], '#e7c9a5', 4 * s);
-    ellipse(sx, sy - 32 * s + bob, 9 * s, 10 * s, '#efd7b5');
-    ellipse(sx - 1 * s, sy - 39 * s + bob, 10 * s, 6 * s, '#6b6457');
-    ellipse(sx - 4 * s, sy - 31 * s + bob, s, 1.4 * s, '#3c4c4b');
-    ellipse(sx + 4 * s, sy - 31 * s + bob, s, 1.4 * s, '#3c4c4b');
-    line([[sx - 8 * s, sy - 23 * s], [sx + 7 * s, sy - 23 * s]], '#e8ba69', 3 * s);
+    const motion = options.id ? motionOf(options.id, x, y) : { facing: 1, walking: false };
+    const pose = { time, walking: motion.walking, facing: motion.facing };
+    if (pet) paintPet(ctx, sx, sy, camera.zoom * .95, species, color, pose);
+    else paintPerson(ctx, sx, sy, camera.zoom * 1.08, options.look || lookFromColor(color), pose);
   }
 
   function chest(x, y, open = false, appearance = CHESTS[0]) {
     const [sx, sy] = project(x, y);
-    const s = camera.zoom;
-    ellipse(sx, sy + 3 * s, 15 * s, 6 * s, '#3b51352d');
-    ctx.fillStyle = appearance.color;
-    ctx.fillRect(sx - 14 * s, sy - 18 * s, 28 * s, 20 * s);
-    ctx.fillStyle = open ? '#5a675c' : appearance.color;
-    ctx.beginPath();
-    ctx.roundRect(sx - 15 * s, sy - (open ? 28 : 22) * s, 30 * s, 12 * s, [8 * s, 8 * s, 0, 0]);
-    ctx.fill();
-    line([[sx - 9 * s, sy - 20 * s], [sx - 9 * s, sy]], '#e3cd8c', 3 * s);
-    line([[sx + 9 * s, sy - 20 * s], [sx + 9 * s, sy]], '#e3cd8c', 3 * s);
-    ellipse(sx, sy - 9 * s, 3 * s, 4 * s, '#ffdd87');
-    if (appearance === CHESTS[3] || appearance === CHESTS[4]) crystal(x, y, .55, appearance.color);
-    if (appearance === CHESTS[4]) {
-      const top = project(x, y, 42);
-      line([[sx - 21 * s, sy - 23 * s], top, [sx + 21 * s, sy - 23 * s]], '#8a7cbe', 5 * s);
-    }
+    const crystals = appearance === CHESTS[3] || appearance === CHESTS[4] ? appearance.color : null;
+    const body = appearance === CHESTS[0] ? '#b9733f' : appearance.color;
+    const s = camera.zoom * 1.05;
+    const arch = appearance === CHESTS[4];
+    stamp(`chest:${body}:${crystals}:${arch}`, sx, sy, [-36 * s, -62 * s, 40 * s, 14 * s], (painter) => paintChest(painter, 0, 0, s, body, { crystals, arch }));
   }
 
   function decor(building, x, y) {
@@ -729,8 +881,10 @@ export function createRenderer(canvas) {
         polygon([[sx, sy - 30 * s], [sx + 9 * s, sy - 28 * s], [sx, sy - 27 * s]], '#dba36e');
         break;
       case 'path':
-        tile(x, y, '#cabd9f');
+        tile(x, y, '#bcad8d', '#bcad8d');
+        groundBatch = new Map();
         groundDetail(x, y, true, false, 0);
+        flushGround();
         break;
       case 'bridge': {
         const w = building.rotation % 2 ? building.h : building.w;
@@ -895,75 +1049,57 @@ export function createRenderer(canvas) {
     if (sceneryKey === nextSceneryKey) {
       ctx.drawImage(scenery, 0, 0, width, height);
     } else {
-      const sky = ctx.createLinearGradient(0, 0, 0, height);
-      sky.addColorStop(0, night ? '#23385d' : '#80c9e9');
-      sky.addColorStop(.65, night ? '#6a8491' : '#d2ebe2');
-      sky.addColorStop(1, night ? '#8e9d9b' : '#fff1ce');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, width, height);
-      for (let i = 0; i < 5; i++) {
-        const px = i * width / 4 - 60;
-        polygon([[px - 130, height * .46], [px + 50, height * .16 + i % 2 * 40], [px + 260, height * .46]], night ? '#526679' : '#a9c5bd');
-        polygon([[px + 20, height * .22 + i % 2 * 40], [px + 50, height * .16 + i % 2 * 40], [px + 95, height * .23 + i % 2 * 40]], '#dce6ce77');
+      // The sky does not move with the camera, so it has its own cache.
+      const nextSkyKey = JSON.stringify([width, height, canvas.width, canvas.height, night, Math.floor(time * 2)]);
+      if (skyKey !== nextSkyKey) {
+        paintSky(ctx, width, height, night, time);
+        skyLayer.width = canvas.width;
+        skyLayer.height = canvas.height;
+        skyLayer.getContext('2d').drawImage(canvas, 0, 0);
+        skyKey = nextSkyKey;
+      } else {
+        ctx.drawImage(skyLayer, 0, 0, width, height);
       }
-      for (let i = 0; i < 3; i++) {
-        ellipse((i * 317 + 170 + time * 2) % (width + 200) - 100, 60 + i * 34, 70, 13, '#fff9df55');
-      }
-      // Faraway floating gardens make the sky feel like another place to explore.
-      for (let i = 0; i < 3; i++) {
-        const ix = width * (.17 + i * .32);
-        const iy = 37 + i % 2 * 26;
-        polygon([[ix - 50, iy], [ix + 49, iy], [ix + 15, iy + 45], [ix - 6, iy + 57]], night ? '#64758c' : '#8cacc2');
-        polygon([[ix - 50, iy], [ix - 10, iy + 5], [ix - 6, iy + 57], [ix - 26, iy + 29]], '#5c839e88');
-        polygon([[ix + 49, iy], [ix + 19, iy + 8], [ix + 15, iy + 45], [ix + 32, iy + 24]], '#d1e7df66');
-        ellipse(ix, iy - 2, 50, 12, night ? '#799786' : '#a9c88d');
-        for (let j = 0; j < 3; j++) {
-          const tx = ix - 20 + j * 18;
-          ctx.fillStyle = '#f2e5cb';
-          ctx.fillRect(tx - 4, iy - 21 - j % 2 * 14, 8, 22 + j % 2 * 14);
-          ctx.fillStyle = '#8badbd';
-          ctx.fillRect(tx - 1, iy - 16 - j % 2 * 14, 2, 6);
-          polygon([[tx - 7, iy - 21 - j % 2 * 14], [tx, iy - 32 - j % 2 * 14], [tx + 7, iy - 21 - j % 2 * 14]], '#638eb2');
-        }
-        line([[ix + 25, iy + 5], [ix + 25, iy + 62]], '#dcf9f080', 5);
-        line([[ix + 24, iy + 5], [ix + 24, iy + 62]], '#ffffffaa', 1);
-      }
-      const edge = [project(0, 0), project(WORLD_W, 0), project(WORLD_W, WORLD_H), project(0, WORLD_H)];
-      polygon([edge[1], edge[2], [edge[2][0], edge[2][1] + 65], [edge[1][0], edge[1][1] + 65]], '#7c8e71');
-      polygon([edge[2], edge[3], [edge[3][0], edge[3][1] + 65], [edge[2][0], edge[2][1] + 65]], '#98a57b');
+      islandEdge(night);
+      // One base layer under the tiles hides hairline seams without stroking every tile.
+      polygon([project(0, 0), project(WORLD_W, 0), project(WORLD_W, WORLD_H), project(0, WORLD_H)], '#89c75c');
+      polygon([project(0, 26), project(WORLD_W, 26), project(WORLD_W, 28), project(0, 28)], '#4fb6da');
+      const edges = [];
+      groundBatch = new Map();
       for (let y = 0; y < WORLD_H; y++) {
         for (let x = 0; x < WORLD_W; x++) {
           const [tx, ty] = project(x + .5, y + .5);
           if (tx < -70 || tx > width + 70 || ty < -40 || ty > height + 40) continue;
-          const road = (y < 26 && (x === 6 || x === 21 || y === 6 || y === 21 || (x >= 11 && x <= 16 && y >= 6 && y <= 9))) || (y >= 21 && y < 26 && x >= 13 && x < 15);
+          const road = townRoad(x, y);
           const water = y >= 26 && y < 28;
           const reserve = inLand(x - 8, y - 10);
           const local = key(x - 8, y - 10);
           const owned = reserve && state.land.includes(local);
-          const noise = Math.floor(grain(x, y) * 4);
-          tile(x, y, water ? ['#68b8c2', '#75c3c7'][noise % 2] : road ? '#b8b297' : owned ? '#a6c579' : reserve ? (y >= 28 ? '#bfcf9f' : '#b3ce8e') : y >= 28 ? ['#a4ba91', '#afc69a', '#b6cea0', '#a4bd8c'][noise] : ['#91b978', '#9bc17f', '#a6c887', '#96ba7b'][noise]);
+          const variant = Math.floor(grain(x, y) * 4);
+          const color = water ? ['#4cb3d8', '#53b9dc'][variant % 2] : road ? '#bcad8d' : groundColor(x, y, owned, reserve, variant);
+          tile(x, y, color);
           groundDetail(x, y, road, water, time);
-          if (season === 'winter' && !water) tile(x, y, road ? '#eff6e63d' : '#e6f2e780');
-          if (water && noise === 1) {
-            const [sx, sy] = project(x + .3, y + .5);
-            line([[sx - 7, sy], [sx + 7, sy]], '#d3e8d799');
-          }
+          if (season === 'winter' && !water) tile(x, y, road ? '#eff6e63d' : '#eef6f080');
+          if (road || water) edges.push([x, y, road, water]);
           if (reserve) {
-            if (owned || view.showGrid) tile(x, y, '#d8e3ad0a', view.showGrid ? '#f4f4c666' : undefined);
+            if (view.showGrid) tile(x, y, '#d8e3ad0a', '#f4f4c666');
             if (view.landSelection?.includes(local)) tile(x, y, '#f5dea28f', '#fff4b9');
           }
         }
       }
+      flushGround();
+      for (const [x, y, road, water] of edges) groundEdges(x, y, road, water);
       // A permanent public bridge leaves both banks in the original coordinate space.
       for (let y = 25; y < 28; y++) {
-        for (let x = 13; x < 15; x++) tile(x, y, '#d2b184', '#aa895f', 3);
+        for (let x = 13; x < 15; x++) tile(x, y, '#c99a63', '#8a5b3a', 3);
         for (let step = 0; step < 5; step++) {
-          line([project(13, y + step / 5, 3), project(15, y + step / 5, 3)], '#a58b69', 1);
+          line([project(13, y + step / 5, 3), project(15, y + step / 5, 3)], '#9a6a40', 1.2 * camera.zoom);
         }
       }
       for (const x of [13, 15]) {
-        line([project(x, 25, 14), project(x, 28, 14)], '#ead7ad', 3 * camera.zoom);
-        for (let y = 25; y <= 28; y++) line([project(x, y, 0), project(x, y, 18)], '#b1926b', 3 * camera.zoom);
+        for (let y = 25; y <= 28; y++) line([project(x, y, 0), project(x, y, 18)], '#7c5236', 3.4 * camera.zoom);
+        line([project(x, 25, 15), project(x, 28, 15)], '#c99a63', 3.4 * camera.zoom);
+        line([project(x, 25, 17), project(x, 28, 17)], '#f0cf98', 1.2 * camera.zoom);
       }
       scenery.width = canvas.width;
       scenery.height = canvas.height;
@@ -976,7 +1112,7 @@ export function createRenderer(canvas) {
       objects.push({ depth: x + 38.5, draw: () => flowers(x, 38.5, ['#d1b5e5', '#fff1bf', '#e9bace'][i % 3], 5) });
     }
     for (const [x, y] of [[5, 31], [22, 34], [6, 38], [23, 38]]) {
-      objects.push({ depth: x + y, draw: () => tree(x, y, .9, '#98ad83') });
+      objects.push({ depth: x + y, draw: () => tree(x, y, .9, x > 20 ? 'pine' : 'round') });
     }
     for (const [x, y] of [[7, 7], [19.7, 7], [7, 20.5], [21.7, 14], [10, 22]]) {
       objects.push({ depth: x + y, draw: () => lamp(x, y, night) });
@@ -990,62 +1126,56 @@ export function createRenderer(canvas) {
       const x = (i * 7 + 1) % 28;
       const y = (i * 11 + 1) % 26;
       if (x > 5 && x < 25 && y > 1 && y < 24) continue;
-      objects.push({ depth: x + y, draw: () => tree(x + .5, y + .5, 1 + i % 3 * .13, i % 3 ? '#739c69' : '#91aa70') });
+      objects.push({ depth: x + y, draw: () => tree(x + .5, y + .5, 1 + i % 3 * .13, i % 4 === 1 ? 'pine' : 'round') });
     }
     const [fx, fy] = project(13.5, 7.5);
     const s = camera.zoom;
     objects.push({ depth: 21, draw: () => {
-      ellipse(fx, fy, 44 * s, 19 * s, '#c2c5b0');
-      ellipse(fx, fy - 4 * s, 36 * s, 14 * s, '#85b8b7');
-      ellipse(fx, fy - 7 * s, 29 * s, 9 * s, '#b1d7cc');
-      for (let i = 0; i < 12; i++) {
-        const angle = i * TAU / 12;
-        const px = fx + Math.cos(angle) * 40 * s;
-        const py = fy + Math.sin(angle) * 16 * s;
-        line([[px, py - 3 * s], [px, py + 2 * s]], '#919c9c', s);
-      }
-      line([[fx, fy - 8 * s], [fx, fy - 32 * s]], '#dbdfc5', 9 * s);
-      ellipse(fx, fy - 31 * s, 20 * s, 6 * s, '#dfe6cc');
-      polygon(Array.from({ length: 10 }, (_, i) => {
-        const angle = -Math.PI / 2 + i * Math.PI / 5;
-        const radius = (i % 2 ? 5 : 11) * s;
-        return [fx + Math.cos(angle) * radius, fy - 45 * s + Math.sin(angle) * radius];
-      }), '#ffe49a', '#d5b366');
-      for (let i = 0; i < 4; i++) line([[fx + Math.cos(i * 1.6 + time) * 14 * s, fy - 30 * s], [fx + Math.cos(i * 1.6 + time) * 22 * s, fy - 8 * s]], '#c8e8de', 1.4 * s);
-      ellipse(fx + Math.sin(time) * 3 * s, fy - 7 * s, 22 * s, 6 * s, '#e5fff133');
+      paintFountain(ctx, fx, fy, s, time, view.reduced);
       if (!view.showGrid && Math.hypot(view.player.x - 13.5, view.player.y - 7.5) < 4) label('星の広場', fx, fy + 29 * s);
     } });
     for (const place of PLACES) objects.push({ depth: place.x + place.y + 2, draw: () => {
       const [sx, sy] = project(place.x + 1, place.y + 1);
       if (place.type === 'gate') {
-        ellipse(sx, sy, 33 * s, 12 * s, '#bdc6b0');
-        ctx.save();
-        ctx.shadowColor = '#c8bdf6';
-        ctx.shadowBlur = 15;
-        ellipse(sx, sy - 40 * s, 23 * s, 39 * s, '#8b9cc6');
-        ellipse(sx, sy - 40 * s, 16 * s, 31 * s, '#ced9df');
-        ctx.restore();
-        for (let i = 0; i < 6; i++) ellipse(sx + Math.sin(time + i) * 12 * s, sy - (20 + i * 7) * s, 1.5 * s, 1.5 * s, '#fff5b9');
+        paintGate(ctx, sx, sy, s, time, view.reduced);
       } else if (place.type === 'cave') {
-        ellipse(sx, sy - 14 * s, 49 * s, 42 * s, '#89968b');
-        ellipse(sx, sy - 8 * s, 26 * s, 30 * s, '#465565');
-        ellipse(sx, sy - 5 * s, 16 * s, 22 * s, '#7485a4');
-        crystal(place.x + .1, place.y + 1.5, .8);
-        crystal(place.x + 1.7, place.y + .3, .7);
+        stamp('cave', sx, sy, [-72 * s, -84 * s, 72 * s, 24 * s], (painter) => paintCave(painter, 0, 0, s));
       } else if (place.type === 'sign') {
-        line([[sx, sy], [sx, sy - 30 * s]], '#a38c5d', 5 * s);
-        ctx.fillStyle = place.id === 'southLand' ? '#d8c7e4' : '#edd8ac';
-        ctx.fillRect(sx - 15 * s, sy - 39 * s, 30 * s, 18 * s);
-        label(place.id === 'southLand' ? '☆' : '⚑', sx, sy - 30 * s, '#7b6e59', '#ffffff00', 11);
+        const board = place.id === 'southLand' ? '#e4d4f2' : '#f3dca6';
+        ellipse(sx + 3 * s, sy + 2 * s, 14 * s, 4 * s, '#2f402f33');
+        line([[sx, sy + 1 * s], [sx, sy - 30 * s]], '#3f3442', 6.4 * s);
+        line([[sx, sy + 1 * s], [sx, sy - 30 * s]], '#9a6a40', 4.4 * s);
+        ctx.fillStyle = board;
+        ctx.strokeStyle = '#3f3442';
+        ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.roundRect(sx - 17 * s, sy - 42 * s, 34 * s, 20 * s, 3 * s);
+        ctx.fill();
+        ctx.stroke();
+        line([[sx - 14 * s, sy - 39 * s], [sx + 14 * s, sy - 39 * s]], '#ffffff88', 1.2 * s);
+        if (place.id === 'southLand') {
+          polygon(Array.from({ length: 10 }, (_, i) => {
+            const angle = -Math.PI / 2 + i * Math.PI / 5;
+            const radius = (i % 2 ? 3 : 7) * s;
+            return [sx + Math.cos(angle) * radius, sy - 32 * s + Math.sin(angle) * radius];
+          }), '#f2c14e', '#3f3442');
+        } else {
+          line([[sx - 5 * s, sy - 25 * s], [sx - 5 * s, sy - 39 * s]], '#6b4a2a', 1.4 * s);
+          polygon([[sx - 5 * s, sy - 39 * s], [sx + 8 * s, sy - 35.5 * s], [sx - 5 * s, sy - 32 * s]], '#e9473f', '#3f3442');
+        }
       } else {
-        house(place.x, place.y, 2, 1.6, { color: place.color, kind: 'shop', night });
-        flowers(place.x - .2, place.y + 1.5, '#e0a9b1', 5);
-        // Small facade symbols stay readable as shops even without floating names.
-        const symbols = { basic: '▰', luxury: '◇', garden: '❀', magic: '✦', market: '▦', food: '●', medicine: '＋', pets: '♡', treasure: '◆', equipment: '⚔', furniture: '▤' };
-        ctx.font = `bold ${16 * s}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#fff2cb';
-        ctx.fillText(symbols[place.id] || '◇', sx + 12 * s, sy - 27 * s);
+        const look = SHOP_LOOKS[place.id] || {};
+        house(place.x, place.y, 2, 1.6, { color: place.color, kind: 'shop', night, ...look });
+        flowers(place.x - .2, place.y + 1.5, '#f08fb0', 5);
+        // A hanging sign and goods out front say what each shop sells without reading.
+        const [signX, signY] = project(place.x + 2, place.y + .32, 36);
+        const signScale = s * 1.2;
+        stamp(`sign:${place.id}`, signX + 10 * s, signY, [-14 * signScale, -8 * signScale, 16 * signScale, 22 * signScale], (painter) => paintShopSign(painter, 0, 0, signScale, place.id, place.color));
+        const front = project(place.x + .45, place.y + 2);
+        const side = project(place.x + 1.55, place.y + 2.1);
+        const offset = [side[0] - front[0], side[1] - front[1]];
+        const wareScale = s * 1.35;
+        stamp(`wares:${place.id}`, front[0], front[1], [-40 * wareScale, -48 * wareScale, offset[0] + 40 * wareScale, offset[1] + 16 * wareScale], (painter) => paintWares(painter, place.id, [0, 0], offset, wareScale));
       }
     } });
     const residents = townResidents(state);
@@ -1080,25 +1210,25 @@ export function createRenderer(canvas) {
       objects.push({ depth: cx + cy + 19, draw: () => chest(cx + 8.5, cy + 10.5, false, chestLook) });
     }
     const gatheringTime = celebrating && view.reduced ? 7 : view.festivalElapsed ?? null;
-    for (const resident of residentScene(state, time, gatheringTime, view.residentCount ?? residents.length, festivalKind)) objects.push({ depth: resident.x + resident.y + .5, draw: () => {
-      character(resident.x, resident.y, resident.color, false, time);
-      character(resident.companion.x, resident.companion.y, resident.pet, true, time + 1);
+    residentScene(state, time, gatheringTime, view.residentCount ?? residents.length, festivalKind).forEach((resident, index) => objects.push({ depth: resident.x + resident.y + .5, draw: () => {
+      character(resident.x, resident.y, resident.color, false, time + index * .7, 'dog', { id: `resident${index}` });
+      character(resident.companion.x, resident.companion.y, resident.pet, true, time + 1, 'dog', { id: `companion${index}` });
       if (resident.visiting && !(celebrating && festivalKind === 'pets')) {
         const [rx, ry] = project(resident.x, resident.y, 1.2);
         label(celebrating && festivalKind !== 'spring' ? '♪' : resident.use || '♪', rx, ry - 35 * s, '#597c60', '#fff9e8e0', 10);
       }
-    } });
+    } }));
     objects.push({ depth: view.player.x + view.player.y + .4, draw: () => {
       const [px, py] = project(view.player.x, view.player.y);
       ellipse(px, py + 3, 14 * s, 5 * s, '#f5e6a29c');
-      character(view.player.x, view.player.y, '#548eae', false, time);
+      character(view.player.x, view.player.y, '#548eae', false, time, 'dog', { id: 'player', look: HERO_LOOK });
     } });
     for (const pet of petScene(state, time, view.player, view.moving, celebrating && festivalKind === 'pets' ? gatheringTime : null)) {
       const species = PETS.find((p) => p.id === pet.species);
       objects.push({ depth: pet.x + pet.y + .3, draw: () => {
         const reacting = view.petMoment?.id === pet.id && view.petMoment.until > time;
         const bounce = reacting && !view.reduced ? Math.abs(Math.sin(time * 6)) * .15 : 0;
-        character(pet.x, pet.y - bounce, species.color, true, time, species.id);
+        character(pet.x, pet.y - bounce, species.color, true, time, species.id, { id: `pet${pet.id}` });
         if (reacting || pet.visiting) {
           const [px, py] = project(pet.x, pet.y, .9);
           label(pet.celebrating ? '♪' : reacting ? (view.petMoment.care === 'toy' ? '● ♪' : '♥') : 'ボールあそび ♪', px, py - 35 * s, '#b66c8e', '#fff9eb', 10);
@@ -1304,7 +1434,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawDungeon(game, reduced = false) {
+  function drawDungeon(game, reduced = false, companion = 'dog') {
     resize();
     const room = game.rooms[game.room];
     const forest = game.kind === 'forest';
@@ -1337,13 +1467,19 @@ export function createRenderer(canvas) {
         ctx.fillStyle = ruins ? (wall ? '#719caf' : ['#b3cdd1', '#bad4d5', '#c2d9d8', '#b6d0d1', '#adc9cf'][noise]) : forest ? (wall ? '#3a6656' : ['#779868', '#7b9f6e', '#729263', '#86a476', '#7e996b'][noise]) : wall ? '#5c7774' : ['#456668', '#476b6e', '#4c706e', '#496b69', '#426368'][noise];
         ctx.fillRect(ox + x * scale, oy + y * scale, scale - 1, scale - 1);
         if (!wall) {
-          line([[ox + x * scale + 2, oy + (y + 1) * scale - 3], [ox + x * scale + 2, oy + y * scale + 2], [ox + (x + 1) * scale - 3, oy + y * scale + 2]], '#a0c0ab20', 1);
+          // A soft bevel makes each floor stone read as a raised slab.
+          ctx.fillStyle = '#ffffff12';
+          ctx.fillRect(ox + x * scale, oy + y * scale, scale - 1, 3);
+          ctx.fillStyle = '#0000001c';
+          ctx.fillRect(ox + x * scale, oy + (y + 1) * scale - 4, scale - 1, 3);
         }
         if (wall) {
           ctx.fillStyle = '#88a29a';
           ctx.fillRect(ox + x * scale + 2, oy + y * scale + 2, scale - 4, 5);
           ctx.fillStyle = '#344f52';
           ctx.fillRect(ox + x * scale, oy + (y + 1) * scale - 7, scale - 1, 6);
+          // Tiny starlight specks in the cave walls.
+          if (!forest && !ruins && noise > 2) ellipse(ox + (x + .3 + noise * .1) * scale, oy + (y + .45) * scale, 1.4, 1.4, '#fff6c2cc');
         } else if (noise < 2) {
           const sx = ox + (x + .15) * scale;
           const sy = oy + (y + .8) * scale;
@@ -1481,14 +1617,16 @@ export function createRenderer(canvas) {
         ctx.fillStyle = glow;
         ctx.fillRect(chest.x - 1.1, chest.y - 1.1, 2.2, 2.2);
       }
-      ctx.fillStyle = chest.open ? '#8c8f6f' : '#bd9e64';
-      ctx.fillRect(chest.x - .35, chest.y - .25, .7, .5);
-      ctx.fillStyle = chest.open ? '#62786e' : '#e4c782';
-      ctx.beginPath();
-      ctx.roundRect(chest.x - .36, chest.y - .38, .72, .22, [.13, .13, 0, 0]);
-      ctx.fill();
-      ctx.fillStyle = '#fff1bb';
-      ctx.fillRect(chest.x - .05, chest.y - .2, .1, .3);
+      if (chest.open) {
+        ctx.fillStyle = '#8c8f6f';
+        ctx.fillRect(chest.x - .35, chest.y - .25, .7, .5);
+        ctx.fillStyle = '#62786e';
+        ctx.beginPath();
+        ctx.roundRect(chest.x - .36, chest.y - .38, .72, .22, [.13, .13, 0, 0]);
+        ctx.fill();
+      } else {
+        paintChest(ctx, chest.x - .05, chest.y + .25, .021, '#b9733f');
+      }
       if (chest.locked) {
         ctx.strokeStyle = '#b6a6dd';
         ctx.lineWidth = .07;
@@ -1515,6 +1653,9 @@ export function createRenderer(canvas) {
       body.addColorStop(0, enemy.phase === 'warn' ? '#f6e7b7' : forest ? '#d3efad' : '#d2e6d3');
       body.addColorStop(1, enemy.phase === 'warn' ? '#b7a778' : forest ? '#67ae6d' : '#80b7ae');
       ellipse(enemy.x, enemy.y - .1 + bob, .5, .43, body);
+      ctx.strokeStyle = '#24434c';
+      ctx.lineWidth = .045;
+      ctx.stroke();
       ellipse(enemy.x - .3, enemy.y + .18, .18, .12, '#b6d4ba');
       ellipse(enemy.x + .3, enemy.y + .18, .18, .12, '#b6d4ba');
       ellipse(enemy.x - .15, enemy.y - .32 + bob, .1, .06, '#f7f7deaa');
@@ -1527,20 +1668,26 @@ export function createRenderer(canvas) {
       ctx.fillRect(enemy.x - .35, enemy.y - .75, Math.max(0, enemy.hp) * .12, .06);
     }
     const player = game.player;
-    ellipse(player.x, player.y + .25, .4, .18, '#1d394a66');
-    line([[player.x - .14, player.y + .2], [player.x - .14, player.y - .05]], '#a0b4b0', .14);
-    line([[player.x + .14, player.y + .2], [player.x + .14, player.y - .05]], '#a0b4b0', .14);
-    polygon([[player.x - .35, player.y], [player.x - .26, player.y - .45], [player.x + .25, player.y - .45], [player.x + .35, player.y]], game.invulnerable > 0 ? '#d6e6dd' : '#72a8c1');
-    line([[player.x - .28, player.y - .31], [player.x - .4, player.y - .05]], '#ecd4ae', .11);
-    line([[player.x + .28, player.y - .31], [player.x + .4, player.y - .05]], '#ecd4ae', .11);
-    ellipse(player.x, player.y - .65, .27, .28, '#efdab8');
-    ellipse(player.x - .025, player.y - .84, .29, .12, '#746f5b');
-    ellipse(player.x - .11, player.y - .63, .025, .04, '#34535a');
-    ellipse(player.x + .11, player.y - .63, .025, .04, '#34535a');
-    line([[player.x - .26, player.y - .4], [player.x + .25, player.y - .4]], '#e2c47c', .09);
     const handX = player.x + .42;
-    line([[handX, player.y + .04], [handX + .08, player.y - .65]], '#b8bb98', .06);
-    ellipse(handX + .08, player.y - .65, .09, .1, '#d5deae');
+    // The held item matches the chosen equipment: stick, star wand or sword.
+    if (game.equipment === 'wand') {
+      line([[handX, player.y + .04], [handX + .08, player.y - .65]], '#7a4fa8', .06);
+      polygon(Array.from({ length: 10 }, (_, i) => {
+        const angle = -Math.PI / 2 + i * Math.PI / 5;
+        const radius = i % 2 ? .06 : .14;
+        return [handX + .08 + Math.cos(angle) * radius, player.y - .72 + Math.sin(angle) * radius];
+      }), '#ffd95a');
+    } else if (game.equipment === 'sword') {
+      line([[handX, player.y], [handX + .12, player.y - .7]], '#dfe6ef', .08);
+      line([[handX - .1, player.y - .12], [handX + .12, player.y - .08]], '#c9a04a', .06);
+    } else {
+      line([[handX, player.y + .04], [handX + .1, player.y - .6]], '#9a6a40', .08);
+    }
+    ctx.save();
+    // A soft blink shows the short safe time after being bumped.
+    if (game.invulnerable > 0 && !reduced) ctx.globalAlpha = Math.sin(game.time * 30) > 0 ? .55 : 1;
+    paintPerson(ctx, player.x, player.y + .25, .021, HERO_LOOK, { time: reduced ? 0 : game.time, walking: false, facing: player.facingX < 0 ? -1 : 1 });
+    ctx.restore();
     if (game.swing > 0) {
       ctx.strokeStyle = '#f8e6b6';
       ctx.lineWidth = .14;
@@ -1550,11 +1697,8 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
     if (game.help > 0) {
-      ellipse(player.x - .65, player.y + .3, .3, .25, '#e5d4ad');
-      ellipse(player.x - .55, player.y + .16, .2, .19, '#e5d4ad');
-      polygon([[player.x - .72, player.y + .1], [player.x - .77, player.y - .1], [player.x - .55, player.y + .06]], '#c6b68f');
-      polygon([[player.x - .45, player.y + .07], [player.x - .32, player.y - .1], [player.x - .35, player.y + .2]], '#c6b68f');
-      ellipse(player.x - .6, player.y + .24, .04, .05, '#4b6057');
+      const helper = PETS.find((pet) => pet.id === companion) || PETS[0];
+      paintPet(ctx, player.x - .62, player.y + .42, .022, helper.id, helper.color, { time: reduced ? 0 : game.time, facing: 1 });
     }
     ctx.restore();
     const vignette = ctx.createRadialGradient(width / 2, height / 2, height * .15, width / 2, height / 2, width * .75);
@@ -1586,8 +1730,9 @@ export function createRenderer(canvas) {
     const farm = game.id === 'farm';
     const flower = game.id === 'flowers';
     const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, farm ? '#3a415d' : '#b7d8d9');
-    sky.addColorStop(1, farm ? '#ce957d' : '#e4e3ba');
+    sky.addColorStop(0, farm ? '#3a415d' : '#7cc6ef');
+    sky.addColorStop(.6, farm ? '#9a6f84' : '#cdeef0');
+    sky.addColorStop(1, farm ? '#ce957d' : '#fbf1d6');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
     if (farm) {
@@ -1600,8 +1745,9 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(width / 2, height * .59);
     ctx.scale(scale, scale);
-    ellipse(0, 90, 380, 110, farm ? '#b68e72' : '#94b28a');
-    polygon([[-330, -40], [-50, -180], [330, -40], [50, 140]], farm ? '#a88875' : '#d4c8a4', '#c0bb99');
+    ellipse(0, 96, 384, 112, farm ? '#8f6a55' : '#5ea84a');
+    ellipse(0, 90, 380, 110, farm ? '#b68e72' : '#86c559');
+    polygon([[-330, -40], [-50, -180], [330, -40], [50, 140]], farm ? '#a88875' : '#eadfc4', farm ? '#c0bb99' : '#3f344255');
     for (let i = 0; i < 10; i++) line([[-320 + i * 30, -35 + i * 15], [-40 + i * 30, -175 + i * 15]], '#b9b08d66', 1);
     if (farm) {
       ctx.strokeStyle = '#cad7ceaa';
@@ -1649,12 +1795,15 @@ export function createRenderer(canvas) {
         ellipse(px, -132, 9, 6, '#6a9b6f');
         ellipse(px, -138, 4, 4, i % 2 ? '#f6d779' : '#d898b2');
       }
-      const awning = flower ? '#b68c9f' : '#b18568';
+      const awning = flower ? '#ea7aa2' : '#e48b4a';
       polygon([[-240, -242], [190, -242], [220, -200], [-270, -200]], awning);
       for (let i = 0; i < 11; i++) polygon([[-230 + i * 38, -242], [-210 + i * 38, -242], [-200 + i * 42, -200], [-224 + i * 42, -200]], '#f6e6c5');
       line([[-240, -243], [190, -243]], '#d3c39a', 5);
-      ctx.fillStyle = '#a88b60';
+      ctx.fillStyle = '#8a5a3a';
       ctx.fillRect(0, -202, 125, 48);
+      ctx.strokeStyle = '#f2c14e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(4, -198, 117, 40);
       ctx.font = '600 21px system-ui';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff0c8';
@@ -1692,25 +1841,12 @@ export function createRenderer(canvas) {
       }
     }
     // The same traveler and companion are present in every workshop.
-    const bob = reduced ? 0 : Math.sin(game.time * 3) * 2;
-    ellipse(100, 130, 18, 6, '#536d5228');
-    line([[92, 127], [92, 107]], '#596b6b', 7);
-    line([[108, 127], [108, 107]], '#596b6b', 7);
-    polygon([[84, 107], [86, 72 + bob], [114, 72 + bob], [118, 107]], '#628ea4');
-    ellipse(100, 56 + bob, 18, 21, '#ecd1a8');
-    ellipse(98, 41 + bob, 20, 10, '#716752');
-    ellipse(94, 56 + bob, 2, 3, '#4b5c54');
-    ellipse(106, 56 + bob, 2, 3, '#4b5c54');
-    line([[86, 74], [115, 74]], '#e5c17c', 5);
-    if (state.pets.length) {
-      ellipse(155, 119, 22, 14, '#decba3');
-      ellipse(169, 108, 15, 14, '#decba3');
-      ellipse(173, 106, 2, 2, '#526351');
-      ellipse(162, 106, 2, 2, '#526351');
-      ellipse(156, 103, 4, 10, '#b69070');
-      ellipse(181, 103, 4, 10, '#b69070');
-      ellipse(168, 113, 2, 1.5, '#a47a6c');
-      line([[138, 118], [129, 107]], '#decba3', 7);
+    const jobTime = reduced ? 0 : game.time;
+    paintPerson(ctx, 100, 132, 1.6, HERO_LOOK, { time: jobTime });
+    const partner = state.pets.find((pet) => pet.id === state.activePet) || state.pets[0];
+    if (partner) {
+      const species = PETS.find((pet) => pet.id === partner.species) || PETS[0];
+      paintPet(ctx, 158, 128, 1.7, species.id, species.color, { time: jobTime, facing: -1 });
     }
     ctx.restore();
     label(game.id === 'farm' ? '赤い星で、小さな命を育てる。' : flower ? '気持ちを束ねて、花束に。' : '焼きたてのしあわせ、お届け。', width / 2, height - (height < 350 ? 18 : 135), '#58745f', '#f9f6e4e6', 13);

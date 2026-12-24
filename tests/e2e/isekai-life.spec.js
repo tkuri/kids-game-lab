@@ -935,6 +935,8 @@ test('街づくり2c：3サイズで無料編集・宝箱配送・祭り・保�
   let town = createLife(42);
   town.money = 10000000;
   town.earned = 5000000;
+  // The hub shows the calendar shortcut only after the first job.
+  town.jobs = 1;
   town.land = Array.from({ length: 120 }, (_, i) => `${i % 12},${Math.floor(i / 12)}`);
   town.chest = Object.fromEntries(Object.keys(MATERIALS).map((id) => [id, 200]));
   for (const [recipe, x, y] of [['house', 1, 1], ['cafe', 3, 1], ['flower', 1, 3], ['pond', 2, 3], ['flower', 5, 4], ['tree', 5, 3], ['bookstore', 6, 1], ['bus', 5, 1], ['waterfall', 6, 3]]) {

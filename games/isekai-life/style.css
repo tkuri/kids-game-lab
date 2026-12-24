@@ -419,3 +419,32 @@ body[data-interior="true"] #scene-label { pointer-events: none; }
 .architecture-editor select {
   max-width: 100%;
 }
+
+/* Storybook finish: warm parchment panels, gold trim and a coin on the wallet.
+   Only colors and shadows change; sizes and layout stay the same. */
+header { background: linear-gradient(180deg, #fffaf0, #f6ecd6); border-bottom: 2px solid #e6cf9f; }
+.brand strong { color: #3b3567; }
+#wallet strong { color: #a8701a; }
+#wallet strong::before {
+  content: '';
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  margin-right: 7px;
+  vertical-align: -1px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff4b8, #f2c14e 55%, #c48a1e);
+  box-shadow: 0 0 0 1.5px #b07a1e;
+}
+.primary { background: linear-gradient(180deg, #4f9d85, #397462); border-color: #2f6153; box-shadow: 0 3px 0 #2b5a4c; }
+.primary:hover { background: linear-gradient(180deg, #58a98f, #3f7d6a); }
+.gold { background: linear-gradient(180deg, #f7e2aa, #e8c779); }
+#panel { background: #fdfaf2; border-left: 2px solid #ecdcb8; }
+#scene-label { background: linear-gradient(180deg, #fffaf0f2, #f5e8cbf2); border: 2px solid #e2c48a; box-shadow: 0 4px 14px #3f344224; }
+#scene-label strong { color: #3b3567; }
+#camera button { border-color: #e2c48a; background: #fffaf0e6; box-shadow: 0 2px 6px #3f34421f; }
+.meter span { background: linear-gradient(90deg, #7cc06a, #4f9c7f); }
+.card { background: #f7f4e8; border-color: #e6dcc2; }
+nav { background: linear-gradient(180deg, #fbf6ea, #f3e8d0); border-top: 2px solid #e6cf9f; }
+nav button.active { background: #fff3d4; color: #7a4f12; box-shadow: inset 0 0 0 1.5px #e2c48a; }
+.actions button, #interact { border-color: #e2c48a; }
