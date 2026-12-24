@@ -259,7 +259,10 @@ function change(action, message = '') {
 
 function updateWallet() {
   const next = RANKS[rankIndex(state.earned) + 1];
-  $('#wallet').innerHTML = `<strong>${money(state.money)}</strong><small>${rank(state)[0]} · ${next ? `次まで ${money(Math.max(0, next[1] - state.earned))}` : '星の創り手'}</small>`;
+  const current = RANKS[rankIndex(state.earned)];
+  // The bar fills from the current rank's threshold to the next one.
+  const progress = next ? Math.min(100, Math.max(0, (state.earned - current[1]) / (next[1] - current[1]) * 100)) : 100;
+  $('#wallet').innerHTML = `<strong>${money(state.money)}</strong><small>${rank(state)[0]} · ${next ? `次まで ${money(Math.max(0, next[1] - state.earned))}` : '星の創り手'}</small><span class="rank-bar" aria-hidden="true"><span style="width:${progress.toFixed(1)}%"></span></span>`;
 }
 
 function modal(html) {
@@ -316,15 +319,26 @@ function renderTitle() {
     ${loaded.message ? `<p class="card">${escape(loaded.message)}</p>` : ''}`;
 }
 
+// Line icons drawn in code (24×24, stroked with the text color).
+const TAB_ICONS = {
+  hub: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10.2 19.5v-4.8h3.6v4.8"/>',
+  work: '<circle cx="12" cy="12" r="5.2"/><path d="M4.6 15.8c-1.6.9-2.3 1.8-1.9 2.4.8 1.3 5.7-.2 10.6-3.1s8.4-6.4 7.6-7.7c-.4-.6-1.6-.6-3.3-.1"/><path d="M18.5 3.5v2M17.5 4.5h2"/>',
+  land: '<path d="M7 20.5V4"/><path d="M7 4.5h10.5l-2.6 3.7 2.6 3.8H7"/><path d="M3 20.5h18"/>',
+  build: '<rect x="3.8" y="13" width="7.4" height="6.5" rx="1.2"/><rect x="12.8" y="13" width="7.4" height="6.5" rx="1.2"/><rect x="8.3" y="5" width="7.4" height="6.5" rx="1.2"/>',
+  shops: '<path d="M4 9.5 5.6 5h12.8L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 12v7.5h13V12"/><path d="M10 19.5V15h4v4.5"/>',
+  chest: '<path d="M4 10.5A4.5 4.5 0 0 1 8.5 6h7a4.5 4.5 0 0 1 4.5 4.5v9H4z"/><path d="M4 12h16"/><rect x="10.3" y="10" width="3.4" height="4.4" rx="1"/>',
+  pets: '<circle cx="6.5" cy="10.5" r="1.7"/><circle cx="10" cy="6.8" r="1.7"/><circle cx="14" cy="6.8" r="1.7"/><circle cx="17.5" cy="10.5" r="1.7"/><path d="M12 12.2c-2.9 0-5 3.5-5 5.5 0 1.4 1.2 2 2.4 2 1 0 1.6-.6 2.6-.6s1.6.6 2.6.6c1.2 0 2.4-.6 2.4-2 0-2-2.1-5.5-5-5.5z"/>',
+  dungeon: '<circle cx="12" cy="12" r="8.6"/><path d="m15.6 8.4-2.2 5-5 2.2 2.2-5z"/><path d="M12 3.4v1.4M12 19.2v1.4"/>',
+};
 const tabs = [
-  ['hub', '⌂', 'まち'], ['work', '✧', 'おしごと'], ['land', '⚑', '土地'],
-  ['build', '▧', 'つくる'], ['shops', '◇', 'おみせ'], ['chest', '▤', '宝箱'],
-  ['pets', '♡', 'ペット'], ['dungeon', '✦', 'ぼうけん'],
+  ['hub', 'まち'], ['work', 'おしごと'], ['land', '土地'],
+  ['build', 'つくる'], ['shops', 'おみせ'], ['chest', '宝箱'],
+  ['pets', 'ペット'], ['dungeon', 'ぼうけん'],
 ];
 
 function renderNav() {
   $('#nav').hidden = false;
-  $('#nav').innerHTML = tabs.map(([id, icon, name]) => `<button data-action="tab" data-id="${id}" class="${tab === id ? 'active' : ''}"><span>${icon}</span>${name}</button>`).join('');
+  $('#nav').innerHTML = tabs.map(([id, name]) => `<button data-action="tab" data-id="${id}" class="${tab === id ? 'active' : ''}"${tab === id ? ' aria-current="page"' : ''}><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${TAB_ICONS[id]}</svg></span>${name}</button>`).join('');
 }
 
 function openTab(id) {
@@ -411,7 +425,7 @@ function renderHub() {
   // One clear next step first; the town report and records sit below in folds.
   panel.innerHTML = `<h2>おかえり、つくり手。</h2>${spaceportCard()}
     <section class="card next-step"><span class="eyebrow">つぎは</span><p>${state.money === 0 ? 'お金が0円でも、おしごとは無料で行けるよ。' : goals}</p>
-    ${button(`${tabs.find(([id]) => id === nextTab)[2]}へ行く`, 'nextTab', `data-id="${nextTab}"`, 'primary full')}</section>
+    ${button(`${tabs.find(([id]) => id === nextTab)[1]}へ行く`, 'nextTab', `data-id="${nextTab}"`, 'primary full')}</section>
     <div class="hub-shortcuts"${state.jobs ? '' : ' hidden'}>${button(`おねがい ${requests.length}件${requests.some((item) => item.ready) ? ' · できたよ！' : ''}`, 'residentRequests')}${button('カレンダー・おまつり', 'festivalInfo')}</div>
     <div class="hub-actions">${button('広場で休む', 'rest')}${button('住民とおはなし', 'talk')}</div>
     <p class="day-line">${today.year}年め · ${today.season} · ${today.day}日</p>

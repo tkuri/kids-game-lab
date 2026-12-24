@@ -1285,12 +1285,25 @@ export function createRenderer(canvas) {
     if (height < 350 || width < 500) return;
     const mapX = width - 95;
     const mapY = height - (view.hasControls ? 215 : 107);
-    ctx.fillStyle = '#f9f7e6d9';
+    // Paper frame with the same gold trim as the page's panels.
+    ctx.save();
+    ctx.shadowColor = '#3a2c1433';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = '#fffaf0f0';
     ctx.beginPath();
-    ctx.roundRect(mapX, mapY, 81, 78, 9);
+    ctx.roundRect(mapX, mapY, 81, 78, 14);
     ctx.fill();
-    ctx.fillStyle = '#a9c294';
-    ctx.fillRect(mapX + 9, mapY + 9, 63, 56);
+    ctx.restore();
+    ctx.strokeStyle = '#dcc08a';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(mapX + 8, mapY + 8, 65, 58, 8);
+    ctx.clip();
+    ctx.fillStyle = '#9fcf7f';
+    ctx.fillRect(mapX + 8, mapY + 8, 65, 58);
     ctx.fillStyle = '#d8d6ac';
     ctx.fillRect(mapX + 9, mapY + 22, 63, 3);
     ctx.fillStyle = '#628d79';
@@ -1301,8 +1314,10 @@ export function createRenderer(canvas) {
     ctx.fillRect(mapX + 37.6, mapY + 44, 4.4, 5.6);
     ctx.fillStyle = state.earned >= 10000000 ? '#8f9f80' : '#b2adbb';
     ctx.fillRect(mapX + 27, mapY + 48.2, 27, 14);
-    for (const place of PLACES) ellipse(mapX + 9 + place.x * 2.2, mapY + 9 + place.y * 1.4, 2, 2, '#a48d6b');
-    ellipse(mapX + 9 + view.player.x * 2.2, mapY + 9 + view.player.y * 1.4, 3, 3, '#f6e6b2');
+    ctx.restore();
+    for (const place of PLACES) ellipse(mapX + 9 + place.x * 2.2, mapY + 9 + place.y * 1.4, 1.8, 1.8, '#9a7b4f');
+    ellipse(mapX + 9 + view.player.x * 2.2, mapY + 9 + view.player.y * 1.4, 4, 4, '#ffffff');
+    ellipse(mapX + 9 + view.player.x * 2.2, mapY + 9 + view.player.y * 1.4, 2.8, 2.8, '#d9534f');
   }
 
   function drawRuinMechanisms(game, scale) {
