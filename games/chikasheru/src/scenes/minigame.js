@@ -9,6 +9,7 @@ import { $, el, icon, iconButton, barButton, openPanel, closePanel } from '../ui
 import { JOB_GAMES } from '../games/jobs.js';
 import { PLAY_GAMES } from '../games/play.js';
 import { digGame } from '../games/dig.js';
+import { standGame } from '../games/own-stand.js';
 
 // The top strip: one row on wide screens, two rows on phones.
 const topH = (w) => (w < 640 ? 100 : 64);
@@ -52,6 +53,7 @@ export function gameScene(app) {
     round += 1;
     kit.rng = rngFor(app.state.seed, app.state.day, round, params.id.length);
     if (params.id === 'dig') return digGame(kit);
+    if (params.kind === 'own') return standGame(kit);
     const factory = params.kind === 'job' ? JOB_GAMES[params.id] : PLAY_GAMES[params.id];
     return factory(kit);
   }

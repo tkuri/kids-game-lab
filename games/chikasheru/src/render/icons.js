@@ -35,6 +35,12 @@ function house(c, x, y, s, wall, roof) {
   box(c, x - 3.5 * s, y - 1 * s, 7 * s, 9 * s, 2, WOOD, OUT, 1.4);
 }
 
+function face(c, color, mouth) {
+  circ(c, 0, 0, 17, color, OUT, 2.2);
+  for (const x of [-6, 6]) ell(c, x, -4, 2, 3.4, OUT, null);
+  shape(c, mouth, null, OUT, 2.6);
+}
+
 function cloud(c, x, y, s) {
   const lobes = [[-9, 2, 7], [0, -4, 9], [9, 1, 8], [0, 4, 8]];
   for (const [dx, dy, r] of lobes) circ(c, x + dx * s, y + dy * s, r * s, null, OUT, 3.4);
@@ -539,6 +545,36 @@ const ICONS = {
     circ(c, 0, 0, 4, WHITE, OUT, 1.4);
   },
   rare: (c) => star(c, 0, 1, 17, '#ffe27a', OUT, 2.2, 8, 0.6),
+  redo(c, t) {
+    c.scale(-1, 1);
+    ICONS.undo(c, t);
+  },
+  bucket(c) {
+    c.save();
+    c.rotate(-0.5);
+    circ(c, 0, -8, 9, null, OUT, 2.4);
+    poly(c, [[-13, -7], [13, -7], [10, 14], [-10, 14]], '#cbd5e6', OUT, 2);
+    ell(c, 0, -7, 13, 4.5, '#ff8fb7', OUT, 2);
+    c.restore();
+    shape(c, 'M12 -4 Q19 6 14 13 Q8 8 12 -4Z', '#ff8fb7');
+  },
+  eraser(c) {
+    c.save();
+    c.rotate(-0.6);
+    box(c, -17, -8, 34, 17, 4, '#ff9bb8', OUT, 2);
+    box(c, -5, -8, 22, 17, 3, '#7fc0f2', OUT, 2);
+    c.restore();
+    line(c, -12, 17, 15, 17, '#cbb39a', 3);
+  },
+  stamp(c) {
+    circ(c, 0, -12, 6.5, WOOD);
+    poly(c, [[-4, -8], [4, -8], [7, 5], [-7, 5]], WOOD);
+    box(c, -14, 4, 28, 8, 3, '#e0a066');
+    heart(c, 0, 16, 3.6, RED, null);
+  },
+  happy: (c) => face(c, '#ffdf5c', 'M-8 4 Q0 13 8 4'),
+  soso: (c) => face(c, '#ffeaa8', 'M-7 7 L7 7'),
+  worry: (c) => face(c, '#bcdcf5', 'M-7 9 Q0 3 7 9'),
 };
 
 export const hasIcon = (name) => !!ICONS[name];

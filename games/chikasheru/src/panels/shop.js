@@ -14,6 +14,7 @@ import {
   moneyLabel, heartRow,
 } from '../ui.js';
 import { openShardGuide } from './shard.js';
+import { artThumb } from '../render/art.js';
 
 const STYLE_SHOP = { walls: 'kagu', floors: 'kagu', lights: 'zakka' };
 // Shelves of a shop: [id, icon, label]
@@ -124,6 +125,15 @@ export function openJobs(app, back) {
   openPanel('おしごと', (body) => {
     const available = SHOPS.filter((shop) => shop.job && shopOpen(app.state, shop.id));
     const list = el('div', { class: 'list' });
+    for (const shop of app.state.ownShops.filter((own) => own.goods.length)) {
+      list.append(el('div', { class: 'item' },
+        artThumb(shop.art, 'shop', 52, 44),
+        el('div', { class: 'grow' }, `じぶんの おみせ「${shop.name}」`),
+        iconButton('work', 'おみせに たつ', () => {
+          closePanel();
+          app.go('game', { kind: 'own', id: 'own', shopId: shop.id, back });
+        }, 'btn main')));
+    }
     for (const shop of available) {
       const job = JOBS[shop.job];
       list.append(el('div', { class: 'item' },
@@ -142,7 +152,8 @@ export function openShop(app, shop, ride) {
   if (!shop.adventure) tabs.push(['buy', 'buy', 'かう']);
   tabs.push(['talk', 'talk', 'はなす']);
   if (!shop.adventure) tabs.push(['sneak', 'sneak', 'こっそり']);
-  let tab = tabs[0][0];
+  // The town's くるまや button is for getting a car, so that shop opens at its cars.
+  let tab = shop.id === 'kuruma' ? 'buy' : tabs[0][0];
   let talked = null;
   let shelf = null;
 

@@ -1,4 +1,5 @@
 import { PLACES, TOWN_W } from '../sim/town.js';
+import { drawLot, drawShopPeople, drawVisit, ownShopsKey } from './own-shop-view.js';
 import { hash } from '../sim/rng.js';
 import { isNight, requestFor, shopOpen } from '../sim/progress.js';
 import { drawPerson } from './character.js';
@@ -329,6 +330,8 @@ function animatePlace(ctx, p, t) {
   }
 }
 
+const shopAt = (s, place) => s.ownShops.find((shop) => shop.lot === place.lot.id);
+
 function buildings(ctx, s, view) {
   const { camX, scale, groundY, width } = view;
   const left = camX - width / 2 / scale;
@@ -340,6 +343,10 @@ function buildings(ctx, s, view) {
   drawStreet(ctx, mode, view, left, right);
   for (const p of PLACES) {
     if (p.kind === 'end' || p.x + p.w < left || p.x > right) continue;
+    if (p.kind === 'lot') {
+      drawLot(ctx, p, shopAt(s, p), mode === 'night');
+      continue;
+    }
     drawPlace(ctx, p, s, mode);
   }
   for (const p of PLACES) {
@@ -387,7 +394,7 @@ export function drawTown(ctx, s, view, options) {
   scrollLayer(ctx, distant, key, view, 0.3, (c, wide, margin) => {
     drawTownFar(c, s, { ...wide, camX: wide.camX - margin / (scale * 0.3) });
   });
-  scrollLayer(ctx, street, key + locks, view, 1, (c, wide) => buildings(c, s, wide));
+  scrollLayer(ctx, street, `${key}${locks}/${ownShopsKey(s.ownShops)}`, view, 1, (c, wide) => buildings(c, s, wide));
   actors(ctx, s, view, options);
 }
 
@@ -396,7 +403,7 @@ export function drawTownGround(ctx, s, view, options = {}) {
   actors(ctx, s, view, options);
 }
 
-function actors(ctx, s, view, { t = 0, reduced = false, people = [], sparkles = [], behindPeople, foreground } = {}) {
+function actors(ctx, s, view, { t = 0, reduced = false, people = [], sparkles = [], visits = [], behindPeople, foreground } = {}) {
   const { camX, scale, groundY, width } = view;
   if (reduced) t = 0;
   ctx.save();
@@ -417,6 +424,13 @@ function actors(ctx, s, view, { t = 0, reduced = false, people = [], sparkles = 
     const keeperLook = { hair: 'short', hairColor: k.hair, outfit: 'apron', apron: k.apron, outfitColor: '#fff', hat: k.hat, hatColor: k.hatColor, shoes: 'sneakers' };
     const wave = !reduced && Math.sin(t * 0.7 + p.x) > 0.85;
     drawPerson(ctx, door, 0, 0.95, keeperLook, { t: t + p.x, facing: 1, action: wave ? 'cheer' : 'idle', blink: (t + p.x) % 3.3 < 0.12, reduced });
+  }
+  for (const p of PLACES) {
+    if (p.kind !== 'lot' || p.x + p.w < left || p.x > right) continue;
+    const shop = shopAt(s, p);
+    if (!shop) continue;
+    drawShopPeople(ctx, p, shop, { t, reduced });
+    for (const visit of visits) if (visit.shopId === shop.id) drawVisit(ctx, p, visit, { t, reduced });
   }
   for (const sp of sparkles) {
     if (sp.x < left - 30 || sp.x > right + 30) continue;

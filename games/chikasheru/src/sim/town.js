@@ -1,20 +1,30 @@
+import { LOTS } from '../data/own-shop.js';
 import { SHOPS, RESIDENTS } from '../data/world.js';
 import { requestFor } from './progress.js';
 import { rngFor } from './rng.js';
 
 const SHOP_W = 300;
 const PARK_W = 560;
-// Layout: hatch, 4 shops, the park, then the rest of the shops.
 export const PLACES = (() => {
   const out = [{ kind: 'hatch', x: 60, w: 300 }];
   let x = 380;
+  function addLot(id) {
+    const lot = LOTS.find(item => item.id === id);
+    out.push({ kind: 'lot', lot, x, w: 420 });
+    x += 420;
+  }
+  addLot('kichi');
   SHOPS.forEach((shop, i) => {
     if (i === 4) {
       out.push({ kind: 'park', x, w: PARK_W });
       x += PARK_W;
+      addLot('kouen');
     }
+    if (shop.id === 'fuku') addLot('ichiba');
+    if (shop.id === 'game') addLot('kira');
     out.push({ kind: 'shop', shop, x, w: SHOP_W });
     x += SHOP_W;
+    if (shop.id === 'kuruma') addLot('machihazure');
   });
   out.push({ kind: 'end', x, w: 200 });
   return out;
@@ -54,7 +64,8 @@ export function driveStep({ x, velocity, target }, direction, speed, dt) {
 
 const park = PLACES.find((p) => p.kind === 'park');
 
-export const doorX = (p) => p.x + p.w / 2;
+// At an own shop the player stops beside the goods, so nothing the child drew is hidden.
+export const doorX = (p) => p.x + (p.kind === 'lot' ? 300 : p.w / 2);
 
 export function placeAt(x) {
   return PLACES.find((p) => x >= p.x && x < p.x + p.w);

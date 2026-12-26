@@ -16,6 +16,10 @@ import { sfx } from '../audio.js';
 import { $, el, toast, panelOpen, openPanel, closePanel, barButton, tile } from '../ui.js';
 import { openBag } from '../panels/menu.js';
 import { openShop, openTalk } from '../panels/shop.js';
+import { openLot, openOwnShopPanel } from '../panels/own-shop.js';
+import { artThumb } from '../render/art.js';
+import { VISIT_TIME } from '../render/own-shop-view.js';
+import { randomLook } from '../games/kit.js';
 
 export { PLACES, TOWN_W } from '../sim/town.js';
 
@@ -29,6 +33,7 @@ export function townScene(app) {
   let pointer = null;
   let sparkles = [];
   let skyApproach = null;
+  let visits = []; // customers of the player's own shops, one for each automatic sale
 
   const S = () => app.state;
 
@@ -91,7 +96,17 @@ export function townScene(app) {
     return a.climb;
   }
 
+  const canEnter = (p) => ['shop', 'hatch', 'lot'].includes(p?.kind);
+  const ownShopAt = (p) => S().ownShops.find((shop) => shop.lot === p.lot.id);
+
   function enterPlace(p) {
+    if (p.kind === 'lot') {
+      const shop = ownShopAt(p);
+      sfx('door');
+      if (shop) openOwnShopPanel(app, shop);
+      else openLot(app, p.lot);
+      return;
+    }
     if (p.kind === 'hatch') {
       S().player.where = 'base';
       app.save(true);
@@ -142,7 +157,7 @@ export function townScene(app) {
       }
     }
     const p = placeAt(wx);
-    if (p && (p.kind === 'shop' || p.kind === 'hatch') && wy < -20) {
+    if (canEnter(p) && wy < -20) {
       walkTo(doorX(p), () => enterPlace(p));
       return;
     }
@@ -242,6 +257,11 @@ export function townScene(app) {
   }
 
   return {
+    showSale(sale) {
+      const side = sale.count % 2 ? 1 : -1;
+      visits.push({ ...sale, side, age: 0, look: randomLook(rngFor(sale.shopId, app.t * 1000)) });
+    },
+    showLot: (id) => travel(PLACES.find((p) => p.lot?.id === id), false),
     enter(params = {}) {
       layout();
       const s = S();
@@ -262,6 +282,7 @@ export function townScene(app) {
         }
       }
       people = townPeople(s);
+      visits = [];
       makeSparkles();
       player.velocity = 0;
       buildBar();
@@ -303,6 +324,8 @@ export function townScene(app) {
       }
       for (const n of people) n.cheer = Math.max(0, (n.cheer || 0) - dt);
       stepTownPeople(people, dt);
+      for (const visit of visits) visit.age += dt;
+      visits = visits.filter((visit) => visit.age < VISIT_TIME);
       const k = app.settings.reduced ? 1 : Math.min(1, dt * 4);
       if (s.garage.riding) {
         const lead = Math.min(130, app.w / scale * 0.18);
@@ -318,7 +341,7 @@ export function townScene(app) {
       const t = app.t;
       const view = { camX, scale, groundY, width: app.w, height: app.h };
       drawTown(ctx, s, view, {
-        t, reduced: app.settings.reduced, people, sparkles,
+        t, reduced: app.settings.reduced, people, sparkles, visits,
         behindPeople: (ctx) => {
           if (s.sky.arrived) drawSkyHouse(ctx, skyApproach?.x ?? s.sky.x, houseY(), houseScale, {
             groundY: 0, night: isNight(s), t, reduced: app.settings.reduced,
@@ -365,7 +388,7 @@ export function townScene(app) {
         const p = placeAt(player.x);
         const n = people.find((o) => Math.abs(o.x - player.x) < 60);
         if (n) openTalk(app, n.res, () => makeSparkles());
-        else if (p && (p.kind === 'shop' || p.kind === 'hatch')) enterPlace(p);
+        else if (canEnter(p)) enterPlace(p);
         const sp = sparkles.find((o) => Math.abs(o.x - player.x) < 50);
         if (sp) pickSparkle(sp);
       }
@@ -374,12 +397,12 @@ export function townScene(app) {
   };
 
   // Quick travel: hop next to the chosen place, then walk the last few steps.
-  function travel(p) {
+  function travel(p, enter = true) {
     player.velocity = 0;
     player.x = clampTownX(doorX(p) - 120);
     camX = player.x;
     walkTo(doorX(p), () => {
-      if (p.kind !== 'park') enterPlace(p);
+      if (enter && p.kind !== 'park') enterPlace(p);
     });
   }
 
@@ -394,6 +417,15 @@ export function townScene(app) {
       if (s.sky.arrived) tiles.append(tile('sky', 'そらの きち', go(callSkyHouse)));
       for (const p of PLACES) {
         if (p.kind === 'end') continue;
+        if (p.kind === 'lot') {
+          const shop = ownShopAt(p);
+          tiles.append(tile('new', shop ? shop.name : 'あきち', go(() => travel(p)), {
+            pic: shop ? artThumb(shop.art, 'shop', 56, 46) : null,
+            badge: shop?.applicant ? 'request' : null, cls: shop ? 'own' : 'lot', aria: `${p.lot.name}：${shop ? shop.name : 'あきち'}`,
+            attrs: { 'data-lot': p.lot.id },
+          }));
+          continue;
+        }
         if (p.kind !== 'shop') {
           tiles.append(p.kind === 'park' ? tile('park', 'こうえん', go(() => travel(p))) : tile('underground', 'ひみつきち', go(() => travel(p))));
           continue;

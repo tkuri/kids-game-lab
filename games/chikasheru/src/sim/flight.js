@@ -116,9 +116,8 @@ export function townNews(state, people = townPeople(state), sparkles = townSpark
     news.push({ icon: sp.kind === 'map' ? '🗺' : '✨', text: label, x: sp.x, kind: sp.kind });
   }
   for (const p of PLACES) {
-    if (p.shop?.id === 'kuruma') {
-      news.push({ icon: p.shop.icon, text: 'くるまや：くるまを えらべるよ', x: doorX(p), kind: 'shop' });
-    }
+    const own = p.kind === 'lot' && state.ownShops.find((shop) => shop.lot === p.lot.id);
+    if (own?.applicant) news.push({ icon: '🙏', text: own.name + '：はたらきたい ひとが きてるよ', x: doorX(p), kind: 'request' });
     if (p.kind === 'shop' && JOBS[p.shop.id] && shopOpen(state, p.shop.id)) {
       news.push({ icon: p.shop.icon, text: p.shop.name + '：おしごと できるよ', x: doorX(p), kind: 'shop' });
     }

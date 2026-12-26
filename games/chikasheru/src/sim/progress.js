@@ -20,7 +20,7 @@ export function canAfford(state, price) {
   return creator(state) || state.money >= price;
 }
 
-function pay(state, price) {
+export function pay(state, price) {
   if (creator(state)) return true;
   if (state.money < price) return false;
   state.money -= price;
@@ -310,6 +310,7 @@ export function sleep(state) {
   state.day += 1;
   state.hour = 8;
   state.stats.sleeps += 1;
+  for (const shop of state.ownShops) shop.today = { sold: 0, money: 0, gifts: 0 };
   state.daily = { day: state.day, park: [], islands: [], puffs: [], puffOrigin: state.sky.arrived ? state.sky.x : null, heist: false, radar: false, visitors: [], talked: [] };
   const news = [];
   // Garden: planted seeds grow one stage per night.
@@ -537,6 +538,9 @@ const MISSION_CHECKS = {
   cool_room: (s) => anyRoom(s, (st, p) => st.cool >= 12 && p === 'command'),
   floor4: (s) => deepestFloor(s.base) >= 3,
   shard: (s) => s.collection.treasures.includes('rainbow_shard'),
+  own_shop: (s) => s.ownShops.length > 0,
+  own_goods: (s) => s.stats.goodsMade >= 3,
+  own_staff: (s) => s.stats.staffHired > 0,
   jobs_all: (s) => Object.keys(JOBS).every((j) => s.jobs[j]?.count > 0),
   gadget: (s) => gadgetCount(s) >= 1,
   rooms_8: (s) => roomCount(s) >= 8,

@@ -6,6 +6,7 @@ import { extendLadders } from './sky.js';
 import { cleanRoomName, colsOf, canPlace, canPlaceConnector, segmentAt, placeVeins, VEIN_FLOORS } from './base.js';
 import { carById, CAR_COLORS } from '../data/cars.js';
 import { clampTownX } from './town.js';
+import { repairOwnShops } from './own-shop.js';
 import { FLIGHT_HEIGHT } from './flight.js';
 
 export const KEY_PREFIX = 'kids-game-lab:chikasheru';
@@ -147,6 +148,8 @@ export function repairState(raw) {
   const veins = raw.dig?.veins;
   const s = fillDefaults(structuredClone(raw), fresh);
   s.mode = mode;
+  if (!isObj(s.player)) s.player = fresh.player;
+  s.player.townX = clampTownX(Number.isFinite(s.player.townX) ? s.player.townX : fresh.player.townX);
   s.version = SAVE_VERSION;
   s.money = Math.max(0, Math.floor(Number(s.money) || 0));
   repairBase(s.base, fresh.base, s.inv);
@@ -171,6 +174,7 @@ export function repairState(raw) {
     riding: valid && garage.riding === true && s.player.where !== 'sky',
   };
   if (!isObj(s.stats)) s.stats = fresh.stats;
+  repairOwnShops(s);
   if (!Number.isFinite(s.stats.driveDistance) || s.stats.driveDistance < 0) s.stats.driveDistance = 0;
   if (!isObj(s.daily)) s.daily = fresh.daily;
   if (!Array.isArray(s.daily.islands)) s.daily.islands = [];

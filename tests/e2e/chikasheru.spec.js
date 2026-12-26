@@ -169,7 +169,7 @@ test("ちかしぇる: first cloud-house flight, landing and saved expansion", a
   await page.getByRole("button", { name: /パンや.*おしごと できるよ/ }).press("Enter");
   await expect.poll(() => app(page, () => window.__chika.scenes.flight.debug.craft.target)).toBeNull();
   const landed = await sky();
-  expect(landed.x).toBe(530);
+  expect(landed.x).toBe(950);
   expect(landed.y).toBe(30);
   await action("land").press("Space");
   await inScene("town");
@@ -413,5 +413,123 @@ test("ちかしぇる: the shard guide points at a vein, and new clothes can be 
   await tee.getByRole("button", { name: "きる" }).click();
   await expect(tee).toContainText("きてるよ");
   expect(await app(page, () => window.__chika.state.player.look.outfit)).toBe("tee");
+  expect(errors).toEqual([]);
+});
+
+test("ちかしぇる: draw a shop and goods, sell them, hire staff and earn automatically", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const shot = (name) => page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+  const own = (fn) => app(page, fn);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/games/chikasheru/?debug=1&scene=town&seed=21&mute=1&reduced=1&money=3000");
+  await expect(page.locator("#bar")).toBeVisible();
+
+  // Draws one line across part of the paper.
+  const paper = page.locator(".paper");
+  async function draw(...points) {
+    const r = await paper.boundingBox();
+    const at = ([x, y]) => [r.x + r.width * x, r.y + r.height * y];
+    await page.mouse.move(...at(points[0]));
+    await page.mouse.down();
+    for (const point of points.slice(1)) await page.mouse.move(...at(point), { steps: 6 });
+    await page.mouse.up();
+  }
+
+  // Choose a lot on the map, then a template, and add to it.
+  await page.locator('[data-action="map"]').click();
+  await page.locator('[data-lot="kouen"]').click();
+  await expect(page.locator("#panel-title")).toHaveText(/こうえんの よこ/);
+  await shot("lot");
+  await page.locator('[data-template="house"]').click();
+  await expect(paper).toBeVisible();
+  await draw([0.1, 0.1], [0.3, 0.05], [0.5, 0.1]);
+  await page.locator('[data-tool="fill"]').click();
+  await page.locator('[data-color="7"]').click();
+  await draw([0.45, 0.5]);
+  await page.locator('[data-tool="stamp"]').click();
+  await page.locator('[data-stamp="star"]').click();
+  await page.locator('[data-color="9"]').click();
+  await draw([0.5, 0.28]);
+  await shot("artist-shop");
+  await page.locator('[data-action="undo"]').click();
+  await page.locator('[data-action="redo"]').click();
+  await page.locator('#artist [data-action="done"]').click();
+
+  // Paid once, and the size and name can be changed freely.
+  expect(await own(() => window.__chika.state.money)).toBe(2500); // 3000 − 1000 + the mission's 500
+  await page.locator("[data-own-name]").fill("ほしのや");
+  await page.locator('[data-slider="width"]').fill("360");
+  await page.locator('[data-slider="height"]').fill("180");
+  await shot("shop-look");
+  expect(await own(() => { const { name, w, h, art } = window.__chika.state.ownShops[0]; return [name, w, h, art.ops.map((op) => op.t)]; }))
+    .toEqual(["ほしのや", 360, 180, ["base", "pen", "fill", "stamp"]]);
+
+  // Draw something to sell. An empty paper is not accepted.
+  await page.locator('[data-tab="goods"]').click();
+  await page.locator('[data-action="new-goods"]').click();
+  await page.locator('#artist [data-action="done"]').click();
+  await expect(page.locator("#artist")).toBeVisible();
+  await draw([0.3, 0.4], [0.7, 0.4], [0.6, 0.8], [0.4, 0.8], [0.3, 0.4]);
+  await page.locator('[data-tool="fill"]').click();
+  await page.locator('[data-color="13"]').click();
+  await draw([0.5, 0.6]);
+  await shot("artist-goods");
+  await page.locator('#artist [data-action="done"]').click();
+  await page.locator("[data-own-name]").fill("ほしのコップ");
+  await page.locator('[data-slider="size"]').fill("1.6");
+  await shot("goods");
+  expect(await own(() => { const { size, price } = window.__chika.state.ownShops[0].goods[0]; return [size, price]; })).toEqual([1.6, 140]);
+  await page.locator('[data-slider="price"]').fill("130");
+  await page.locator('[data-action="goods-done"]').click();
+  await shot("shop-panel");
+
+  // Stand in the shop and hand the goods over.
+  await page.locator("[data-start-stand]").click();
+  await expect.poll(() => own(() => window.__chika.scenes.game.debug.phase)).toBe("intro");
+  await page.locator("#world").click({ position: { x: 195, y: 420 } });
+  const sales = () => own(() => window.__chika.scenes.game.debug.game.debug.sales.length);
+  await expect.poll(() => own(() => window.__chika.scenes.game.debug.game.debug.customer?.age > 0.8)).toBe(true);
+  await shot("stand");
+  await expect.poll(async () => {
+    const card = await own(() => window.__chika.scenes.game.debug.game.debug.layout().cards[0]);
+    await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
+    return sales();
+  }, { timeout: 30_000, intervals: [200] }).toBeGreaterThanOrEqual(3);
+  await page.locator('[data-action="quit"]').click();
+  await expect(page.locator("#panel-body")).toContainText("うりあげ");
+  await expect(page.locator("#panel-body")).toContainText("はたらきたい");
+  await shot("stand-result");
+  await page.locator('[data-action="back"]').click();
+  await expect.poll(() => own(() => window.__chika.scene === window.__chika.scenes.town)).toBe(true);
+  await page.waitForTimeout(200);
+  await shot("town-applicant");
+
+  // The first time, someone always wants to work here. Hired, they sell without the player.
+  await page.locator('[data-action="map"]').click();
+  await page.locator('[data-lot="kouen"]').click();
+  await page.locator('[data-action="hire"]').click();
+  await shot("staff");
+  await page.locator("#panel-close").click();
+  const before = await own(() => window.__chika.state.money);
+  await own(() => window.__chika.tickShops(100));
+  expect(await own(() => window.__chika.state.money)).toBeGreaterThan(before);
+  await page.waitForTimeout(2300);
+  await shot("town-sale");
+
+  // Everything is still there after a reload, including the drawings.
+  const saved = await own(() => { window.__chika.save(true); return JSON.stringify(window.__chika.state.ownShops); });
+  await page.reload();
+  await expect.poll(() => own(() => Boolean(window.__chika.state))).toBe(true);
+  expect(JSON.parse(await own(() => JSON.stringify(window.__chika.state.ownShops.map(({ elapsed, ...shop }) => shop)))))
+    .toEqual(JSON.parse(saved).map(({ elapsed, ...shop }) => shop));
+
+  // Moving is free.
+  await page.locator('[data-action="map"]').click();
+  await page.locator('[data-lot="kouen"]').click();
+  await page.locator('[data-tab="look"]').click();
+  await page.locator('[data-action="move"]').click();
+  await page.locator('[data-move="machihazure"]').click();
+  expect(await own(() => window.__chika.state.ownShops[0].lot)).toBe("machihazure");
   expect(errors).toEqual([]);
 });

@@ -15,6 +15,12 @@ export function bg(ctx, w, h, top, bottom) {
 }
 
 const stock = {
+  zakka: ['ribbon', 'clock', 'heart_mirror'],
+  techno: ['speaker', 'neon', 'robot_deco'],
+  dougu: ['bookshelf', 'chair', 'clock'],
+  himitsu: ['candy_lamp', 'teaset', 'neon'],
+  toy: ['robot_deco', 'plush_bear', 'plush_bunny'],
+  kuruma: ['robot_deco', 'speaker', 'clock'],
   pan: ['bread_basket', 'bread_basket', 'cake_stand'],
   cafe: ['coffee_machine', 'teaset', 'cake_stand'],
   konbini: ['bread_basket', 'teaset', 'plush_bear'],

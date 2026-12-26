@@ -3,6 +3,7 @@ import { createState } from './sim/state.js';
 import { loadSlot, writeSlot, listSlots, freeSlot, SETTINGS_KEY } from './sim/save.js';
 import { checkMissions, checkAchievements, isNight } from './sim/progress.js';
 import { baseLevel } from './sim/score.js';
+import { tickOwnShops } from './sim/own-shop.js';
 import { initAudio, setMuted, setMusic, sfx, setTune } from './audio.js';
 import { $, toast, closePanel, panelOpen, icon } from './ui.js';
 import { openSavesFull } from './panels/saves.js';
@@ -145,6 +146,22 @@ app.after = () => {
   app.save();
 };
 
+// Staff keep selling while the game is being played, in whatever place the player is.
+app.tickShops = (dt) => {
+  if (!app.state || app.scene === app.scenes.title) return;
+  const sales = tickOwnShops(app.state, dt);
+  if (!sales.length) return;
+  for (const sale of sales) {
+    if (app.scene === app.scenes.town) app.scenes.town.showSale(sale);
+    // A message in the middle of a mini-game would only get in the way; the person waits in town anyway.
+    if (sale.applicant && !app.scene.fullscreen) {
+      const shop = app.state.ownShops.find((item) => item.id === sale.shopId);
+      toast(`🙏「${shop.name}」に はたらきたい ひとが きたよ！`, 'pink');
+    }
+  }
+  app.after();
+};
+
 // ---------- HUD ----------
 app.hud = () => {
   const s = app.state;
@@ -244,6 +261,7 @@ function frame(now) {
   app.t += dt;
   const ctx = app.ctx;
   ctx.setTransform(app.dpr, 0, 0, app.dpr, 0, 0);
+  app.tickShops(dt);
   if (app.scene) {
     app.scene.update?.(dt);
     app.scene.draw(ctx);

@@ -24,6 +24,7 @@ export function createState(mode = 'normal', seed = 1) {
     hour: 8,
     base: createBase(),
     sky: createSky(),
+    ownShops: [],
     inv: {
       furniture: {},
       treasures: {},
@@ -50,7 +51,11 @@ export function createState(mode = 'normal', seed = 1) {
     missions: { done: [] },
     collection: { furniture: [], treasures: [], dishes: [], flowers: [], pets: [], outfits: ['hoodie'] },
     achievements: [],
-    stats: { driveDistance: 0, jobs: 0, played: 0, photos: 0, heists: 0, invites: 0, crafted: 0, gameBest: 0, danceBest: 0, sleeps: 0, skyVisits: 0, flights: 0, skyExpanded: 0 },
+    stats: {
+      driveDistance: 0, jobs: 0, played: 0, photos: 0, heists: 0, invites: 0, crafted: 0,
+      gameBest: 0, danceBest: 0, sleeps: 0, skyVisits: 0, flights: 0, skyExpanded: 0,
+      goodsMade: 0, staffHired: 0,
+    },
     daily: { day: 1, park: [], islands: [], puffs: [], puffOrigin: null, heist: false, radar: false, visitors: [], talked: [] },
     garden: {},
   };
